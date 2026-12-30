@@ -724,6 +724,47 @@ func (l *chamferLoop) consumed(t float64) error {
 // far end, under producer identities from env.Ref+first on. It returns the body and how many identities it used.
 func cutLoops(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, loops []*chamferLoop, d float64,
 	first int) (*topo.Body, int, error) {
+	// Every loop's cutter is built before any Cut.
+	meshes := make([]cutterMesh, len(loops))
+	for i, l := range loops {
+		mesh, err := l.cutterMesh(ctx, d, cutterOvershoot*d, 0, 0)
+		if err != nil {
+			return nil, 0, err
+		}
+		meshes[i] = mesh
+	}
+	meshes, target, err := resolveCutters(ctx, env, hooks, body, loops, d, meshes)
+	if err != nil {
+		return nil, 0, err
+	}
+	// refusals[i] is the feature that stands in loop i's cutter. Where only clearCutter's second reading cleared a loop,
+	// standing keeps the whole cutter and refused the refusal it stands under.
+	refusals, refused := make([]error, len(loops)), make([]error, len(loops))
+	standing := slices.Clone(meshes)
+	anyRescued := false
+	for i, l := range loops {
+		mesh, rescued, blocked, err := l.clearCutter(ctx, body, meshes[i], d, target)
+		if err != nil {
+			return nil, 0, err
+		}
+		meshes[i] = mesh
+		if rescued {
+			anyRescued, refused[i] = true, blocked
+			continue
+		}
+		standing[i], refusals[i], refused[i] = mesh, blocked, blocked
+	}
+	out, used, err := applyCutters(ctx, env, hooks, body, meshes, refusals, first)
+	if err != nil && anyRescued && ctx.Err() == nil {
+		// A narrower cutter whose Cut fails must not lose the body the whole one builds.
+		return applyCutters(ctx, env, hooks, body, standing, refused, first)
+	}
+	return out, used, err
+}
+
+// applyCutters is cutLoops' Cuts. A non-nil refusal is left on the result for Document.Verify.
+func applyCutters(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, meshes []cutterMesh,
+	refusals []error, first int) (*topo.Body, int, error) {
 	used := 0
 	next := func() topo.Env {
 		step := topo.Env{Doc: env.Doc, Ref: env.Ref + provenance.Producer(first+used), Alloc: env.Alloc}
@@ -733,25 +774,7 @@ func cutLoops(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, l
 	out := body
 	var warnings opdiagnostic.CompositeSummaries
 	var checks cutterChecks
-	// Every loop's cutter is built before any Cut.
-	meshes := make([]cutterMesh, len(loops))
-	for i, l := range loops {
-		mesh, err := l.cutterMesh(ctx, d, cutterOvershoot*d, 0, 0)
-		if err != nil {
-			return nil, used, err
-		}
-		meshes[i] = mesh
-	}
-	meshes, target, err := resolveCutters(ctx, env, hooks, body, loops, d, meshes)
-	if err != nil {
-		return nil, used, err
-	}
-	for i, l := range loops {
-		mesh, blocked, err := l.clearCutter(ctx, body, meshes[i], d, target)
-		if err != nil {
-			return nil, used, err
-		}
-		meshes[i] = mesh
+	for _, blocked := range refusals {
 		if blocked != nil {
 			checks.add(func(context.Context) error { return blocked })
 		}
@@ -827,27 +850,26 @@ func resolveCutters(ctx context.Context, env topo.Env, hooks Hooks, body *topo.B
 
 // clearCutter returns whole, the loop's cutter, where it misses every facet of body but those of the loop's face and
 // walls. Where a feature of another face stands in it (a taller wall beside an outer loop, a pin inside a hole), it
-// returns the widest of a series of ever narrower bands along the loop that misses them all. blocked is non-nil where
-// none does: whole then stands, and Document.Verify reports the feature.
+// returns the widest of a series of ever narrower bands along the loop that misses them all. Where none does, the series
+// is read once more with the corners part way along a straight side taken by that side's ends (cornerFaces), and rescued
+// is set on a cutter that only this reading clears. blocked is non-nil where neither finds one: whole then stands, and
+// Document.Verify reports the feature.
 func (l *chamferLoop) clearCutter(ctx context.Context, body *topo.Body, whole cutterMesh, d, target float64) (
-	mesh cutterMesh, blocked, err error) {
+	mesh cutterMesh, rescued bool, blocked, err error) {
 	// Every narrower band lies inside whole.
 	reach := boxOfMesh(whole.verts, whole.tris).grown(whole.bound)
 	fp, ok, err := facetedrecord.SettledNear(ctx, body, facetedrecord.InBox(reach.lo, reach.hi))
 	if !ok || err != nil {
-		return whole, nil, err
+		return whole, false, nil, err
 	}
 	own := l.facesOf(body, l.edges)
+	ends, cornered := false, false
 	check := func(m cutterMesh) error {
 		allowed := own
 		if m.regions != nil && len(fp.VertexBound) == len(fp.Verts) && len(fp.FaceOf) == len(fp.Tris) {
-			allowed = l.cornerFaces(body, fp, m, own)
+			allowed, cornered = l.cornerFaces(body, fp, m, own, ends), true
 		}
 		return meshClearOf(ctx, fp, m.verts, m.tris, m.bound, allowed, "loop chamfer")
-	}
-	blocked = check(whole)
-	if blocked == nil || ctx.Err() != nil {
-		return whole, nil, ctx.Err()
 	}
 	held := fp.MeshBound
 	if l.readsWalls() && len(fp.VertexBound) == len(fp.Verts) {
@@ -859,20 +881,36 @@ func (l *chamferLoop) clearCutter(ctx context.Context, body *topo.Body, whole cu
 			}
 		}
 	}
-	for band := cutterOvershoot * d; band/2 > 2*(held+band*bandSagitta); band /= 2 {
-		// A band whose sections cross, or that meets the feature, gives way to a narrower one.
-		m, err := l.cutterMesh(ctx, d, band/2, band, target)
-		if err == nil {
-			err = check(m)
-		}
+	// A cutter the first reading clears is the one taken, whatever the second would clear.
+	for _, ends = range []bool{false, true} {
+		first := check(whole)
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return cutterMesh{}, nil, ctxErr
+			return cutterMesh{}, false, nil, ctxErr
 		}
-		if err == nil {
-			return m, nil, nil
+		if first == nil {
+			return whole, ends, nil, nil
+		}
+		if !ends {
+			blocked = first
+		}
+		for band := cutterOvershoot * d; band/2 > 2*(held+band*bandSagitta); band /= 2 {
+			// A band whose sections cross, or that meets the feature, gives way to a narrower one.
+			m, err := l.cutterMesh(ctx, d, band/2, band, target)
+			if err == nil {
+				err = check(m)
+			}
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return cutterMesh{}, false, nil, ctxErr
+			}
+			if err == nil {
+				return m, ends, nil, nil
+			}
+		}
+		if !cornered {
+			break // no cutter read the corners, so the second reading would answer the same
 		}
 	}
-	return whole, blocked, nil
+	return whole, false, blocked, nil
 }
 
 // admitted reports whether the chain-depth gate takes every cutter, cut from body in order: each cutter's bound is
