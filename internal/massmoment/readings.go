@@ -115,6 +115,27 @@ func publishedTensor(reading [6]measurement.Measurement) [3][3]proofbound.RatInt
 	}
 }
 
+// centerReading rounds a certified center to the point reading, its bound the radius that covers every axis.
+func centerReading(center [3]proofbound.RatInterval) (measurement.VecMeasurement, error) {
+	var value [3]float64
+	bound := 0.0
+	for i, enclosure := range center {
+		value[i], _ = new(big.Rat).Quo(new(big.Rat).Add(enclosure.Lo, enclosure.Hi), big.NewRat(2, 1)).Float64()
+		if proofbound.IsNonFinite(value[i]) {
+			return measurement.VecMeasurement{}, fmt.Errorf("%w: mesh mass center is nonfinite", decaderr.ErrNotFinite)
+		}
+		bound = math.Max(bound, proofbound.IntervalFloatError(enclosure, value[i]))
+	}
+	bound = proofbound.Radius3D(bound)
+	if proofbound.IsNonFinite(bound) {
+		return measurement.VecMeasurement{}, fmt.Errorf("%w: mesh mass center bound is nonfinite", decaderr.ErrNotFinite)
+	}
+	return measurement.VecMeasurement{
+		Value: r3.Vec{X: value[0], Y: value[1], Z: value[2]},
+		Bound: units.Millimeters(bound), Exactness: readingExactness(bound),
+	}, nil
+}
+
 // PublishMeshIntervals scales density-free mesh moment intervals by density,
 // rounds them to readings and proves the published tensor positive definite
 // (ErrMeshIntervalUnproved otherwise). density has passed CheckDensity.
@@ -126,22 +147,9 @@ func PublishMeshIntervals(ctx context.Context, intervals MeshIntervals, density 
 	if err != nil {
 		return MassReadings{}, err
 	}
-	var centerValue [3]float64
-	centerBound := 0.0
-	for i, enclosure := range intervals.Center {
-		centerValue[i], _ = new(big.Rat).Quo(new(big.Rat).Add(enclosure.Lo, enclosure.Hi), big.NewRat(2, 1)).Float64()
-		if proofbound.IsNonFinite(centerValue[i]) {
-			return MassReadings{}, fmt.Errorf("%w: mesh mass center is nonfinite", decaderr.ErrNotFinite)
-		}
-		centerBound = math.Max(centerBound, proofbound.IntervalFloatError(enclosure, centerValue[i]))
-	}
-	centerBound = proofbound.Radius3D(centerBound)
-	if proofbound.IsNonFinite(centerBound) {
-		return MassReadings{}, fmt.Errorf("%w: mesh mass center bound is nonfinite", decaderr.ErrNotFinite)
-	}
-	result.Center = measurement.VecMeasurement{
-		Value: r3.Vec{X: centerValue[0], Y: centerValue[1], Z: centerValue[2]},
-		Bound: units.Millimeters(centerBound), Exactness: readingExactness(centerBound),
+	result.Center, err = centerReading(intervals.Center)
+	if err != nil {
+		return MassReadings{}, err
 	}
 	components := [6]*measurement.Measurement{&result.Tensor[0], &result.Tensor[1], &result.Tensor[2],
 		&result.Tensor[3], &result.Tensor[4], &result.Tensor[5]}
