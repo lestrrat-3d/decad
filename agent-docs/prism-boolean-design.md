@@ -8254,7 +8254,10 @@ merges exactly collinear line walks (`boundarywalk.ModifyLoopsBudget`;
 through `Segs`: a merged walk whose segments or internal junctions carry any
 nonzero entry, in any loop that has a selected corner, is refused (CB0), since
 `S*` may turn where the record does not and `RewriteLoop` emits one segment per
-walk. Otherwise its carrier entry is zero, its start junction is the entry
+walk. A `Fillet` first drops the internal junction entries of a merged walk whose segment entries are all
+zero and whose recorded carriers lie exactly on one line: such a cut can lie off its recorded point only along
+that line, and the one emitted segment does not keep it. A revolve's axis where both operands cover it is such
+a walk. `Chamfer` does not drop them. Otherwise its carrier entry is zero, its start junction is the entry
 before its first segment and its end junction the entry of its last. Its
 segments lie on one exact line (`exactlyCollinear`), and the carrier is read
 from the segment next to the corner: the last for an arriving walk, the first
