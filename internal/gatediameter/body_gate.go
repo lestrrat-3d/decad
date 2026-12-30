@@ -323,6 +323,15 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 	budget := proofbound.NewWorkBudget(ctx)
 	switch payload := body.Payload.(type) {
 	case boxball.Payload:
+		if points, ok := payload.Spread(); ok { // a cut's corners are closer together than the ball it keeps
+			return handledGate(diameter.HeldPoints(ctx, func(yield func(diameter.HeldPoint) bool) {
+				for _, q := range points {
+					if !yield(diameter.HeldPoint{Value: q}) {
+						return
+					}
+				}
+			}, 0))
+		}
 		return handledGate(cornerGateDiameter(ctx, body))
 	case revolveplan.Payload:
 		// Every revolve reads its meridian stations, solid or sheet, with or

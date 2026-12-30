@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
+	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -200,10 +201,14 @@ func (m *Mesh) pointQueryData() *pointquery.PreparedMesh {
 func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (pointquery.Location, bool, error) {
 	node := ownNode(b)
 	payload := node.ReadPayload()
-	switch payload.(type) {
+	switch admitted := payload.(type) {
 	case prismPayload, stackedPrismPayload, brepPayload, capBlendPayload, revolvePayload, facetedPayload, revolveinset.Payload,
 		revolveinset.Bored, pipejoin.Payload, apartrecord.Payload, sweeprecord.Payload, coilshell.Payload, slantprism.Payload,
 		cupwall.Payload, cavityrecord.Payload, draftPayload, boolchain.BooleanRecord:
+	case boxball.Payload:
+		if !admitted.Bite() {
+			return pointquery.Undecided, false, nil
+		}
 	default:
 		return pointquery.Undecided, false, nil
 	}
@@ -215,6 +220,8 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 		return pointquery.Undecided, false, fmt.Errorf(`%w: a zero chord tolerance admits no chord`, ErrDegenerate)
 	}
 	switch record := payload.(type) {
+	case boxball.Payload:
+		return [...]pointquery.Location{pointquery.Inside, pointquery.OnBoundary, pointquery.Outside}[record.Side(p)+1], true, nil
 	case revolvePayload:
 		if record.Full && !record.SurfaceResult && record.SectionDelta > 0 {
 			return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
@@ -273,7 +280,11 @@ func (b *Body) recordClosest(ctx context.Context, p r3.Vec, side pointquery.Loca
 		return pointquery.Closest{Point: p, Distance: pointquery.ZeroDistance()}, true, nil
 	case pointquery.Outside:
 		history := historyProducers{documentHandle(b.n.Doc)}
-		return pointquery.RecordClosest(ctx, p, ownNode(b), history, topo.HeldChecksPending(ctx, ownNode(b)))
+		node := ownNode(b)
+		if b.boxBite() { // the record has no closest-point reader, and its cut's history does
+			node = provenNode(ctx, b)
+		}
+		return pointquery.RecordClosest(ctx, p, node, history, topo.HeldChecksPending(ctx, node))
 	}
 	return pointquery.Closest{}, false, nil
 }

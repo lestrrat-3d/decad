@@ -562,7 +562,11 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 			return nil, readErr
 		}
 		if ordinary != b {
-			return tessellateContextWithBudget(ctx, ordinary, tol, verify, blindBudget)
+			mesh, err := tessellateContextWithBudget(ctx, ordinary, tol, verify, blindBudget)
+			if err != nil || !b.boxBite() {
+				return mesh, err
+			}
+			return b.onOwnFaces(ordinary, mesh)
 		}
 	}
 	if err != nil {

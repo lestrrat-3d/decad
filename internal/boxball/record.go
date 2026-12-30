@@ -1,4 +1,5 @@
-// Package boxball builds the union of a box and a ball centred on a box edge or corner.
+// Package boxball builds the union of a box and a ball centred on a box edge or corner, and the cut of the ball by a
+// box that covers one of its octants.
 package boxball
 
 import (
@@ -22,13 +23,14 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// Payload records the proven supports and source faces of a centred join.
+// Payload records the proven supports and source faces of a centred join or cut.
 type Payload struct {
 	lo, hi, center [3]float64
 	ballLo, ballHi [3]float64
 	inward         [3]int // ±1 along an axis from a cut support, 0 along a shared edge
 	radius         float64
 	supports       int
+	bite           bool // the ball less the octant inward names; false for the join
 	faces          [3][2]*topo.Face
 	sphere         *topo.Face
 }
@@ -49,43 +51,33 @@ func (p Payload) ProvesSimple(context.Context) bool { return true }
 
 // Union tries the centred shape in either operand order.
 func Union(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
-	box, ok := contactbox.SourceBoxAtPose(a, r3.Identity())
+	src, ok := contactbox.SourceBoxAtPose(a, r3.Identity())
 	if !ok {
 		a, b = b, a
-		box, ok = contactbox.SourceBoxAtPose(a, r3.Identity())
+		src, ok = contactbox.SourceBoxAtPose(a, r3.Identity())
 	}
 	if !ok {
 		return nil, false, nil
 	}
-	revolve, _ := b.Payload.(revolveplan.Payload)
-	ball, ok := contactround.SphereAtPose(b, r3.Identity())
-	if !ok || revolve.OriginRest != (r3.Vec{}) {
+	p, c, ok := admit(src, b)
+	if !ok {
 		return nil, false, nil
 	}
-	p := Payload{faces: box.Faces, sphere: ball.Face}
-	if p.radius, ok = ball.Radius.Float64(); !ok || !(p.radius > 0) {
-		return nil, false, nil
-	}
-	for i, c := range ball.Center {
-		lo, hi := box.Lo[i], box.Hi[i]
-		l, h := proof.DySubScalar(c, ball.Radius), proof.DyAdd(c, ball.Radius)
+	for i := range 3 {
+		lo, hi := src.Lo[i], src.Hi[i]
+		l, h := proof.DySubScalar(c.Center[i], c.Radius), proof.DyAdd(c.Center[i], c.Radius)
 		// Prove that the ball crosses only the supports containing its centre.
 		switch {
-		case proof.DyCmp(c, lo) == 0 && proof.DyCmp(h, hi) < 0:
+		case proof.DyCmp(c.Center[i], lo) == 0 && proof.DyCmp(h, hi) < 0:
 			p.inward[i] = 1
-		case proof.DyCmp(c, hi) == 0 && proof.DyCmp(l, lo) > 0:
+		case proof.DyCmp(c.Center[i], hi) == 0 && proof.DyCmp(l, lo) > 0:
 			p.inward[i] = -1
 		case proof.DyCmp(l, lo) > 0 && proof.DyCmp(h, hi) < 0:
 		default:
 			return nil, false, nil
 		}
-		dst := [...]*float64{&p.lo[i], &p.hi[i], &p.center[i], &p.ballLo[i], &p.ballHi[i]}
-		for j, n := range [...]proof.Dyadic{lo, hi, c, l, h} {
-			value, exact := n.Float64()
-			if !exact || !measurement.FiniteValues(value) {
-				return nil, false, nil
-			}
-			*dst[j] = value
+		if !p.hold(i, lo, hi, c.Center[i], l, h) {
+			return nil, false, nil
 		}
 		if p.inward[i] != 0 {
 			p.supports++
@@ -94,6 +86,66 @@ func Union(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool
 	if p.supports < 2 {
 		return nil, false, nil
 	}
+	return p.finish(ctx, env)
+}
+
+// Cut tries the ball a less the box b, where the ball's centre is a corner of the box and the box reaches past the
+// ball along all three axes from it.
+func Cut(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+	src, ok := contactbox.SourceBoxAtPose(b, r3.Identity())
+	if !ok {
+		return nil, false, nil
+	}
+	p, c, ok := admit(src, a)
+	if !ok {
+		return nil, false, nil
+	}
+	p.bite, p.supports = true, 3
+	for i := range 3 {
+		lo, hi := src.Lo[i], src.Hi[i]
+		l, h := proof.DySubScalar(c.Center[i], c.Radius), proof.DyAdd(c.Center[i], c.Radius)
+		switch {
+		case proof.DyCmp(c.Center[i], lo) == 0 && proof.DyCmp(h, hi) < 0:
+			p.inward[i] = 1
+		case proof.DyCmp(c.Center[i], hi) == 0 && proof.DyCmp(l, lo) > 0:
+			p.inward[i] = -1
+		default:
+			return nil, false, nil
+		}
+		if !p.hold(i, lo, hi, c.Center[i], l, h) {
+			return nil, false, nil
+		}
+	}
+	return p.finish(ctx, env)
+}
+
+// admit reads the ball and keeps the faces of both sources.
+func admit(src contactbox.SourceBox, ball *topo.Body) (Payload, contactround.SphereProof, bool) {
+	revolve, _ := ball.Payload.(revolveplan.Payload)
+	c, ok := contactround.SphereAtPose(ball, r3.Identity())
+	if !ok || revolve.OriginRest != (r3.Vec{}) {
+		return Payload{}, c, false
+	}
+	p := Payload{faces: src.Faces, sphere: c.Face}
+	p.radius, ok = c.Radius.Float64()
+	return p, c, ok && p.radius > 0
+}
+
+// hold keeps axis i of the box and the ball where floats hold every value exactly.
+func (p *Payload) hold(i int, lo, hi, c, l, h proof.Dyadic) bool {
+	dst := [...]*float64{&p.lo[i], &p.hi[i], &p.center[i], &p.ballLo[i], &p.ballHi[i]}
+	for j, n := range [...]proof.Dyadic{lo, hi, c, l, h} {
+		value, exact := n.Float64()
+		if !exact || !measurement.FiniteValues(value) {
+			return false
+		}
+		*dst[j] = value
+	}
+	return true
+}
+
+// finish builds the body, and leaves the pair to the ordinary route where it cannot.
+func (p Payload) finish(ctx context.Context, env topo.Env) (*topo.Body, bool, error) {
 	out, err := p.build(ctx, env)
 	if err != nil && ctx.Err() == nil {
 		return nil, false, nil
@@ -114,6 +166,59 @@ func (p Payload) rim(i, sign int) [3]float64 {
 	out[i] = p.ballLo[i]
 	if sign > 0 {
 		out[i] = p.ballHi[i]
+	}
+	return out
+}
+
+// patch is one planar face of the record: its source face, its outward side along axis, and its boundary counter-
+// clockwise in the coordinates u and v.
+type patch struct {
+	src        *topo.Face
+	reversed   bool
+	u, v       int
+	points     [][3]float64
+	directions map[[3]float64]r3.Vec // the sphere points among points
+	area       proofbound.BoundedScalar
+}
+
+// patches are the six trimmed box faces of a join, or the three quarter discs of a cut.
+func (p Payload) patches() []patch {
+	if p.bite {
+		return p.quarterDiscs()
+	}
+	out := make([]patch, 0, 6)
+	for i := range 3 {
+		for side := range 2 {
+			f := patch{src: p.faces[i][side], u: (i + 1) % 3, v: (i + 2) % 3}
+			f.reversed = f.src.Reversed
+			if side == 0 {
+				f.u, f.v = f.v, f.u
+			}
+			f.points, f.directions = p.loop(i, side)
+			f.area = p.planeArea(i, len(f.directions) != 0)
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// quarterDiscs are the box's faces through the ball's centre, turned over to face the removed octant.
+func (p Payload) quarterDiscs() []patch {
+	out := make([]patch, 0, 3)
+	area := proofbound.BoundedMul(p.diskArea(), exact(0.25))
+	for i := range 3 {
+		side, u, v := 0, (i+1)%3, (i+2)%3
+		if p.inward[i] < 0 {
+			side, u, v = 1, v, u
+		}
+		first, second := u, v
+		if p.inward[u]*p.inward[v] < 0 {
+			first, second = v, u
+		}
+		a, b := p.rim(first, p.inward[first]), p.rim(second, p.inward[second])
+		out = append(out, patch{src: p.faces[i][side], reversed: !p.faces[i][side].Reversed, u: u, v: v,
+			points: [][3]float64{p.center, a, b}, area: area,
+			directions: map[[3]float64]r3.Vec{a: axis(first, p.inward[first]), b: axis(second, p.inward[second])}})
 	}
 	return out
 }
@@ -195,42 +300,39 @@ func (p Payload) build(ctx context.Context, env topo.Env) (*topo.Body, error) {
 		}
 		return v
 	}
-	for i := range 3 {
-		for side := range 2 {
-			src := p.faces[i][side]
-			points, arcDirs := p.loop(i, side)
-			f := topobuild.NewFace(a, topo.Face{Body: b, Surface: src.Surface, Reversed: src.Reversed,
-				HasAxialDelta: true, Origins: slices.Clone(src.Origins), Upstream: slices.Clone(src.Upstream)})
-			area := p.planeArea(i, len(arcDirs) != 0)
-			f.Area, f.AreaBound = area.Value, area.Bound
-			var uses []topo.CoEdge
-			for j, from := range points {
-				to := points[(j+1)%len(points)]
-				start, end := vertex(from), vertex(to)
-				edge := lines[[2][3]float64{to, from}]
-				if u, v := arcDirs[from], arcDirs[to]; u != (r3.Vec{}) && v != (r3.Vec{}) {
-					length := proofbound.BoundedMul(piScalar(), proofbound.BoundedMul(exact(p.radius), exact(0.5)))
-					edge = topobuild.NewEdge(a, topo.Edge{Start: start, End: end, CurveBounded: true, CurveDirected: true,
-						Curve:  surfacegeom.Arc3{Center: xyz(p.center), Axis: u.Cross(v), Radius: units.Millimeters(p.radius)},
-						Length: length.Value, LengthBound: length.Bound})
-					rim = append(rim, topo.CoEdge{Edge: edge})
-				} else if edge == nil {
-					length := exact(0)
-					for k := range 3 {
-						if from[k] != to[k] {
-							length = proofbound.BoundedSub(exact(max(from[k], to[k])), exact(min(from[k], to[k])))
-						}
+	patches := p.patches()
+	for _, patch := range patches {
+		src, points, arcDirs := patch.src, patch.points, patch.directions
+		f := topobuild.NewFace(a, topo.Face{Body: b, Surface: src.Surface, Reversed: patch.reversed,
+			HasAxialDelta: true, Origins: slices.Clone(src.Origins), Upstream: slices.Clone(src.Upstream)})
+		f.Area, f.AreaBound = patch.area.Value, patch.area.Bound
+		var uses []topo.CoEdge
+		for j, from := range points {
+			to := points[(j+1)%len(points)]
+			start, end := vertex(from), vertex(to)
+			edge := lines[[2][3]float64{to, from}]
+			if u, v := arcDirs[from], arcDirs[to]; u != (r3.Vec{}) && v != (r3.Vec{}) {
+				length := proofbound.BoundedMul(piScalar(), proofbound.BoundedMul(exact(p.radius), exact(0.5)))
+				edge = topobuild.NewEdge(a, topo.Edge{Start: start, End: end, CurveBounded: true, CurveDirected: true, Convex: p.bite,
+					Curve:  surfacegeom.Arc3{Center: xyz(p.center), Axis: u.Cross(v), Radius: units.Millimeters(p.radius)},
+					Length: length.Value, LengthBound: length.Bound})
+				rim = append(rim, topo.CoEdge{Edge: edge})
+			} else if edge == nil {
+				length := exact(0)
+				for k := range 3 {
+					if from[k] != to[k] {
+						length = proofbound.BoundedSub(exact(max(from[k], to[k])), exact(min(from[k], to[k])))
 					}
-					edge = topobuild.NewEdge(a, topo.Edge{Start: start, End: end, Curve: surfacegeom.Line3{},
-						Convex: true, CurveBounded: true, Length: length.Value, LengthBound: length.Bound})
-					lines[[2][3]float64{from, to}] = edge
 				}
-				edge.Faces = append(edge.Faces, f)
-				uses = append(uses, topo.CoEdge{Edge: edge, Forward: start == edge.Start})
+				edge = topobuild.NewEdge(a, topo.Edge{Start: start, End: end, Curve: surfacegeom.Line3{},
+					Convex: !p.bite, CurveBounded: true, Length: length.Value, LengthBound: length.Bound})
+				lines[[2][3]float64{from, to}] = edge
 			}
-			f.Loops = []*topo.Loop{topobuild.NewLoop(a, topo.Loop{Outer: true, CoEdges: uses})}
-			shell.Faces = append(shell.Faces, f)
+			edge.Faces = append(edge.Faces, f)
+			uses = append(uses, topo.CoEdge{Edge: edge, Forward: start == edge.Start})
 		}
+		f.Loops = []*topo.Loop{topobuild.NewLoop(a, topo.Loop{Outer: true, CoEdges: uses})}
+		shell.Faces = append(shell.Faces, f)
 	}
 	sphere := topobuild.NewFace(a, topo.Face{Body: b,
 		Surface: surfacegeom.Sphere{Center: xyz(p.center), Radius: units.Millimeters(p.radius)},
@@ -253,7 +355,11 @@ func (p Payload) build(ctx context.Context, env topo.Env) (*topo.Body, error) {
 	}
 	sphere.Loops = []*topo.Loop{topobuild.NewLoop(a, topo.Loop{Outer: true, CoEdges: rim})}
 	shell.Faces = append(shell.Faces, sphere)
-	p.measure(b, shell.Faces)
+	if p.bite {
+		p.measureCut(b, shell.Faces)
+	} else {
+		p.measure(b, shell.Faces)
+	}
 	return b, topobuild.ValidateAnalyticMeasurements(b)
 }
 
@@ -262,4 +368,57 @@ func exact(v float64) proofbound.BoundedScalar { return proofbound.ExactScalar(v
 func piScalar() proofbound.BoundedScalar {
 	iv := proofbound.Interval(proofbound.PiLower, proofbound.PiUpper)
 	return proofbound.MeasuredScalar(math.Pi, proofbound.IntervalFloatError(iv, math.Pi))
+}
+
+// Spread returns the ball's six axis points for a cut, which all lie on the solid. A join is read at its corners.
+func (p Payload) Spread() ([]r3.Vec, bool) {
+	if !p.bite {
+		return nil, false
+	}
+	var out []r3.Vec
+	for i := range 3 {
+		out = append(out, xyz(p.rim(i, -1)), xyz(p.rim(i, 1)))
+	}
+	return out, true
+}
+
+// Bite reports that the record is the ball less one octant.
+func (p Payload) Bite() bool { return p.bite }
+
+// Meets reports whether the box from lo to hi, each side uncertain by bound, may reach the ball's box.
+func (p Payload) Meets(lo, hi r3.Vec, bound float64) bool {
+	a, b := [3]float64{lo.X, lo.Y, lo.Z}, [3]float64{hi.X, hi.Y, hi.Z}
+	for i := range 3 {
+		if p.ballHi[i] < math.Nextafter(a[i]-bound, math.Inf(-1)) || math.Nextafter(b[i]+bound, math.Inf(1)) < p.ballLo[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// Side places the finite point q against a cut, exactly: -1 in the solid, 0 on its boundary and 1 outside it.
+func (p Payload) Side(q r3.Vec) int {
+	at := [3]float64{q.X, q.Y, q.Z}
+	r := proof.MustDyOf(p.radius)
+	square := proof.DyZero()
+	on, beyond := 0, 0 // the axes on which q lies on a cutting plane, and strictly on the removed side of one
+	for i := range 3 {
+		d := proof.DySubScalar(proof.MustDyOf(at[i]), proof.MustDyOf(p.center[i]))
+		square = proof.DyAdd(square, proof.DyMul(d, d))
+		switch sign := d.Sign() * p.inward[i]; {
+		case sign == 0:
+			on++
+		case sign > 0:
+			beyond++
+		}
+	}
+	radial := proof.DyCmp(square, proof.DyMul(r, r))
+	switch {
+	case radial > 0 || beyond == 3:
+		return 1
+	case on+beyond == 3: // on a quarter disc
+		return 0
+	default:
+		return radial
+	}
 }
