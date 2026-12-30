@@ -3225,7 +3225,8 @@ held outer cap edges, excluding the circular bore rims. An equal-distance
 `Chamfer` of both complete outer loops accepts a matching axial loft with
 zero holes or exactly one full circular bore. It requires the held start and end cap
 polygons to have the same edge multiset, and refuses a partial loop, a bore
-edge, an asymmetric setback, placement, or alignment. A loft with a different section takes §19's route.
+edge, an asymmetric setback, placement, or alignment. A loft with a different section, and a selection of one
+complete cap loop alone, take §19's route.
 The result is a `capBlendPayload` whose outer section is the loft's certified
 held cap polygon. When present, its bore remains the original full circle,
 so both bore rims stay sharp. The source record, including each spline flank,
@@ -3263,22 +3264,24 @@ and `source.VolSymDiff`. An unenclosable term refuses `VerifyAll` rather than
 publishing a volume proof. The Boolean precheck admits this same narrow
 payload when its tessellation publishes that proof.
 
-## 19. Held outer-cap chamfer of a loft with different sections
+## 19. Held outer-cap chamfer of a loft
 
-An equal-distance `Chamfer` of both complete outer cap loops also accepts a solid, unplaced Loft whose two sections
+An equal-distance `Chamfer` of one complete outer cap loop or both also accepts a solid, unplaced Loft whose two sections
 differ, such as a gear outline lofted to the same outline turned about its axis, with or without §17's rounded
 corners and with or without §18's through-bore. Both sections must be single outer loops, either hole-free or with
 one whole-circle bore whose wall is one face, with zero alignment on frames with the exact XY basis at
 ascending levels (`MirrorAxialSource`), so each cap is a horizontal plane at its frame's level and the held mesh
-pairs station `i` of the start ring with station `i` of the end ring. Identical sections keep §18's route. A partial
+pairs station `i` of the start ring with station `i` of the end ring. Identical sections keep §18's route when both
+cap loops are selected. A partial
 loop, an inner or side edge, an asymmetric setback, placement, a hole that is not a whole circle and a bore wall split
 into several faces are not this route's class. The setback `d`
-must move each float cap level, and the exact levels `z0+d` and `z1−d` must be ordered
-(`loftcylinder.BindLoftCapSetback`).
+must move each chamfered float cap level, and the exact levels `z0+d` and `z1−d` must be ordered, a cap left sharp
+standing at its own level (`loftcylinder.BindLoftCapSetback`).
 
 `brepmodify.HeldLoftCapChamfer` reads the Loft's verified mesh at `VerifyAll` as a faceted shell: its triangles must be
-the payload's held triangles, both cap faces must be whole, and the selection must be exactly the two outer cap walks
-(`loftcylinder.ChamferSelectsOuterLoops`). `loftcylinder.ChamferLoftCaps` then builds one rational polyhedral solid
+the payload's held triangles, both cap faces must be whole, and the selection must be exactly one outer cap walk or
+both (`loftcylinder.ChamferSelectsCapLoops`). A cap left sharp keeps its triangles, rim and rings, its side strips are
+kept up to that level, and it gains only the result's cap role; the steps below apply to each chamfered cap. `loftcylinder.ChamferLoftCaps` then builds one rational polyhedral solid
 `C` from that held shell `H`, with the steps of loft-boolean's joined-gear cap chamfer that read only the held shell:
 
 - Every two-triangle side cell is clipped at the exact levels `z0+d` and `z1−d` (`ChamferClipSide`). The clipped
@@ -3335,6 +3338,17 @@ volume is `d/2` times the cap area lost within 3%, every mesh vertex lies on a c
 tessellation is verified. At half height 0.5 the side ring turns past the inset loop in projection.
 `TestRb694e8d915126f50` chamfers the bored join of half height 1.5: the same
 volume relation holds, every mesh vertex near the axis lies on the bore, and the shell keeps its one hole.
+
+### 19.2 Three homothetic LoftSections
+
+The same chamfer accepts the solid of a three-section `LoftSections` of homothetic whole-line loops
+(`agent-docs/loft-sections-design.md`), such as a twice-tapered octagon, for one cap rim or both
+(`brepmodify.SectionsCapChamfer`). Its held mesh is a stack of level rings, one corner per profile edge, joined by
+two-triangle cells. `loftcylinder.ChamferLoftCaps` takes the inner rings as `ChamferSideSource.Between`. It keeps the
+cells between the two band levels, clips a cell a level crosses, and drops the cells beyond it. A band level lying
+exactly on a held ring uses that ring's corners as the side ring. The insets, bands, caps, audits, denotation and
+bounds are §19's, with `H` the held shell and `S` the quadratic section solid. A loft whose sections are not
+homothetic in exact arithmetic has no retained section record and is not in this class.
 
 ## 20. Point-section loft
 

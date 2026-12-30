@@ -59,16 +59,21 @@ func ChamferCapTriangles(ctx context.Context, verts []r3.Vec,
 //
 // Each old source edge has one offset line. Its side section has a ruling,
 // diagonal, then the next ruling. These local strips preserve that order;
-// a reflex offset arc receives a fan only at its own source corner.
+// a reflex offset arc receives a fan only at its own source corner. A side ring
+// lying on a held ring has only the source corners, and no diagonal piece.
 func ChamferBandTriangles(side, inset, lineStart, arcStart []int, pointCount int) ([][3]int, error) {
 	n := len(lineStart)
-	if len(side) != 2*n || len(arcStart) != n || len(inset) != pointCount {
+	step := 2
+	if len(side) == n {
+		step = 1
+	}
+	if len(side) != step*n || len(arcStart) != n || len(inset) != pointCount {
 		return nil, fmt.Errorf("%w: loft/cylinder band has unmatched source pieces", decaderr.ErrUnsupported)
 	}
 	var out [][3]int
 	for i := range n {
 		j := (i + 1) % n
-		q, diag, next := side[2*i], side[2*i+1], side[2*j]
+		q, diag, next := side[step*i], side[step*i+step-1], side[step*j]
 		line := inset[lineStart[i]]
 		end := inset[lineStart[j]]
 		if arcStart[j] >= 0 {
@@ -76,7 +81,9 @@ func ChamferBandTriangles(side, inset, lineStart, arcStart []int, pointCount int
 		}
 		out = append(out, [3]int{diag, next, end})
 		out = append(out, [3]int{diag, end, line})
-		out = append(out, [3]int{q, diag, line})
+		if diag != q {
+			out = append(out, [3]int{q, diag, line})
+		}
 		if arcStart[i] < 0 {
 			continue
 		}

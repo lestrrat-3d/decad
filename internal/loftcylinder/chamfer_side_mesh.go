@@ -12,7 +12,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
-	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -22,6 +21,11 @@ type ChamferSideSource struct {
 	CapGroups [2]int
 	BoreGroup int
 	Z0, Z1    float64
+	// Between holds the rings of a stacked side between Outer[0] and
+	// Outer[1].
+	Between [][]int
+	// Sharp marks a cap that keeps its rim.
+	Sharp [2]bool
 }
 
 // ChamferSideResult returns the old strip's exact clipped rings and mesh rounding.
@@ -35,103 +39,6 @@ type ChamferSideResult struct {
 func chamferTriangleKey(tri [3]int) [3]int {
 	sort.Ints(tri[:])
 	return tri
-}
-
-// The joined shell is the paired two-triangle loft strip of its recorded cap
-// rings. The bore, when present, owns a separate wall group and stays intact.
-func ChamferSideGroups(fp facetedrecord.Payload, source ChamferSideSource) ([][2]int, error) {
-	n := len(source.Outer[0])
-	if n < 3 || len(source.Outer[1]) != n || len(fp.Src) != len(fp.Tris) {
-		return nil, fmt.Errorf("%w: loft/cylinder side lacks paired cap rings", decaderr.ErrUnsupported)
-	}
-	lookup := make(map[[3]int]int, 2*n)
-	for i, tri := range fp.Tris {
-		group := fp.Src[i]
-		if group == source.CapGroups[0] || group == source.CapGroups[1] || group == source.BoreGroup {
-			continue
-		}
-		key := chamferTriangleKey(tri)
-		if _, duplicate := lookup[key]; duplicate {
-			return nil, fmt.Errorf("%w: loft/cylinder side repeats a triangle", decaderr.ErrUnsupported)
-		}
-		lookup[key] = group
-	}
-	groups := make([][2]int, n)
-	for i := range n {
-		j := (i + 1) % n
-		b0, b1 := source.Outer[0][i], source.Outer[0][j]
-		t0, t1 := source.Outer[1][i], source.Outer[1][j]
-		for _, index := range [4]int{b0, b1, t0, t1} {
-			if index < 0 || index >= len(fp.Verts) {
-				return nil, fmt.Errorf("%w: loft/cylinder ring index is invalid", decaderr.ErrUnsupported)
-			}
-		}
-		first := chamferTriangleKey([3]int{b0, b1, t1})
-		second := chamferTriangleKey([3]int{b0, t1, t0})
-		g0, ok0 := lookup[first]
-		g1, ok1 := lookup[second]
-		if !ok0 || !ok1 {
-			return nil, fmt.Errorf("%w: loft/cylinder side lost its two-triangle strip", decaderr.ErrUnsupported)
-		}
-		groups[i] = [2]int{g0, g1}
-		delete(lookup, first)
-		delete(lookup, second)
-	}
-	if len(lookup) != 0 {
-		return nil, fmt.Errorf("%w: loft/cylinder side has an unmatched facet", decaderr.ErrUnsupported)
-	}
-	return groups, nil
-}
-
-// Side rings alternate each source ruling with its old triangle diagonal.
-// That is the exact horizontal section of the old two-triangle strip before
-// each intersection point is rounded into the result mesh.
-func ChamferClipSide(ctx context.Context, mesh *facetedrecord.JoinedMesh,
-	vertexBound *[]float64, fp facetedrecord.Payload, source ChamferSideSource,
-	groups [][2]int, d float64) (ChamferSideResult, error) {
-	n := len(groups)
-	result := ChamferSideResult{Groups: groups}
-	levels := [2]float64{source.Z0 + d, source.Z1 - d}
-	trueLevels := [2]*big.Rat{
-		new(big.Rat).Add(proofarith.FloatRat(source.Z0), proofarith.FloatRat(d)),
-		new(big.Rat).Sub(proofarith.FloatRat(source.Z1), proofarith.FloatRat(d)),
-	}
-	for endCap, level := range levels {
-		result.Rings[endCap] = make([]int, 2*n)
-		result.Exact[endCap] = make([]proofarith.Xpt, 2*n)
-		for i := range n {
-			if i%64 == 0 && ctx.Err() != nil {
-				return result, ctx.Err()
-			}
-			b := source.Outer[0][i]
-			t := source.Outer[1][i]
-			next := source.Outer[1][(i+1)%n]
-			for k, end := range [2]int{t, next} {
-				p, exact, round, err := ChamferLerp(fp.Verts[b], fp.Verts[end],
-					trueLevels[endCap], level)
-
-				if err != nil {
-					return result, err
-				}
-				result.ClipBound = max(result.ClipBound, round)
-				result.Rings[endCap][2*i+k] = len(mesh.Verts)
-				result.Exact[endCap][2*i+k] = exact
-				mesh.Verts = append(mesh.Verts, p)
-				*vertexBound = append(*vertexBound, proofbound.AbsSumUpper(fp.MeshBound, round))
-			}
-		}
-	}
-	lo, hi := result.Rings[0], result.Rings[1]
-	for i, group := range groups {
-		j := (i + 1) % n
-		// Original [b_i,b_j,t_j].
-		mesh.Add([3]int{lo[2*i+1], lo[2*j], hi[2*j]}, group[0])
-		mesh.Add([3]int{lo[2*i+1], hi[2*j], hi[2*i+1]}, group[0])
-		// Original [b_i,t_j,t_i].
-		mesh.Add([3]int{lo[2*i], lo[2*i+1], hi[2*i+1]}, group[1])
-		mesh.Add([3]int{lo[2*i], hi[2*i+1], hi[2*i]}, group[1])
-	}
-	return result, nil
 }
 
 func ChamferContactAudit(ctx context.Context, fp facetedrecord.Payload,
