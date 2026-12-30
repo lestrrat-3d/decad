@@ -54,6 +54,12 @@ func prismFrameMoments(ctx context.Context, record PrismRecord) (Moments, error)
 
 // WorldMoments carries moments about frame's origin, along its axes, to world coordinates about anchor.
 func WorldMoments(local Moments, frame r3.Frame, transform r3.Transform, anchor r3.Vec) (Moments, error) {
+	return worldMomentsAbout(local, frame, transform, r3.Vec{}, anchor)
+}
+
+// worldMomentsAbout is WorldMoments for moments about the point origin of frame's own coordinates. An origin near the
+// solid keeps the shift to anchor short, which keeps the intervals of the moments short.
+func worldMomentsAbout(local Moments, frame r3.Frame, transform r3.Transform, origin, anchor r3.Vec) (Moments, error) {
 	linear, err := PrismRotation(frame, transform)
 	if err != nil {
 		return Moments{}, err
@@ -63,9 +69,8 @@ func WorldMoments(local Moments, frame r3.Frame, transform r3.Transform, anchor 
 	}
 	world := Transform(roundOut(local), linear)
 
-	frameOrigin := frame.ToWorldUV(0, 0)
-	heldOrigin := transform.Apply(frameOrigin)
-	originBound := proofbound.ExactFrameLiftRound(frame, transform, 0, 0, 0, heldOrigin)
+	heldOrigin := transform.Apply(frame.ToWorldUV(origin.X, origin.Y).Add(frame.N().Scale(origin.Z)))
+	originBound := proofbound.ExactFrameLiftRound(frame, transform, origin.X, origin.Y, origin.Z, heldOrigin)
 	if !proofbound.FiniteVec(heldOrigin) || proofbound.IsNonFinite(originBound) || originBound < 0 {
 		return Moments{}, fmt.Errorf("%w: prism origin lift has no finite rounding bound", decaderr.ErrUnsupported)
 	}

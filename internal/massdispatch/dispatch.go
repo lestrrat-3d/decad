@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/contactround"
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -188,6 +189,11 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 			return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
 				return record.UnitInertia(ctx, b.Centroid.Value)
 			})
+		}
+	}
+	if draft, ok := b.Payload.(draftrecord.Payload); ok {
+		if record, ok := taperedOf(draft); ok {
+			return orMeshReads(record.Properties(ctx, b.Centroid, density))
 		}
 	}
 	if sweep, ok := b.Payload.(sweeprecord.Payload); ok && sweep.Off == (sweeprecord.OffPath{}) {

@@ -5,7 +5,9 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
+	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/units"
@@ -90,6 +92,33 @@ func blendedPrismOf(p capblend.Payload) (massmoment.BlendedPrism, bool) {
 		}
 	}
 	return out, len(out.Rims) != 0
+}
+
+// taperedOf reads a draft whose sections are polygons around at least one whole circular hole the draft keeps upright.
+// A draft with no such hole has flat faces only, and its mesh bounds it closer. A draft whose levels or sections carry
+// displacements of their own is left to the mesh too.
+func taperedOf(p draftrecord.Payload) (massmoment.TaperedRecord, bool) {
+	refuse := massmoment.TaperedRecord{}
+	if p.HasInset() || p.Rounded != nil || p.Z0Delta != 0 || p.Z1Delta != 0 || len(p.Far.Holes) != len(p.Profile.Holes) {
+		return refuse, false
+	}
+	nearZ, _, farZ, _ := p.Levels()
+	out := massmoment.TaperedRecord{Frame: p.Frame, Transform: p.Xform, NearZ: nearZ, FarZ: farZ, Delta: p.FarDelta,
+		Near: []sectionrecord.LoopRecord{p.Profile.Outer}, Far: []sectionrecord.LoopRecord{p.Far.Outer}}
+	for i, hole := range p.Profile.Holes {
+		center, radius, ok := wholeCircle(hole)
+		if _, kept := p.Kept[offset2d.DraftWall{Loop: i + 1}]; !ok || !kept {
+			out.Near = append(out.Near, hole)
+			out.Far = append(out.Far, p.Far.Holes[i])
+			continue
+		}
+		// A radius held in another unit reaches millimetres rounded, so only a millimetre one is read here.
+		if circle, ok := hole.Segments[0].(sectionrecord.CircleSeg); !ok || circle.Radius.Unit() != units.Millimeter {
+			return refuse, false
+		}
+		out.Bores = append(out.Bores, massmoment.TaperedBore{Center: center, Radius: radius})
+	}
+	return out, len(out.Bores) != 0
 }
 
 // wholeCircle reads a loop that one whole circle draws.

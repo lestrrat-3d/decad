@@ -141,24 +141,18 @@ func (m *tetraMoments) moments(scale *big.Int) (*big.Rat, [3]*big.Rat, [3][3]*bi
 	return volume, first, second
 }
 
-// HeldMeshIntervals integrates an audited triangle set about anchor and
-// widens its moments by the occupied-volume difference and spatial extents.
-func HeldMeshIntervals(ctx context.Context, bounds MeshBounds, anchor r3.Vec, verts []r3.Vec, tris [][3]int, volSymDiff float64) (MeshIntervals, error) {
-	if len(verts) == 0 || len(tris) == 0 || !proofbound.FiniteVec(anchor) || !NonNegativeFinite(volSymDiff) {
-		return MeshIntervals{}, fmt.Errorf("%w: mesh mass has no finite occupied-volume certificate", decaderr.ErrUnsupported)
-	}
-	// The binary64 vertex coordinates are exact rational inputs; only the
-	// final readings round.
+// scaledVertices states each vertex about anchor as integers over one shared power-of-two scale, with the largest
+// magnitude of each coordinate. The binary64 coordinates are exact rational inputs.
+func scaledVertices(budget *proofbound.WorkBudget, verts []r3.Vec, anchor r3.Vec) (vertices [][3]*big.Int, scale *big.Int, maxNum [3]big.Int, err error) {
 	anchorExact := proofarith.XptOf(anchor)
 	lifted := make([]proofarith.Xpt, len(verts))
 	maxScaleBits := 1
-	budget := proofbound.NewWorkBudget(ctx)
 	for i, v := range verts {
 		if err := budget.Step(); err != nil {
-			return MeshIntervals{}, err
+			return nil, nil, maxNum, err
 		}
 		if !proofbound.FiniteVec(v) {
-			return MeshIntervals{}, fmt.Errorf("%w: mesh mass vertex is nonfinite", decaderr.ErrUnsupported)
+			return nil, nil, maxNum, fmt.Errorf("%w: mesh mass vertex is nonfinite", decaderr.ErrUnsupported)
 		}
 		lifted[i] = proofarith.Xsub(proofarith.XptOf(v), anchorExact)
 		if bits := lifted[i].W.BitLen(); bits > maxScaleBits {
@@ -167,21 +161,34 @@ func HeldMeshIntervals(ctx context.Context, bounds MeshBounds, anchor r3.Vec, ve
 	}
 	// XptOf and Xsub keep dyadic coordinates over a power-of-two weight.
 	// Align once, then integrate every tetrahedron over that shared scale.
-	scale := new(big.Int).Lsh(big.NewInt(1), uint(maxScaleBits-1))
-	vertices := make([][3]*big.Int, len(verts))
-	var maxMeshNum [3]big.Int
+	scale = new(big.Int).Lsh(big.NewInt(1), uint(maxScaleBits-1))
+	vertices = make([][3]*big.Int, len(verts))
 	for i, point := range lifted {
 		if err := budget.Step(); err != nil {
-			return MeshIntervals{}, err
+			return nil, nil, maxNum, err
 		}
 		shift := uint(maxScaleBits - point.W.BitLen())
 		for axis, numerator := range [3]*big.Int{point.X, point.Y, point.Z} {
 			coord := new(big.Int).Lsh(numerator, shift)
 			vertices[i][axis] = coord
-			if abs := new(big.Int).Abs(coord); abs.Cmp(&maxMeshNum[axis]) > 0 {
-				maxMeshNum[axis].Set(abs)
+			if abs := new(big.Int).Abs(coord); abs.Cmp(&maxNum[axis]) > 0 {
+				maxNum[axis].Set(abs)
 			}
 		}
+	}
+	return vertices, scale, maxNum, nil
+}
+
+// HeldMeshIntervals integrates an audited triangle set about anchor and
+// widens its moments by the occupied-volume difference and spatial extents.
+func HeldMeshIntervals(ctx context.Context, bounds MeshBounds, anchor r3.Vec, verts []r3.Vec, tris [][3]int, volSymDiff float64) (MeshIntervals, error) {
+	if len(verts) == 0 || len(tris) == 0 || !proofbound.FiniteVec(anchor) || !NonNegativeFinite(volSymDiff) {
+		return MeshIntervals{}, fmt.Errorf("%w: mesh mass has no finite occupied-volume certificate", decaderr.ErrUnsupported)
+	}
+	budget := proofbound.NewWorkBudget(ctx)
+	vertices, scale, maxMeshNum, err := scaledVertices(budget, verts, anchor)
+	if err != nil {
+		return MeshIntervals{}, err
 	}
 	var maxMesh [3]*big.Rat
 	for axis := range maxMesh {

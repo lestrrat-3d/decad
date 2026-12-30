@@ -1216,6 +1216,20 @@ turned one. A band of any other shape, a band with a loop motion, junctions and 
 A dynamic body whose payload matches no item returns `ErrUnsupported` from `Body.MassProperties`, and
 `NewWorld` rejects it with that error; a Fixed or Kinematic body never needs mass.
 
+### 8.11 A draft of straight walls
+
+Analytic, in `internal/massmoment/tapered.go`; `taperedOf` in `internal/massdispatch/faces.go` reads a draft whose
+moving walls are straight and that holds at least one whole circular hole the draft keeps upright. The rest of the draft is
+the polyhedron between the near and far sections: `tetraMoments` sums its walls and a fan over each cap loop exactly on
+the held corners about the middle of their box, and each circular hole is then taken off as a cylinder about the same
+point, so the error terms do not grow with the solid's distance from the sketch origin. The far corners lie within `FarDelta` of the
+denoted ones, so each level's section area changes by at most `SDA` over the longer perimeter, and the volume by at most
+`E = SDA·h`, charged as `E`, `R·E`, `R²·E` per 8.2. A draft with a displaced level, an inset receiver, a rounded
+receiver, a curved wall the draft moves, or a section segment that is cut short takes 8.5. So does a draft with no
+upright circular hole: its faces are flat, and its mesh bounds it closer. So does a draft whose `SDA` passes a
+ten-thousandth of the bores' summed squared radii: a mesh charges at least the area between each bore and its chords,
+and only an `SDA` well below that bounds the record's readings closer.
+
 ## 9. Exact planar faceted contact
 
 This is Part G §7's stage C3 made concrete for the solids whose held boundary

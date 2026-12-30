@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
+	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/revolveangle"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
@@ -50,6 +51,8 @@ var recordFields = map[reflect.Type]string{
 		"SphereFaces Motion",
 	reflect.TypeFor[capblend.Payload](): "Profile Frame Z0 Z1 Z0Delta Z1Delta Z1Denoted Xform Rounded Start End StartLoops EndLoops " +
 		"Patches BandDelta Draft insetBlend Fillet DraftKept LoftSource Upstream",
+	reflect.TypeFor[draftrecord.Payload](): "Profile Frame Z0 Z1 Z0Delta Z1Delta NearStart Taper TaperDelta Xform Kept Rounded " +
+		"D DDelta Far FarDelta Patches BandDelta inset",
 	reflect.TypeFor[capblend.Setback](): "Dc DcDelta Ds DsDelta",
 	reflect.TypeFor[prismrecord.Payload](): "Profile Frame Z0 Z1 Z0Delta Z1Delta Z0Denoted Z1Denoted Xform BlendSegs BlendKind SectionDelta " +
 		"ExactCarriers Carriers BlendCarriers Rounded Walks SurfaceResult Upstream tube tubeOwner InsetBlend " +
