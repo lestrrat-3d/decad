@@ -89,7 +89,7 @@ func (m borderMesh) planeTerms(budget *proofbound.WorkBudget, loose []bool, term
 		return nil
 	}
 	// The plane across an edge of such a face counts too.
-	if err := m.looseEdges(budget, func(f, g, _, _ int, _ float64) { read[g] = read[g] || wanted[f] }); err != nil {
+	if err := m.looseEdges(budget, func(f, g, _, _ int) { read[g] = read[g] || wanted[f] }); err != nil {
 		return err
 	}
 	planes, err := m.truePlanes(budget, read)
@@ -106,7 +106,7 @@ func (m borderMesh) planeTerms(budget *proofbound.WorkBudget, loose []bool, term
 		}
 	}
 	sines := map[[2]int]float64{}
-	err = m.looseEdges(budget, func(f, g, p, q int, long float64) {
+	err = m.looseEdges(budget, func(f, g, p, q int) {
 		if !wanted[f] || !planes[f].known {
 			return
 		}
@@ -120,6 +120,7 @@ func (m borderMesh) planeTerms(budget *proofbound.WorkBudget, loose []bool, term
 			}
 			sine = s
 		}
+		long := distanceUpper(m.verts[p], m.verts[q])
 		for _, v := range [2]int{p, q} {
 			moves := m.beta[v]
 			if sine > 0 && moves > fineBound {
@@ -245,8 +246,8 @@ func (m borderMesh) cornerTerms(budget *proofbound.WorkBudget, wanted []bool, te
 }
 
 // looseEdges calls visit for each edge, from vertex p to q as face f winds it, that f shares with another face g and that
-// has an end that is not exact. long is at least its length. Each face of an edge gets its own call.
-func (m borderMesh) looseEdges(budget *proofbound.WorkBudget, visit func(f, g, p, q int, long float64)) error {
+// has an end that is not exact. Each face of an edge gets its own call.
+func (m borderMesh) looseEdges(budget *proofbound.WorkBudget, visit func(f, g, p, q int)) error {
 	for t, tri := range m.tris {
 		if err := budget.Step(); err != nil {
 			return err
@@ -256,7 +257,7 @@ func (m borderMesh) looseEdges(budget *proofbound.WorkBudget, visit func(f, g, p
 			g := m.faceOf[other]
 			p, q := tri[k], tri[(k+1)%3]
 			if g != f && (m.beta[p] != 0 || m.beta[q] != 0) {
-				visit(f, g, p, q, distanceUpper(m.verts[p], m.verts[q]))
+				visit(f, g, p, q)
 			}
 		}
 	}
@@ -321,9 +322,14 @@ func (m borderMesh) truePlanes(budget *proofbound.WorkBudget, read []bool) ([]bo
 		}
 	}
 	// No vertex of a face, held or true, and none inside it either, lies farther than reach from the first of its corners.
+	last := make([]int, len(m.verts)) // one more than the last face read at each vertex
 	for t, tri := range m.tris {
 		if f := m.faceOf[t]; len(corners[f]) > 0 {
 			for _, v := range tri {
+				if last[v] == f+1 {
+					continue
+				}
+				last[v] = f + 1
 				reach[f] = max(reach[f], proofbound.AbsSumUpper(m.beta[v], distanceUpper(corners[f][0].At, m.verts[v])))
 			}
 		}
