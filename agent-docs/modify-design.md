@@ -4271,7 +4271,9 @@ A later partial fillet restates the band's swept walls it trims as planes. Where
 measuring reads the band's saved copy of such a wall as the same plane, so the cavity's whole rim chains are rounded on
 the exact record. A single straight edge of such a chain ends at a tangent junction, so `Fillet` rounds the chain
 (Part R §5.1). A straight rim edge of a kept wall is refused by the exact route and answered by the faceted view.
-`Chamfer` of a rim chain refuses (SL1).
+`Chamfer` takes a rim chain the same way: a second attempt lets a partial chamfer along arcs take the cavity's hole
+loop, and a wall that both the floor band and the chamfer trimmed is measured as the band's saved face less what the
+chamfer cut.
 
 **Record.** A `breprecord.Payload` with the block's own outer faces, the inner box's faces, the grown cut's walls and
 floor, and one partial fillet `LoopBand` round that floor, whose terminals are the two quarter arcs on the open walls.
@@ -4712,7 +4714,7 @@ record and refuse when one is not proven clear of what the blend changes.
   can touch the end without entering the sweep. Section displacement is
   transverse to that axis.
 - An arc strip whose two joins are tangent changes only its own angle of the
-  annulus. Where every route has refused a `Fillet`, a second attempt also boxes
+  annulus. Where every route has refused a `Fillet` or `Chamfer`, a second attempt also boxes
   it in eight angle steps, and a face box apart from every step's box is clear.
   The step boxes hold the recorded end points and their offset feet, widened by
   the rounding of the circle's own size.

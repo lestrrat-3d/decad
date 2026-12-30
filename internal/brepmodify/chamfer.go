@@ -160,7 +160,19 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	}
 	route, err := Receiver(ctx, env, b, loopCall)
 	if err != nil {
-		return viewBlendAfter(ctx, viewBlend, err)
+		res, refusal := viewBlendAfter(ctx, viewBlend, err)
+		if refusal == nil {
+			return res, nil
+		}
+		again := loopCall
+		again.Retry = true
+		if route, againErr := Receiver(ctx, env, b, again); againErr == nil && route.Body != nil {
+			return Result{Body: route.Body}, nil
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return Result{}, ctxErr
+		}
+		return res, refusal
 	}
 	if route.Body != nil {
 		return Result{Body: route.Body}, nil

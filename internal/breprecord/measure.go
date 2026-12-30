@@ -3,6 +3,7 @@ package breprecord
 import (
 	"context"
 	"fmt"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/capblend"
@@ -11,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -66,7 +68,7 @@ func measureBody(ctx context.Context, bp Payload, btopo *Topology, body *topo.Bo
 
 // faceMeasures reads one face of the record at a time as brepgeom sums it.
 func (bp Payload) faceMeasures(ctx context.Context, btopo *Topology) (func(fi int) (brepgeom.FaceMeasure, error), error) {
-	restored, err := bp.FilletRestored(btopo)
+	restored, trims, err := bp.restoredWithTrims(btopo)
 	if err != nil {
 		return nil, err
 	}
@@ -94,8 +96,34 @@ func (bp Payload) faceMeasures(ctx context.Context, btopo *Topology) (func(fi in
 		if rf.Region != f.Region {
 			record.RestoredRegion, err = brepgeom.RestoredRegion(ctx, rf.Region, rf.Delta, bp.Walks.Of, bp.Walks.circles())
 		}
+		if trim, ok := trims[fi]; ok && err == nil {
+			record.RestoredRegion, err = bp.keepTrim(ctx, record.RestoredRegion, trim)
+		}
 		return record, err
 	}, nil
+}
+
+// keepTrim adds to a saved face's region what later chamfers cut from it: the area they left less the area they found.
+func (bp Payload) keepTrim(ctx context.Context, saved brepgeom.Region, trim LaterTrim) (brepgeom.Region, error) {
+	if trim.Current.Region == nil || trim.After.Region == nil {
+		return brepgeom.Region{}, fmt.Errorf(`%w: a chamfered face has no region`, decaderr.ErrUnsupported)
+	}
+	read := func(f Face) (brepgeom.Region, error) {
+		return brepgeom.RestoredRegion(ctx, f.Region, f.Delta, bp.Walks.Of, bp.Walks.circles())
+	}
+	current, err := read(trim.Current)
+	if err != nil {
+		return brepgeom.Region{}, err
+	}
+	after, err := read(trim.After)
+	if err != nil {
+		return brepgeom.Region{}, err
+	}
+	saved.Area = proofbound.IntervalAdd(saved.Area,
+		proofbound.IntervalAdd(current.Area, proofbound.IntervalScale(after.Area, big.NewRat(-1, 1))))
+	saved.Upper = proofbound.AbsSumUpper(saved.Upper, current.Upper, after.Upper)
+	saved.Displacement = proofbound.AbsSumUpper(saved.Displacement, current.Displacement, after.Displacement)
+	return saved, nil
 }
 
 // Bounds is the union of every face's own box (§4.3): each face's

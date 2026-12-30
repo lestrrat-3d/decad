@@ -80,8 +80,8 @@ func attachSmoothChamferBand(ctx context.Context, alloc topo.Alloc, body *topo.B
 	fail := func(err error) ([]*topo.Face, []capblend.Patch, bandMass, error) { return nil, nil, bandMass{}, err }
 	b := bp.LoopBands[bi]
 	f := bp.Faces[b.Face]
-	if b.Loop != 0 || b.Sigma != -1 {
-		return fail(fmt.Errorf(`%w: a chamfer along arcs takes an outer outline whose walls run into the body`, decaderr.ErrUnsupported))
+	if b.Sigma != -1 {
+		return fail(fmt.Errorf(`%w: a chamfer along arcs takes a loop whose walls run into the body`, decaderr.ErrUnsupported))
 	}
 	cl, err := capblend.OneLoopCornerLoop(proofbound.NewWorkBudget(ctx), b.Orig, work)
 	if err != nil {

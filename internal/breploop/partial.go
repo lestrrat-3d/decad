@@ -464,8 +464,8 @@ func (r *State) RewritePartialChamfer(sel Sel, selected []bool,
 	}
 	tip := make([]bool, len(selected))
 	if smooth {
-		if sel.Loop != 0 || sel.Sigma != -1 {
-			return breprecord.Payload{}, r.Refuse("SL1", `a partial chamfer along arcs takes an outer outline whose walls run into the body`)
+		if sel.Sigma != -1 || sel.Loop != 0 && !r.Retry {
+			return breprecord.Payload{}, r.Refuse("SL1", `a partial chamfer along arcs takes a loop whose walls run into the body`)
 		}
 		if tip, err = breprecord.AdmitSmoothChamfer(orig, cl.Walks, selected, *r.Setback); err != nil {
 			return breprecord.Payload{}, r.WrapFace(sel.Face, err)

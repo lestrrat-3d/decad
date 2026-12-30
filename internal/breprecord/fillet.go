@@ -548,20 +548,45 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 	return patches, mass, nil
 }
 
-// savedByArcFillet reports that every band in later is a fillet band and one along an arc saved face fi, so restoring
-// an earlier band's copy of fi drops no trim that only the record's face holds. A band of straight edges alone does not
-// count: that selection keeps the faceted answer its refusal here leaves.
-func savedByArcFillet(later []LoopBand, fi int) bool {
-	saved := false
+// LaterTrim is what chamfer bands cut from a planar face after a fillet band saved it: the face they left, and the face
+// the fillet band had left them. The face's area before every band is the saved copy's plus Current's less After's.
+type LaterTrim struct{ Current, After Face }
+
+// laterBands is what the bands after one did to a face it saved.
+type laterBands struct {
+	// after is the face as the first band that rewrote it found it.
+	after Face
+	// saved reports that a later band rewrote the face, along that one of those runs along an arc, and chamfered
+	// that one of them is a chamfer.
+	saved, along, chamfered bool
+}
+
+func savedByLater(later []LoopBand, fi int) laterBands {
+	var out laterBands
 	for _, b := range later {
-		if b.Kind != BandFillet {
-			return false
+		f, ok := b.Restore[fi]
+		if !ok {
+			continue
 		}
-		if _, ok := b.Restore[fi]; ok && b.HasSelectedArc() {
-			saved = true
+		if !out.saved {
+			out.after, out.saved = f, true
 		}
+		out.along = out.along || b.HasSelectedArc()
+		out.chamfered = out.chamfered || b.Kind != BandFillet
 	}
-	return saved
+	return out
+}
+
+// composeLevel is a swept wall's level with a fillet band's trim undone and a later chamfer's kept: saved is the level
+// before the fillet band, after the one it left and current the chamfered one. ok is false where both moved the level.
+func composeLevel(saved, after, current float64) (float64, bool) {
+	switch {
+	case saved == after:
+		return current, true
+	case current == after:
+		return saved, true
+	}
+	return 0, false
 }
 
 // filletRestored is the record with every fillet band undone, the faces
@@ -581,9 +606,15 @@ func savedByArcFillet(later []LoopBand, fi int) bool {
 // that rewrote one of those faces must be undone first, or its own restore
 // would overwrite the snapshot (Part V §7).
 func (bp Payload) FilletRestored(btopo *Topology) ([]Face, error) {
+	faces, _, err := bp.restoredWithTrims(btopo)
+	return faces, err
+}
+
+// restoredWithTrims is FilletRestored beside the chamfer cuts to planar faces that a restored face does not show.
+func (bp Payload) restoredWithTrims(btopo *Topology) ([]Face, map[int]LaterTrim, error) {
 	out := bp.Faces
 	if !bp.HasFilletBand() {
-		return out, nil
+		return out, nil, nil
 	}
 	out = append([]Face(nil), bp.Faces...)
 	openAt := map[brepgeom.EdgeKey]int{}
@@ -599,22 +630,38 @@ func (bp Payload) FilletRestored(btopo *Topology) ([]Face, error) {
 		return &region
 	}
 	work := freeform.NewFreeformWork()
+	trims := map[int]LaterTrim{}
 	for bi, b := range slices.Backward(bp.LoopBands) {
 		if b.Kind != BandFillet {
 			continue
 		}
 		if b.Selected != nil {
 			for fi, original := range b.Restore {
-				// A later partial fillet restates a swept wall the band saved as the planar rectangle it sweeps.
-				if bp.Faces[fi].Planar() && !original.Planar() && savedByArcFillet(bp.LoopBands[bi+1:], fi) {
-					saved := bp
-					saved.Faces = slices.Clone(bp.Faces)
-					saved.Faces[fi] = original
-					restated, err := restateWall(saved, fi)
+				later := savedByLater(bp.LoopBands[bi+1:], fi)
+				// A later blend along an arc restates a swept wall the band saved as the planar rectangle it sweeps. A
+				// band of straight edges alone does not: that selection keeps the faceted answer its refusal leaves.
+				if later.along && bp.Faces[fi].Planar() && !original.Planar() {
+					held := bp
+					held.Faces = slices.Clone(bp.Faces)
+					held.Faces[fi] = original
+					restated, err := restateWall(held, fi)
 					if err != nil {
-						return nil, fmt.Errorf(`%w: the wall a partial fillet band saved does not read as a plane: %w`, decaderr.ErrUnsupported, err)
+						return nil, nil, fmt.Errorf(`%w: the wall a partial fillet band saved does not read as a plane: %w`, decaderr.ErrUnsupported, err)
 					}
 					original = restated.Face
+				}
+				if later.chamfered && original.Planar() {
+					if _, twice := trims[fi]; twice {
+						return nil, nil, fmt.Errorf(`%w: two partial fillet bands saved a chamfered face`, decaderr.ErrUnsupported)
+					}
+					trims[fi] = LaterTrim{Current: out[fi], After: later.after}
+				} else if later.chamfered {
+					z0, ok0 := composeLevel(original.Z0, later.after.Z0, out[fi].Z0)
+					z1, ok1 := composeLevel(original.Z1, later.after.Z1, out[fi].Z1)
+					if !ok0 || !ok1 {
+						return nil, nil, fmt.Errorf(`%w: a partial fillet band and a later chamfer moved one wall level`, decaderr.ErrUnsupported)
+					}
+					original.Z0, original.Z1 = z0, z1
 				}
 				out[fi] = original
 			}
@@ -641,14 +688,14 @@ func (bp Payload) FilletRestored(btopo *Topology) ([]Face, error) {
 			// trimmed no face (agent-docs/modify-design.md Part V §6).
 			key, ok, err := bp.SideKey(btopo.Embeds, bi, i, walkOf)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if !ok {
 				continue
 			}
 			ui, ok := openAt[key]
 			if !ok {
-				return nil, fmt.Errorf(`%w: fillet band %d's side contour is not a boundary of the record`, decaderr.ErrUnsupported, bi)
+				return nil, nil, fmt.Errorf(`%w: fillet band %d's side contour is not a boundary of the record`, decaderr.ErrUnsupported, bi)
 			}
 			u := btopo.Uses[ui]
 			eA := btopo.Embeds[u.Face]
@@ -661,14 +708,14 @@ func (bp Payload) FilletRestored(btopo *Topology) ([]Face, error) {
 			case brepgeom.LoopSeg:
 				a.Region = cloneRegion(u.Face)
 				if err := brepgeom.RestoreSideSegment(a.Region, a.Z0, eA, u.Loop, u.Seg, n, sideRef, levelRef); err != nil {
-					return nil, fmt.Errorf("fillet band %d: %w", bi, err)
+					return nil, nil, fmt.Errorf("fillet band %d: %w", bi, err)
 				}
 			default:
-				return nil, fmt.Errorf(`%w: fillet band %d's side contour runs along a side line`, decaderr.ErrUnsupported, bi)
+				return nil, nil, fmt.Errorf(`%w: fillet band %d's side contour runs along a side line`, decaderr.ErrUnsupported, bi)
 			}
 		}
 	}
-	return out, nil
+	return out, trims, nil
 }
 
 // filletBandExtent is fillet band b's extent along world direction g

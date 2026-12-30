@@ -132,7 +132,7 @@ func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (R
 		if !matched || viewErr != nil {
 			// A second attempt reads each arc's strip over its own angle.
 			narrowed := loopCall
-			narrowed.ArcSectors = true
+			narrowed.Retry = true
 			if again, againErr := Receiver(ctx, env, b, narrowed); againErr == nil && again.Body != nil {
 				return Result{Body: again.Body}, nil
 			}
