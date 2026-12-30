@@ -6,9 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
@@ -17,6 +21,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/units"
 )
 
 // Payload is the record of a solid with one closed cavity. Outer and Void are the operands of the Cut and Xform moves
@@ -122,6 +127,52 @@ func build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	if err := revolvebore.Subtract(body, void); err != nil {
 		return nil, err
 	}
+	if p.Xform != r3.Identity() {
+		if err := centre(ctx, env, body, p); err != nil {
+			return nil, err
+		}
+	}
 	body.Payload = p
 	return body, nil
+}
+
+// centre restates a placed body's centroid as the unplaced body's, mapped by the placement. An affine map takes a
+// centroid to the centroid of the image, and moments summed about the origin of a placed body widen with its distance
+// from it.
+func centre(ctx context.Context, env topo.Env, body *topo.Body, p Payload) error {
+	placement := p.Xform
+	p.Xform = r3.Identity()
+	unplaced, err := build(ctx, env, p)
+	if err != nil {
+		return err
+	}
+	rotation, err := massmoment.PlacementRotation(placement)
+	if err != nil {
+		return err
+	}
+	charge, err := massmoment.MapChargeOf(rotation)
+	if err != nil {
+		return err
+	}
+	shift, ok1 := massmoment.ExactVec(placement.Apply(r3.Vec{}))
+	at, ok2 := massmoment.ExactVec(unplaced.Centroid.Value)
+	if !ok1 || !ok2 {
+		return fmt.Errorf("%w: result centroid is not finite", decaderr.ErrNotFinite)
+	}
+	var value [3]float64
+	bound := massmoment.PlacedBound(unplaced.Centroid.Bound.Base(), charge)
+	for i := range value {
+		image := new(big.Rat).Set(shift[i])
+		for k := range at {
+			image.Add(image, new(big.Rat).Mul(rotation[i][k], at[k]))
+		}
+		value[i], _ = image.Float64()
+		bound = proofbound.AbsSumUpper(bound, proofbound.RatAbsDiff(image, value[i]))
+	}
+	if proofbound.IsNonFinite(bound) {
+		return fmt.Errorf("%w: result centroid has no finite bound", decaderr.ErrUnsupported)
+	}
+	body.Centroid = measurement.VecMeasurement{Value: r3.Vec{X: value[0], Y: value[1], Z: value[2]},
+		Bound: units.Millimeters(bound), Exactness: measurement.ExactnessOf(bound)}
+	return topobuild.ValidateAnalyticMeasurements(body)
 }
