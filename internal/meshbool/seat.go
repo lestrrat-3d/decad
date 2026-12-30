@@ -40,7 +40,8 @@ type rimSeat struct {
 //   - every facet of W has a vertex off its edges with F, and every such vertex lies strictly on F's material side;
 //   - W is exact (every facet exact, §3.1), or W is held within a bound, the edges W shares with F form closed loops,
 //     every ruling of W's true surface meets the plane at a sine above seatSinMin, and every vertex off the rim lies
-//     farther from the plane than W's largest facet bound plus the arithmetic slack.
+//     farther from the plane than W's largest facet bound plus the arithmetic slack;
+//   - or W is flat and held within a bound, and so is every face that meets the plane around it (flatRing).
 //
 // Each such edge of W is marked in RimEdge.
 func (bm *BoolMesh) SetSeats(m *topo.Mesh, placed []bool) {
@@ -94,6 +95,8 @@ func (bm *BoolMesh) SetSeats(m *topo.Mesh, placed []bool) {
 	var edges [][3]int
 	var joined []int
 	var seats []rimSeat
+	rings := &flatRings{byFace: map[[2]int]*flatRing{}, onBase: map[int]map[int]bool{}}
+	var corners []*flatRing // the rings that earned a seat
 	for w, members := range walls {
 		facets := faces.of(members[0])
 		if len(members) > 1 {
@@ -130,7 +133,14 @@ func (bm *BoolMesh) SetSeats(m *topo.Mesh, placed []bool) {
 			}
 			pf := edges[0][2]
 			if !bm.wallLeaves(m.Source[facets[0]], facets, edges, pf, slack) {
-				continue
+				ring := bm.flatRing(facets[0], pf, slack, rings)
+				if ring == nil {
+					continue
+				}
+				if !ring.seated {
+					ring.seated = true
+					corners = append(corners, ring)
+				}
 			}
 			seats = append(seats, rimSeat{pf: pf})
 			for _, e := range edges {
@@ -145,6 +155,14 @@ func (bm *BoolMesh) SetSeats(m *topo.Mesh, placed []bool) {
 		kept := slices.Clone(seats)
 		for _, f := range members {
 			bm.Seats[faces.src[f]] = kept
+		}
+	}
+	// A face of a ring may meet the plane at a corner only, with no rim edge of its own.
+	for _, ring := range corners {
+		for _, s := range ring.members {
+			if !slices.ContainsFunc(bm.Seats[s], func(r rimSeat) bool { return bm.Src[r.pf] == bm.Src[ring.pf] }) {
+				bm.Seats[s] = append(slices.Clip(bm.Seats[s]), rimSeat{pf: ring.pf})
+			}
 		}
 	}
 }
