@@ -1,6 +1,8 @@
 package booleaneval
 
 import (
+	"sync"
+
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 
@@ -24,27 +26,41 @@ import (
 // (meshbool.BoolMesh.NoExactCylinder).
 func exactSurfaces(owner *topo.Body, m *topo.Mesh, walls map[*topo.Face]struct{}) (surfaceOf func(facet int) meshbool.TrueSurface, noCylinder bool) {
 	_, prism := owner.Payload.(prismrecord.Payload)
+	// The answer depends on the face alone, and the gate asks once per facet pair, so it is kept per face. The map is safe
+	// for the workers of the rim passes: two that miss a face together may each build its answer, and both get the one
+	// stored first. An answer is not written to after it is built.
+	var read sync.Map // *topo.Face to meshbool.TrueSurface
 	return func(facet int) meshbool.TrueSurface {
-		var none meshbool.TrueSurface
 		if facet >= len(m.Source) || m.Source[facet] == nil {
-			return none
+			return meshbool.TrueSurface{}
 		}
 		f := m.Source[facet]
-		if _, displaced := walls[f]; displaced || f.InsetPlane || f.DenotationMayDiffer || f.ChordAllow != 0 {
-			return none
+		if held, ok := read.Load(f); ok {
+			return held.(meshbool.TrueSurface) //nolint:forcetypeassert // the map holds nothing else
 		}
-		switch tag := f.Surface.(type) {
-		case surfacegeom.Plane:
-			if planarFaceTruth(owner, f).Exact() {
-				return exactSurface(tag, 0)
-			}
-		case surfacegeom.Cylinder:
-			if prism && exactRim(f, tag) {
-				return exactSurface(tag, 0)
-			}
-		}
-		return none
+		_, displaced := walls[f]
+		held, _ := read.LoadOrStore(f, exactFaceSurface(owner, f, prism, displaced))
+		return held.(meshbool.TrueSurface) //nolint:forcetypeassert // the map holds nothing else
 	}, !prism
+}
+
+// exactFaceSurface is exactSurfaces' answer for one face of owner.
+func exactFaceSurface(owner *topo.Body, f *topo.Face, prism, displaced bool) meshbool.TrueSurface {
+	var none meshbool.TrueSurface
+	if displaced || f.InsetPlane || f.DenotationMayDiffer || f.ChordAllow != 0 {
+		return none
+	}
+	switch tag := f.Surface.(type) {
+	case surfacegeom.Plane:
+		if planarFaceTruth(owner, f).Exact() {
+			return exactSurface(tag, 0)
+		}
+	case surfacegeom.Cylinder:
+		if prism && exactRim(f, tag) {
+			return exactSurface(tag, 0)
+		}
+	}
+	return none
 }
 
 // exactRim reports whether an edge of f is proven to lie exactly on a circle of the cylinder tag about its origin.
