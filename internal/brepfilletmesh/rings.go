@@ -17,6 +17,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
+	"github.com/lestrrat-3d/r3"
 )
 
 // Rings holds one fillet band's interior rings and their proof terms.
@@ -34,6 +35,13 @@ type Rings struct {
 	Curved  tessellation.CurvedMiterResult
 	Cells   []tessellation.FilletCell
 	Patches int
+	// Unpaired reports a band whose held cells do not all pair with their
+	// patch: a walk kept its affine columns, or a cell lost a triangle.
+	Unpaired bool
+	// Twist bounds, over a curved-miter body's cells, how far a held triangle
+	// stands from the bilinear patch through the cell's corners at equal
+	// parameters.
+	Twist float64
 }
 
 // MeridianSagitta bounds how far count equal chords stray from a quarter circle of the given radius, across the band.
@@ -186,6 +194,7 @@ func (fr *Rings) Place(in Input, e brepgeom.Embed,
 			return err
 		}
 		fr.SeamGap = fr.Curved.SeamGap
+		fr.Unpaired = fr.Curved.Unordered
 	}
 	N := len(lm.CapPts)
 	if len(fr.SeamGap) == 0 {
@@ -264,6 +273,7 @@ func (fr *Rings) Emit(in Input, mesh *topo.Mesh,
 	}
 	tri := func(a, b, c, p int) {
 		if a == b || b == c || a == c {
+			fr.Unpaired = true
 			return
 		}
 		if first[p] < 0 {
@@ -284,6 +294,10 @@ func (fr *Rings) Emit(in Input, mesh *topo.Mesh,
 				tri(a, B, A, cell.Patch)
 			}
 			twist[cell.Patch] = math.Max(twist[cell.Patch], cellCharge(twist[cell.Patch], mesh.Vertices, a, b, A, B))
+			if len(in.Curved) > 0 {
+				v := mesh.Vertices
+				fr.Twist = math.Max(fr.Twist, twistUpper(v[a], v[b], v[A], v[B]))
+			}
 		}
 	}
 
@@ -309,6 +323,13 @@ func (fr *Rings) Emit(in Input, mesh *topo.Mesh,
 		}
 	}
 	return nil
+}
+
+// twistUpper is at least a quarter of the cell's twist vector (a-b)-(A-B).
+func twistUpper(a, b, c, d r3.Vec) float64 {
+	t := a.Sub(b).Sub(c.Sub(d))
+	scale := a.Len() + b.Len() + c.Len() + d.Len()
+	return proofbound.UpRound((t.Len()/4 + 0x1p-50*scale) * (1 + 1e-12))
 }
 
 // FinishPatch records one patch's face displacement and area slack.

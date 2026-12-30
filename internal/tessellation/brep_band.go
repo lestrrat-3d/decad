@@ -190,6 +190,9 @@ type CurvedMiterResult struct {
 	// each placed corner to S at its parameters.
 	Arc              []bool
 	ArcSag, ArcError []float64
+	// Unordered reports a walk that kept its affine columns, whose samples
+	// pair with no known points of its patch.
+	Unordered bool
 }
 
 // CurvedMiterPlaced marks the columns CurvedMiterRings places on a ring's own
@@ -355,6 +358,7 @@ func placeArcStations(points [][]FilletRingPoint, in CurvedMiterInput, i int, dr
 	// Every point of the patch and of its cells lies within the larger radius
 	// of the walk's centre and within the fillet's radius of one level.
 	unordered := func() {
+		out.Unordered = true
 		affineColumns(points, in, start, count)
 		out.ArcSag[i] = 0
 		out.ArcError[i] = proofbound.ProductUpper(2, proofbound.AbsSumUpper(w.Radius, w.RadiusBound,

@@ -7868,17 +7868,29 @@ of a band with a curved miter states as its volume bound the volume of one box
 holding both the body and the mesh: the mesh's own box grown on every side by
 the mesh bound `d`, within which the body's boundary stands of the mesh.
 
-Where every band of the body is a whole-loop fillet, it states the smaller of
-the box and a tube about the mesh. Each held triangle pairs continuously with
-the surface it chords, moving no point further than `d`: fillet cells by the
-parameters above, wall strips radially, planar faces by the harmonic extension
-of their boundary chords' pairing within their plane, and shared edges by one
-pairing for both faces. The straight homotopy from the mesh to the body's
-boundary therefore stays within `d` of the triangle it starts on, and a point
-further than `d` from every triangle is inside both or neither. The points
-within `d` of a triangle of area `A` and perimeter `P` have volume
-`2d·A + (π/2)·d²·P + (4π/3)·d³`, and the tube is the sum over the triangles.
-Each band's `Motion.Volume` adds to it.
+It states the smaller of the box and a tube about the mesh where the whole mesh
+pairs with the body's boundary. That holds where the record has no shell or
+bevel of its own and every band is a whole-loop fillet with no reflex
+connector, no corner reach (§5.7), no motion from the record (§5.11), every arc
+walk's window ordered, no cell that lost a triangle and no cap sample dropped.
+Every other body keeps the box.
+
+*Pairing.* Each mesh edge on a true edge curve maps to it by the curve's own
+parameter: the angle share along a side or cap contour arc, length along a
+line, the meridian angle along a seam. The parameters of its vertices increase
+from one end of the curve to the other, and every face on the edge reads the
+same one, so each edge is covered once in one direction. A fillet cell's two
+triangles map through their halves of the cell's parameter rectangle onto its
+patch, a wall strip maps radially, and a planar face maps by the harmonic
+extension of its boundary's pairing within its plane. The map covers the
+body's boundary with degree one. No point moves further than
+`d' = d + max |T|/4`: the cell charge may take a height bound, which is no
+bound at equal parameters, so the tube adds the twist term. The straight
+homotopy from the mesh to the boundary stays within `d'` of the triangle it
+starts on, and a point further than `d'` from every triangle is inside both or
+neither. The points within `d'` of a triangle of area `A` and perimeter `P`
+have volume `2d'·A + (π/2)·d'²·P + (4π/3)·d'³`, and the tube is the sum over
+the triangles.
 
 ##### Cell charge
 

@@ -454,8 +454,8 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	}
 	if curvedMiterBands(bands) {
 		total = boxVolume(mesh)
-		if fullFilletBands(bands) {
-			total = math.Min(total, tubeVolume(mesh, bands))
+		if twist, ok := pairedBands(bp, bands); ok {
+			total = math.Min(total, tubeVolume(mesh, proofbound.AbsSumUpper(mesh.Bound, twist)))
 		}
 		if proofbound.IsNonFinite(total) {
 			// A box too large to state leaves the mesh export-only.
@@ -556,26 +556,41 @@ func curvedMiterBands(bands []Band) bool {
 	return false
 }
 
-// fullFilletBands reports whether every band is a whole-loop fillet.
-func fullFilletBands(bands []Band) bool {
-	for bi := range bands {
-		if bands[bi].partial != nil || bands[bi].fillet == nil {
-			return false
-		}
+// pairedBands reports whether every held triangle pairs with a known piece of
+// the body's boundary (agent-docs/modify-design.md Part L §7.1), and then the
+// largest twist term of any cell. Every band must be a whole-loop fillet of a
+// record with no shell or bevel of its own, with no reflex connector, no corner
+// reach and no motion from the record, and with every walk ordered, every cell
+// whole and every cap sample kept.
+func pairedBands(bp breprecord.Payload, bands []Band) (float64, bool) {
+	if bp.BoxBevel != nil || bp.BossShell != nil || bp.PocketShell != nil || bp.InsetRim {
+		return 0, false
 	}
-	return true
+	twist := 0.0
+	for bi := range bands {
+		bc := &bands[bi]
+		if bc.partial != nil || bc.fillet == nil || bc.fillet.Unpaired || bc.near != nil || bc.band.Motion.Volume != 0 {
+			return 0, false
+		}
+		for _, join := range bc.lm.Joins {
+			if join.Arc {
+				return 0, false
+			}
+		}
+		if _, capV, _, _ := bc.CapRing(); len(capV) != len(bc.capV) {
+			return 0, false
+		}
+		twist = math.Max(twist, bc.fillet.Twist)
+	}
+	return twist, true
 }
 
 // tubeVolume bounds the volume of the symmetric difference of the body and the
-// mesh of a body whose bands are all whole-loop fillets. The wall and fillet
-// cells, the planar faces and the edges they share pair continuously with the
-// body's surface, no point moving further than the mesh bound d, so a point
-// further than d from every triangle is inside both or neither. The points
-// within d of a triangle of area A and perimeter P have volume
-// 2dA + (pi/2)d²P + (4pi/3)d³. A band's own volume motion adds to the sum
-// (agent-docs/modify-design.md Part L §7.1).
-func tubeVolume(mesh *topo.Mesh, bands []Band) float64 {
-	d := mesh.Bound
+// mesh of paired bands. The mesh maps onto the body's boundary, edge by edge in
+// one direction, with no point moving further than d, so a point further than d
+// from every triangle is inside both or neither. The points within d of a
+// triangle of area A and perimeter P have volume 2dA + (pi/2)d²P + (4pi/3)d³.
+func tubeVolume(mesh *topo.Mesh, d float64) float64 {
 	perimeters := 0.0
 	for _, t := range mesh.Triangles {
 		a, b, c := mesh.Vertices[t[0]], mesh.Vertices[t[1]], mesh.Vertices[t[2]]
@@ -583,14 +598,10 @@ func tubeVolume(mesh *topo.Mesh, bands []Band) float64 {
 	}
 	d2 := proofbound.ProductUpper(d, d)
 	ball := proofbound.ProductUpper(proofbound.UpRound(4*math.Pi/3), proofbound.ProductUpper(d2, d))
-	total := proofbound.AbsSumUpper(
+	return proofbound.AbsSumUpper(
 		proofbound.ProductUpper(proofbound.ProductUpper(2, d), proofbound.PerturbedAreaUpper(mesh.Vertices, mesh.Triangles, 0)),
 		proofbound.ProductUpper(proofbound.ProductUpper(proofbound.UpRound(math.Pi/2), d2), perimeters),
 		proofbound.ProductUpper(float64(len(mesh.Triangles)), ball))
-	for bi := range bands {
-		total = proofbound.AbsSumUpper(total, bands[bi].band.Motion.Volume)
-	}
-	return total
 }
 
 // boxVolume bounds the volume of the symmetric difference of the body and the
