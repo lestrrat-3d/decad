@@ -68,13 +68,15 @@ func (w *PairWork) check(ctx context.Context, a RevolveFacetAudit, narrow float6
 	if bounded && w.putOff(a, s.bound) {
 		return false, nil
 	}
-	if !bounded {
+	// A search whose bound ran out of budget still counts a, on the tree it has built, and reads the narrower count on
+	// the way. One that has no tree yet starts over.
+	if s == nil {
 		return false, w.count(ctx, a)
 	}
 	if err := w.settle(ctx); err != nil {
 		return false, err
 	}
-	if w.putOff(a, s.bound) {
+	if bounded && w.putOff(a, s.bound) {
 		return false, nil
 	}
 	var low *lowCount // nil where the narrower count is not read on the way
@@ -168,6 +170,7 @@ type pairSearch struct {
 	ends   []int
 	visits uint64
 	tree   revolveBoxTree
+	ready  bool // the search can count; only its bound may be missing
 	leaves []uint32
 	chose  uint64 // the part of fixed that chose between the sweep and the tree
 }
@@ -175,12 +178,17 @@ type pairSearch struct {
 // newPairSearch sets the search up and bounds its work. A sweep's visit finds
 // at most one pair, so its visits count twice. A tree is walked with the box of
 // each leaf standing for the boxes in it (leafBound). It returns false when the
-// budget runs out first, which says nothing about the mesh.
+// budget runs out first, which says nothing about the mesh. The search it then
+// returns is nil, or one that can still count the mesh (ready).
 func newPairSearch(budget *revolveCandidateBudget, a RevolveFacetAudit, margin float64) (*pairSearch, bool, error) {
 	s := &pairSearch{}
 	err := s.prepare(budget, a, margin)
 	if errors.Is(err, proofbound.ErrWallWorkBudget) {
-		return nil, false, nil
+		if !s.ready {
+			return nil, false, nil
+		}
+		s.leaves = nil // the walk that stopped holds only some of them
+		return s, false, nil
 	}
 	return s, err == nil, err
 }
@@ -206,6 +214,7 @@ func (s *pairSearch) prepare(budget *revolveCandidateBudget, a RevolveFacetAudit
 	}
 	s.fixed = budget.used
 	s.bound = s.fixed + 2*s.visits
+	s.ready = true
 	if !s.sweep {
 		return s.boundTree(budget)
 	}
