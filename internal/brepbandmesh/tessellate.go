@@ -453,7 +453,11 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		return nil, err
 	}
 	if curvedMiterBands(bands) {
-		if total = boxVolume(mesh); proofbound.IsNonFinite(total) {
+		total = boxVolume(mesh)
+		if fullFilletBands(bands) {
+			total = math.Min(total, tubeVolume(mesh, bands))
+		}
+		if proofbound.IsNonFinite(total) {
 			// A box too large to state leaves the mesh export-only.
 			mesh.SymDiffOK = false
 			return mesh, nil
@@ -550,6 +554,43 @@ func curvedMiterBands(bands []Band) bool {
 		}
 	}
 	return false
+}
+
+// fullFilletBands reports whether every band is a whole-loop fillet.
+func fullFilletBands(bands []Band) bool {
+	for bi := range bands {
+		if bands[bi].partial != nil || bands[bi].fillet == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// tubeVolume bounds the volume of the symmetric difference of the body and the
+// mesh of a body whose bands are all whole-loop fillets. The wall and fillet
+// cells, the planar faces and the edges they share pair continuously with the
+// body's surface, no point moving further than the mesh bound d, so a point
+// further than d from every triangle is inside both or neither. The points
+// within d of a triangle of area A and perimeter P have volume
+// 2dA + (pi/2)d²P + (4pi/3)d³. A band's own volume motion adds to the sum
+// (agent-docs/modify-design.md Part L §7.1).
+func tubeVolume(mesh *topo.Mesh, bands []Band) float64 {
+	d := mesh.Bound
+	perimeters := 0.0
+	for _, t := range mesh.Triangles {
+		a, b, c := mesh.Vertices[t[0]], mesh.Vertices[t[1]], mesh.Vertices[t[2]]
+		perimeters = proofbound.UpRound(perimeters + (b.Sub(a).Len()+c.Sub(b).Len()+a.Sub(c).Len())*(1+1e-12))
+	}
+	d2 := proofbound.ProductUpper(d, d)
+	ball := proofbound.ProductUpper(proofbound.UpRound(4*math.Pi/3), proofbound.ProductUpper(d2, d))
+	total := proofbound.AbsSumUpper(
+		proofbound.ProductUpper(proofbound.ProductUpper(2, d), proofbound.PerturbedAreaUpper(mesh.Vertices, mesh.Triangles, 0)),
+		proofbound.ProductUpper(proofbound.ProductUpper(proofbound.UpRound(math.Pi/2), d2), perimeters),
+		proofbound.ProductUpper(float64(len(mesh.Triangles)), ball))
+	for bi := range bands {
+		total = proofbound.AbsSumUpper(total, bands[bi].band.Motion.Volume)
+	}
+	return total
 }
 
 // boxVolume bounds the volume of the symmetric difference of the body and the

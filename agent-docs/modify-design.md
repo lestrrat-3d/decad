@@ -7863,10 +7863,22 @@ is a mean of the two seams'. So `|Q − S|` at equal parameters is at most the
 larger sagitta plus the seam gap, which replaces `s_ring` for this walk. Vertex
 errors and the twist charge add as for every cell.
 
-*Volume.* The pairing above bounds distance only. A mesh of a band with a
-curved miter states as its volume bound the volume of one box holding both the
-body and the mesh: the mesh's own box grown on every side by the mesh bound,
-within which the body's boundary stands of the mesh.
+*Volume.* A curved miter's cells carry no slice-by-slice volume proof. A mesh
+of a band with a curved miter states as its volume bound the volume of one box
+holding both the body and the mesh: the mesh's own box grown on every side by
+the mesh bound `d`, within which the body's boundary stands of the mesh.
+
+Where every band of the body is a whole-loop fillet, it states the smaller of
+the box and a tube about the mesh. Each held triangle pairs continuously with
+the surface it chords, moving no point further than `d`: fillet cells by the
+parameters above, wall strips radially, planar faces by the harmonic extension
+of their boundary chords' pairing within their plane, and shared edges by one
+pairing for both faces. The straight homotopy from the mesh to the body's
+boundary therefore stays within `d` of the triangle it starts on, and a point
+further than `d` from every triangle is inside both or neither. The points
+within `d` of a triangle of area `A` and perimeter `P` have volume
+`2d·A + (π/2)·d²·P + (4π/3)·d³`, and the tube is the sum over the triangles.
+Each band's `Motion.Volume` adds to it.
 
 ##### Cell charge
 
