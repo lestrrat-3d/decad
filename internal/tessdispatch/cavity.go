@@ -2,6 +2,7 @@ package tessdispatch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 
@@ -13,14 +14,21 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
-// cavityMesh puts the outer mesh and, turned inward, the cavity's mesh side by side. The chord is kept under half the
-// clearance, so the two bounds together cannot close it.
+// cavityMesh puts the outer mesh and, turned inward, the cavity's mesh side by side. The chord is no coarser than the
+// mesh Boolean's where the facet limit allows it, and under half the clearance, so the two bounds together cannot close it.
 func cavityMesh(ctx context.Context, b *topo.Body, p cavityrecord.Payload, chord float64, verify Verify, opts Options) (*topo.Mesh, error) {
 	parts, err := p.Bodies(ctx, topo.Env{Doc: &topo.Document{}, Alloc: revolveboretess.ScratchAlloc{}}, false)
 	if err != nil {
 		return nil, err
 	}
-	out, bounds, _, err := joinMeshes(ctx, b, parts, math.Min(chord, p.Clearance/2), verify, opts, 1)
+	// The mesh Boolean doubles its chord until the torus fits the facet limit, and so does this.
+	limit := min(chord, p.Clearance/2)
+	fine := min(limit, p.MeshChord)
+	out, bounds, _, err := joinMeshes(ctx, b, parts, fine, verify, opts, 1)
+	for errors.Is(err, decaderr.ErrUnsupported) && fine > 0 && fine < limit {
+		fine = min(2*fine, limit)
+		out, bounds, _, err = joinMeshes(ctx, b, parts, fine, verify, opts, 1)
+	}
 	if err != nil {
 		return nil, err
 	}

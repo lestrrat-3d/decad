@@ -17,7 +17,7 @@ type vec [3]*big.Rat
 
 // clearance is a proven distance between the surface of the ring torus that outer records and the prism that void
 // records, where the prism lies strictly inside the torus. ok is false where that is not proven, or a record is of
-// another kind: outer is a full turn of one whole circle about an axis along a plane axis, and void a straight-walled
+// another kind: outer is exactly one turn (Full also holds for a sweep short of a turn) of one whole circle about an axis along a plane axis, and void a straight-walled
 // prism with no hole, both without a displacement. The corners of the prism are mapped into the torus's plane
 // coordinates in exact rationals, and every point of the prism lies in the hull of those corners.
 func clearance(outer revolveplan.Payload, void prismrecord.Payload) (float64, bool) {
@@ -119,7 +119,7 @@ func clearance(outer revolveplan.Payload, void prismrecord.Payload) (float64, bo
 
 // torusCircle is the meridian of a record that is a whole torus.
 func torusCircle(p revolveplan.Payload) (sectionrecord.CircleSeg, bool) {
-	if !p.Full || p.SurfaceResult || p.SectionDelta != 0 || p.SectionWhole || p.OriginRest != (r3.Vec{}) ||
+	if !p.Full || !p.Den.OneTurn() || p.SurfaceResult || p.SectionDelta != 0 || p.SectionWhole || p.OriginRest != (r3.Vec{}) ||
 		len(p.BlendSegs) != 0 || p.BlendKind != "" || p.DraftCircleCaps || p.DraftCircleShellRoles ||
 		len(p.Profile.Holes) != 0 || len(p.Profile.Outer.Segments) != 1 ||
 		p.Ax.AUBound != 0 || p.Ax.AVBound != 0 || p.Ax.DUBound != 0 || p.Ax.DVBound != 0 ||

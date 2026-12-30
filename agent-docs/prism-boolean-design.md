@@ -10044,7 +10044,8 @@ instead.
 
 ## Part N. Closed cavity in a ring torus
 
-A `Cut` of a ring torus (a full Revolve of one whole circle about an axis along a plane axis) by a straight-walled
+A `Cut` of a ring torus (a Revolve through exactly one turn of one whole circle about an axis along a plane axis; a radian sweep that was
+only snapped to `Full` keeps a slit and is not admitted) by a straight-walled
 prism with no hole that lies strictly inside it keeps both records (`internal/cavityrecord`): the torus face, and the
 prism's faces turned inward as a void shell. Volume, area and centroid are the torus's less the prism's.
 
@@ -10055,7 +10056,8 @@ circle's centre, these bound the distance from the circle of the tube's centre o
 under the minor radius. What is left, less the frame's stretch, is the clearance the record holds. A tool this does not
 prove inside takes the mesh. A placement proves it again.
 
-**Mesh.** The torus is meshed at no coarser than half the clearance, and the two bounds together must stay under it.
+**Mesh.** The torus is meshed no coarser than the mesh Boolean of the pair meshes it, so no published bound is wider
+than that Boolean's, and no coarser than half the clearance; the two bounds together must stay under the clearance.
 
 **What reads the mesh of the pair.** The record sets `Partial`, so the mesh Boolean of the operands stays as a recipe beside
 it. `Section`, the motion verifications, `Verify`'s wall, pull and concave-radius surveys and every operation that
