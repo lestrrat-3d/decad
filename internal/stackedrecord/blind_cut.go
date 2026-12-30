@@ -110,6 +110,12 @@ func buildBlindCut(ctx context.Context, budget *proofbound.WorkBudget, target, t
 		return Payload{}, false, err
 	}
 	cutRegion = prismcells.WithFarHoles(cutRegion, far)
+	// A displaced wall must not reach the tool: the scene reads held sections.
+	clear, err := holeClearOf(budget, cutRegion, target.Profile, proofbound.AbsSumUpper(
+		target.SectionDelta, sceneDelta.A, tool.SectionDelta, sceneDelta.B, reexpress.Delta))
+	if err != nil || !clear {
+		return Payload{}, false, err
+	}
 	innerDelta := tool.Z0Delta
 	if openAtBottom {
 		innerDelta = tool.Z1Delta

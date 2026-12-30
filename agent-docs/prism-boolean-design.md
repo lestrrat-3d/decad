@@ -7206,6 +7206,14 @@ cannot finish is a miss. The ordinary mesh result
 stays beside the record for the operations that refuse it. The route runs before
 the rebuild from remembered sources (Part G §3), which has no closed cavity.
 
+**Displaced operands.** The blind and stacked cut scenes read the held sections.
+Where an operand, the scene or the re-expression carries a section displacement,
+the tool's new hole must keep clear of every loop of the section it is cut from
+by more than their sum (`prismcells.LoopsClear`, lines, circles and arcs, an arc
+read as its whole circle), and a slab the tool leaves unchanged is a miss.
+Otherwise the pair takes the mesh path.
+
+
 4. **Surveys and clearance (not implemented).** DX7, DX8, DX6 and `analyticBodiesEqual` for the
    stacked payload; §6 states the current staged answers.
 

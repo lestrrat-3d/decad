@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 )
 
 // CutSlabs proves each affected section using its own sketch scene.
@@ -96,7 +97,13 @@ func cutActiveSlabs(ctx context.Context, budget *proofbound.WorkBudget, sp Paylo
 		if err != nil {
 			return Payload{}, false, err
 		}
+		// A displaced wall must not reach the tool: the scene reads held sections.
+		displaced := proofbound.AbsSumUpper(target.SectionDelta, sceneDelta.A,
+			tool.SectionDelta, sceneDelta.B, reexpress.Delta)
 		if !resolved {
+			if displaced != 0 {
+				return Payload{}, false, nil
+			}
 			noOp, err := prismcells.MatchCutNoOp(budget, tags, profiles, len(near.Profile.Holes))
 			if err != nil || !noOp {
 				return Payload{}, false, err
@@ -115,11 +122,29 @@ func cutActiveSlabs(ctx context.Context, budget *proofbound.WorkBudget, sp Paylo
 		if err != nil {
 			return Payload{}, false, err
 		}
-		result.Slabs[k].Regions = []momentinput.Profile{prismcells.WithFarHoles(profile, far)}
+		profile = prismcells.WithFarHoles(profile, far)
+		if clear, err := holeClearOf(budget, profile, target.Profile, displaced); err != nil || !clear {
+			return Payload{}, false, err
+		}
+		result.Slabs[k].Regions = []momentinput.Profile{profile}
 		result.SectionDelta = max(result.SectionDelta,
 			proofbound.AbsSumUpper(target.SectionDelta, sceneDelta.A),
 			proofbound.AbsSumUpper(tool.SectionDelta, sceneDelta.B, reexpress.Delta))
 	}
 	copy(result.Interfaces, prior)
 	return result, true, nil
+}
+
+// holeClearOf reports whether cut's last hole, the tool's, keeps clear of every
+// loop of target by more than displaced. Exact sections need no clearance: the
+// scene's own match decides them.
+func holeClearOf(budget *proofbound.WorkBudget, cut, target momentinput.Profile, displaced float64) (bool, error) {
+	if displaced == 0 {
+		return true, nil
+	}
+	if len(cut.Holes) == 0 {
+		return false, nil
+	}
+	loops := append([]sectionrecord.LoopRecord{target.Outer}, target.Holes...)
+	return prismcells.LoopsClear(budget, cut.Holes[len(cut.Holes)-1], loops, displaced)
 }
