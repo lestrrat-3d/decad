@@ -725,7 +725,7 @@ func groupGeom(ctx context.Context, faces map[*topo.Face]int, fp facetedrecord.P
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	kept,err := sumByGroup(faces, fp, up, func(f *topo.Face, _ int, _ []int) (float64, error) {
+	kept, err := sumByGroup(faces, fp, up, func(f *topo.Face, _ int, _ []int) (float64, error) {
 		g, ok := fp.AreaTerm(f)
 		if !ok {
 			return 0, errNoAreaTerm
