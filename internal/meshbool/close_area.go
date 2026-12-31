@@ -38,6 +38,11 @@ import (
 // that gap away from the axis, so it has less than its bound left to move
 // sideways (gapStrip). The facet is read in strips, each with its smallest gap.
 //
+// With by.OnePlane, two flat facets whose held and true pieces lie in one
+// plane (onePlane) owe only the parts near an edge where the other facet's flat sheet ends: within
+// the facet's own bound and how far that edge can move (edgeMove). In that
+// plane the held and the true overlap differ only beside such an edge.
+//
 // A pair that separatedSourcePlanes proves apart counts nothing. The held and
 // the true piece of each facet then lie in one open half-space, the other
 // facet's in the opposite one, so no line between a facet's own held and true
@@ -66,6 +71,9 @@ type Shifted struct {
 	// proves nothing about the area of the true one. A weighted call reads no besideWall: its exact test takes most
 	// of the time of a call over whole solids, and a pair it spares counts little.
 	WeightA, WeightB []float64
+	// OnePlane charges a pair of facets in one plane only beside the edges where their sheets end (onePlane), for an
+	// unshifted, unweighted call. Without it such a pair counts as any other.
+	OnePlane bool
 }
 
 // weigh is area times the weight of facet f.
@@ -98,7 +106,7 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 		widest = max(widest, b)
 	}
 	scan := newFacetCoverScan(index)
-	sheetsA, sheetsB := newSheetReader(bmA, false), newSheetReader(bmB, true)
+	sheetsA, sheetsB := newSheetReader(bmA, false), newSheetReader(bmB, shift > 0 || !by.OnePlane)
 	regions := make([]*closeRegion, len(bmB.Tris))
 	closeB := make([]float64, len(bmB.Tris))
 	total := 0.0
@@ -188,6 +196,15 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 			if apart || shift == 0 && by.WeightA == nil && (besideWall(bmA, i, bmB, j) || besideWall(bmB, j, bmA, i)) {
 				continue
 			}
+			if by.OnePlane && shift == 0 && by.WeightA == nil && onePlane(sheetsA, i, sheetsB, j) {
+				moveA, okA := bmA.edgeMove(i)
+				moveB, okB := bmB.edgeMove(j)
+				// With no move stated nothing says where the true trim runs, so the pair counts in full.
+				if okA && okB && moveA+moveB > 0 {
+					partA = min(partA, sheetsB.edgeParts(j, &ta, proofbound.AbsSumUpper(bound, moveB)))
+					partB = min(partB, sheetsA.edgeParts(i, &regionB.tri, proofbound.AbsSumUpper(boundB[j], moveA)))
+				}
+			}
 			closeA = proofbound.AbsSumUpper(closeA, partA)
 			closeB[j] = proofbound.AbsSumUpper(closeB[j], partB)
 		}
@@ -199,6 +216,46 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 		}
 	}
 	return total, nil
+}
+
+// onePlane reports whether facet i of ma and facet j of mb are flat sheets
+// whose true pieces and held corners all lie in one plane.
+func onePlane(ma *sheetReader, i int, mb *sheetReader, j int) bool {
+	a, ok := ma.sheet(i)
+	if !ok || !a.exact {
+		return false
+	}
+	b, ok := mb.sheet(j)
+	return ok && b.exact && a.samePlane(b)
+}
+
+// edgeMove bounds how far an edge of facet f lies from the true edge it stands
+// for: the largest bound of f, of the facets across its edges, and of its
+// corners (agent-docs/faceted-vertex-bounds-design.md §4.2). The face across a
+// chorded trim carries the chord's deficit, which f's own bound need not. ok is
+// false where a facet across an edge is not known.
+func (bm *BoolMesh) edgeMove(f int) (move float64, ok bool) {
+	if bm.Owner == nil {
+		return 0, false
+	}
+	of := func(g int) float64 {
+		if bm.PlanarFull == nil {
+			return bm.FacetBound[g]
+		}
+		return max(bm.FacetBound[g], bm.PlanarFull[g])
+	}
+	move = of(f)
+	for k, v := range bm.Tris[f] {
+		g, known := bm.TwinFacet(f, k)
+		if !known {
+			return 0, false
+		}
+		move = max(move, of(g))
+		if bm.VertexBound != nil {
+			move = max(move, bm.decidedVertexBound(v))
+		}
+	}
+	return move, true
 }
 
 // Moved is bm for CloseAreaShifted alone, with every facet within move of its true piece and no record of a face.

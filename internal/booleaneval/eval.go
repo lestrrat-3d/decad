@@ -83,6 +83,8 @@ type Evaluation struct {
 	// area is a reading of the surface area from a closed form or from the operands' stated areas, or nil.
 	// TightenMass uses it too.
 	area *measurement.Measurement
+	// flushArea is the area read from the operands beside a coplanar contact, or nil. PublishFlushArea publishes it.
+	flushArea *measurement.Measurement
 	// box is the hull of the two operands' boxes, the box of a Union, or nil. TightenMass states it where its bound
 	// is tighter.
 	box *measurement.Box
@@ -1464,8 +1466,13 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// volume error covers its shift. One whose sources an earlier shift moved
 	// does not state the true operand's volume. Whether an operand's surface check has refused is not asked
 	// (Body.Unproven): that would depend on who has read the operand before. Only this attempt's own whole read counts.
-	located := replay == nil && fixed == nil && !(earlier.Distance > 0) && coneMove == nil && coplanarKeys == nil && !movesOperand(meshes) &&
+	standing := replay == nil && fixed == nil && !(earlier.Distance > 0) && coneMove == nil && !movesOperand(meshes) &&
 		capFace == nil && coneFace == nil && (hasShifts || mbDecide == mb) && !insetRim && !bmA.UnprovenCorner && !a.AssumesCorner() && !b.AssumesCorner() && !surfaces.whole
+	located := standing && coplanarKeys == nil
+	// A coplanar contact keeps a Cut's or a Union's volume errors from being located, but not its area from being
+	// read (agent-docs/evaluator-design.md §9 "Area beside a coplanar contact"). That read is extra, so under a
+	// carried work budget it is left out: its steps could run out what a later step needs.
+	flush := standing && coplanarKeys != nil && op != meshbool.OpIntersect && proofbound.CarriedWork(ctx) == nil
 	var pair locatedPair
 	if located {
 		pair, err = locatePair(proofbound.NewWorkBudget(ctx), ma, mb)
@@ -1598,9 +1605,10 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		return Evaluation{}, err
 	}
 	defer payload.Settled.Release()
-	var area *measurement.Measurement
-	if located && !hasShifts && len(bmA.Tris) == len(ma.Triangles) && len(bmB.Tris) == len(mb.Triangles) {
-		read, unclear, ok, err := pairArea(ctx, op, a, b, ma, mb, bmA, bmB, stitched)
+	var area, flushArea *measurement.Measurement
+	whole := !hasShifts && len(bmA.Tris) == len(ma.Triangles) && len(bmB.Tris) == len(mb.Triangles)
+	if located && whole {
+		read, unclear, ok, err := pairArea(ctx, op, a, b, ma, mb, bmA, bmB, stitched, false)
 		if err != nil {
 			return Evaluation{}, err
 		}
@@ -1621,7 +1629,17 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)
 	}
-	ev := Evaluation{area: area, Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
+	// Main's result stands without this read, so only cancellation stops the Boolean here.
+	if flush && whole {
+		read, _, ok, err := pairArea(ctx, op, a, b, ma, mb, bmA, bmB, stitched, true)
+		if cerr := ctx.Err(); cerr != nil {
+			return Evaluation{}, cerr
+		}
+		if err == nil && ok {
+			flushArea = &read
+		}
+	}
+	ev := Evaluation{area: area, flushArea: flushArea, Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
 	ev.bare = bareGroups(payload, tagged)
 	if located && !hasShifts && op == meshbool.OpUnion && len(ma.Triangles) > 0 && len(mb.Triangles) > 0 {
 		ev.box = unionBox(a.Bounds, b.Bounds)

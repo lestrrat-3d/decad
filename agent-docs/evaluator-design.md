@@ -2419,8 +2419,9 @@ drilled into a flat face of an exact plate then charges the rim of the hole, and
 not the chording of the plate's own round edges.
 
 Write `P` for the part of the first operand's boundary inside the second, and `Q`
-for the part of the second's inside the first. The pair has no coplanar contact,
-so `P` and `Q` are the two operands' patches and share only the rim.
+for the part of the second's inside the first. Without a coplanar contact `P` and
+`Q` are the two operands' patches and share only the rim. "Area beside a coplanar
+contact" covers the other case.
 
 - **Sum.** The boundary of a `Cut` is the target's less `P` plus `Q`. That of a
   `Union` is both operands' less `P` and `Q`. The held meshes obey the same sums,
@@ -2585,7 +2586,8 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   wider bound stays within the tolerance `Verify` reads the body as `Sound`,
   although a narrow opening within the held bounds may be missing. The body's
   four readings and the areas of its faces cover it.
-- **When.** It runs where the volume route does, on an unshifted pair.
+- **When.** It runs where the volume route does, on an unshifted pair, and also
+  beside a coplanar contact for a `Cut` and a `Union`.
 - **Common part.** The boundary of an `Intersect` is `P` plus `Q` and nothing
   else, and the held result is the held `P` plus the held `Q`. So its true area
   is the held result's area, within the unclear parts and the error of the faces
@@ -2594,6 +2596,41 @@ so `P` and `Q` are the two operands' patches and share only the rim.
 - **Publishing.** `heldmass.TighterArea` follows the volume's rule: the new area
   replaces the mesh's only under 63/64 of its bound, and two readings that no
   value satisfies are a refusal. Face areas keep their own bounds.
+
+#### Area beside a coplanar contact
+
+Two operands whose faces share a patch of one plane, such as a boss that stands
+on a plate, have no located volume errors. A `Cut` and a `Union` still read
+their area from the operands.
+
+- **Sum.** Each boundary also loses the patch: both copies where the faces point
+  opposite ways, one where they point the same way. The held Boolean drops the
+  held patch by the same rule. So the sum above holds with `P` and `Q` taken to
+  be everything the result drops from each operand.
+- **Unclear parts in one plane.** Take facets `i` and `j` of the two operands
+  whose true pieces and held corners all lie in one plane (`meshbool.onePlane`).
+  Both faces lie in that plane, held and true, so the held and the true patch
+  differ only beside an edge where a flat sheet ends. A sheet does not end across
+  an edge to a facet in the same plane that faces the same way
+  (`sheetReader.edgeParts`). Such an edge lies within its move `m` of the true
+  one: the largest bound of the facet, of the facets across its edges and of its
+  corners (`BoolMesh.edgeMove`, faceted-vertex-bounds §4.2). So the pair owes
+  only the part of `i` within `δ(i) + m(j)` of the ending edges of `j`, and the
+  like for `j`. The part of the true patch outside both held facets lies in the
+  strips the edges sweep, which the face error charges. A side wall that rises
+  from such an edge is read as its own pair. Where neither edge states a move,
+  nothing says where the true trim runs, and the pair counts in full, as do
+  facets in planes that are not proven one. Only this reading applies the rule
+  (`meshbool.Shifted.OnePlane`).
+- **Publishing.** The reading is published alone (`topo.Body.ReadArea`), and
+  only where it is tighter and its interval meets the body's own. The body's own
+  area and the payload's `AreaSlack` are what they are without the reading, so
+  faces, copies, later operations and every other verdict read the same values.
+  A later reading beside a coplanar contact takes an operand's published area as
+  that operand's stated one.
+- **Never a refusal.** The `Boolean` stands without this reading. A reading that
+  fails or disagrees is dropped, cancellation aside, and no reading is made
+  under a carried work budget, whose steps a later pass may need.
 
 A cut that crosses a round wall still owes that operand's whole area slack. A
 tighter bound there needs each mesher to say where its area error lies.

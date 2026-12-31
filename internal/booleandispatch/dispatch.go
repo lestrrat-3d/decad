@@ -1737,6 +1737,7 @@ func meshBody(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	if op == meshbool.OpUnion && eval.Shift == nil && seat.Overhang == 0 {
 		chamferarea.ApplyUnion(a, b, body)
 	}
+	eval.PublishFlushArea(body)
 
 	body.OperationWarnings = append(body.OperationWarnings, eval.Diagnostics(op)...)
 	if op == meshbool.OpCut && (eval.ShiftCertificate.IsTranslation() || eval.ShiftCertificate.IsPureGrowth()) ||
