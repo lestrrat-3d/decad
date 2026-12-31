@@ -427,6 +427,11 @@ func (e earSide) cross(p Point2) float64 {
 // longer let such a copy block. A pass that still clips nothing means the boundary
 // self-intersects, which is an error, never a wrong mesh.
 func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
+	return earClip(ctx, pts, poly, earGridMin)
+}
+
+// earClip is EarClip with the fewest corners it reads through an earGrid. Every gridMin gives the same result.
+func earClip(ctx context.Context, pts []Point2, poly []int, gridMin int) ([][3]int, error) {
 	tris := make([][3]int, 0, len(poly))
 	if len(poly) < 3 {
 		return tris, nil
@@ -452,6 +457,11 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 		p := pts[id]
 		prev, next := poly[(i-1+len(poly))%len(poly)], poly[(i+1)%len(poly)]
 		idx[i] = earVertex{point: p, turn: Cross2(pts[prev], p, pts[next]), index: id}
+	}
+	// A carried budget is charged by how far the scan gets before a blocking corner, so it keeps the scan.
+	var grid *earGrid
+	if work == nil && len(idx) >= gridMin {
+		grid = newEarGrid(idx)
 	}
 	passCopies := false
 	for len(idx) > 2 {
@@ -480,7 +490,13 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 					continue
 				}
 			} else {
-				blocked, err := earBlocked(ctx, charge, idx, ip, i, in, passCopies)
+				var blocked bool
+				var err error
+				if grid == nil {
+					blocked, err = earBlocked(ctx, charge, idx, ip, i, in, passCopies)
+				} else {
+					blocked, err = grid.blocked(ctx, charge, idx, ip, i, in, passCopies)
+				}
 				if err != nil {
 					return nil, err
 				}
@@ -495,6 +511,9 @@ func EarClip(ctx context.Context, pts []Point2, poly []int) ([][3]int, error) {
 			// Only the two neighbors change their turn when this corner leaves.
 			idx[ip].turn = Cross2(idx[(ip-1+n)%n].point, idx[ip].point, idx[in].point)
 			idx[in].turn = Cross2(idx[ip].point, idx[in].point, idx[(in+1)%n].point)
+			if grid != nil {
+				grid.clip(idx, ip, i, in)
+			}
 			idx = append(idx[:i], idx[i+1:]...)
 			clipped = true
 			break

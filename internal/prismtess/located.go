@@ -20,7 +20,19 @@ const errorSlices = 16
 // slivers are not told apart.
 func locatedError(budget *proofbound.WorkBudget, mesh *topo.Mesh, slivers, sagittas [][]float64, loops [][]int,
 	height, reach, total, rest float64) (*topo.LocatedError, error) {
-	var cells []topo.ErrorCell
+	// The cells are allocated once: growing them from nothing copies the slice many times over.
+	count := 0
+	for li, idx := range loops {
+		if len(slivers[li]) != len(idx) {
+			continue
+		}
+		for _, sliver := range slivers[li] {
+			if sliver != 0 {
+				count += errorSlices
+			}
+		}
+	}
+	cells := make([]topo.ErrorCell, 0, count)
 	for li, idx := range loops {
 		if len(slivers[li]) != len(idx) {
 			return nil, nil //nolint:nilnil // a loop whose slivers are not told apart locates nothing
