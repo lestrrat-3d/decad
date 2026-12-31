@@ -452,6 +452,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	cellSlack := 0.0
 	cellVolume := 0.0
 	var chords []errorCell
+	var shares []topo.SlackRun
 	var faces []faceRun
 	walls := map[*topo.Face]string{}
 	mesh.Triangles = make([][3]int, 0, facetCount)
@@ -477,6 +478,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 				return nil, err
 			}
 			walls[face] = role
+			first := len(mesh.Triangles)
 			revolvemesh.EmitCellTriangles(lo, hi, p.Angular, func(tri [3]int) {
 				topobuild.AddTriangle(mesh, tri, face)
 			})
@@ -493,6 +495,12 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 				return nil, err
 			}
 			cellSlack = proofbound.AbsSumUpper(cellSlack, proofbound.ProductUpper(float64(p.Angular), slack))
+			// A circular cell's slack is the integral of the two area densities' absolute difference
+			// (revolvemesh.RevolveArcCellSlack), so it holds for any part of one angular interval.
+			if lo.Arc != nil {
+				shares = append(shares, topo.SlackRun{First: first, Size: (len(mesh.Triangles) - first) / p.Angular,
+					Count: p.Angular, Each: slack})
+			}
 			if !sheet {
 				swept := revolvemesh.RevolveCellSweptVolume(lo, hi, angularHomotopy)
 				cellVolume = proofbound.AbsSumUpper(cellVolume, swept)
@@ -619,7 +627,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 		volume = math.Max(0, freeform.DownRound(size/6))
 	}
 
-	area, freeformVolume, err := publishRevolveProof(budget, mesh, faceCells, p, deltaC, deltaR, cellSlack, cellVolume, heldFacets{mesh})
+	area, freeformVolume, err := publishRevolveProof(budget, mesh, faceCells, p, deltaC, deltaR, cellSlack, shares, cellVolume, heldFacets{mesh})
 	if err != nil {
 		return nil, err
 	}
@@ -633,7 +641,7 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 			record: rp, verify: p.verify, counts: p.Counts, samples: meridianSamples,
 			unplaced: unplaced, triangles: slices.Clone(mesh.Triangles), faces: faces, walls: make(map[string]revFaceExtent, len(faceCells)),
 			deltaC: deltaC, deltaR: deltaR, facets: facets, volume: volume, area: area,
-			cellSlack: cellSlack, cellVolume: cellVolume, chords: chords, direct: p.direct,
+			cellSlack: cellSlack, shares: shares, cellVolume: cellVolume, chords: chords, direct: p.direct,
 		}
 		for face, extent := range faceCells {
 			kept.walls[walls[face]] = extent
@@ -740,7 +748,8 @@ func (loops revolveFacetLoops) AxisWalk(i, walk int) bool {
 // mesh's area with every vertex moved by deltaC + deltaR and the free-form
 // meridian's term of the volume error, both 0 for a sheet. Each facet and each
 // free-form cell those read charges budget. facets reads the sums over the facets.
-func publishRevolveProof(budget *proofbound.WorkBudget, m *topo.Mesh, faceCells map[*topo.Face]revFaceExtent, p *revolvePlan, deltaC, deltaR, cellSlack, cellVolume float64, facets facetAreas) (area, freeform float64, err error) {
+func publishRevolveProof(budget *proofbound.WorkBudget, m *topo.Mesh, faceCells map[*topo.Face]revFaceExtent, p *revolvePlan, deltaC, deltaR, cellSlack float64,
+	shares []topo.SlackRun, cellVolume float64, facets facetAreas) (area, freeform float64, err error) {
 	coord := proofbound.AbsSumUpper(deltaC, deltaR)
 	// moved is the section displacement every face reads beside its chording
 	// and coordinate stages (revolvePlan.section); zero folds nothing.
@@ -790,6 +799,7 @@ func publishRevolveProof(budget *proofbound.WorkBudget, m *topo.Mesh, faceCells 
 		return 0, 0, fmt.Errorf(`%w: this revolve mesh states no finite area slack`, decaderr.ErrUnsupported)
 	}
 	m.AreaSlack = slack
+	m.SetSlackRuns(shares)
 	if p.rp.SurfaceResult {
 		return 0, 0, nil
 	}

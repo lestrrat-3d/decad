@@ -47,6 +47,8 @@ type Mesh struct {
 	// the per-facet allowance every coordinate the build itself computed costs.
 	// The mesh boolean's area bounds compose from it.
 	AreaSlack float64
+	// Runs says which facets hold which part of AreaSlack, or is nil (SlackRuns.Charge).
+	Runs *SlackRuns
 	// VolSymDiff bounds volume(TrueBody △ MeshSolid) — occupied volume, never
 	// signed volume, so no term of it may cancel another
 	// (agent-docs/tessellation-design.md §2). It is meaningful ONLY when SymDiffOK:

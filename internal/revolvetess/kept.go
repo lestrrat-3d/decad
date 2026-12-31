@@ -39,6 +39,7 @@ type keptRevolve struct {
 	// encloses, and area its area with every vertex moved by both stages, 0 where the level asked for none.
 	deltaC, deltaR, volume, area float64
 	cellSlack                    float64
+	shares                       []topo.SlackRun // of cellSlack, by facet
 	cellVolume                   float64
 	chords                       []errorCell
 	// direct says that a direct read alone admits the mesh: past the per-mesh facet ceiling, or by the unordered pair search.
@@ -320,7 +321,7 @@ func (k *keptRevolve) place(ctx context.Context, p *revolvePlan) (*topo.Mesh, bo
 	}
 
 	budget := proofbound.NewWorkBudget(ctx)
-	area, freeform, err := publishRevolveProof(budget, mesh, cells, p, k.deltaC, deltaR, k.cellSlack, k.cellVolume,
+	area, freeform, err := publishRevolveProof(budget, mesh, cells, p, k.deltaC, deltaR, k.cellSlack, k.shares, k.cellVolume,
 		shiftedFacets{held: k.area, edges: edges, shift: shift})
 	if err != nil {
 		if ctx.Err() != nil {
