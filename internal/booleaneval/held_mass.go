@@ -18,13 +18,13 @@ func (ev *Evaluation) TightenMass(ctx context.Context, body *topo.Body) error {
 	if ev.box != nil && ev.box.Bound.Base() < body.Bounds.Bound.Base() {
 		body.Bounds = *ev.box
 	}
-	if ev.mass == nil {
-		return nil
-	}
 	if ev.area != nil {
 		if err := heldmass.TighterArea(body, *ev.area); err != nil {
 			return err
 		}
+	}
+	if ev.mass == nil {
+		return nil
 	}
 	reading, err := ev.mass(ctx)
 	if err != nil || reading == nil {
