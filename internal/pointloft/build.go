@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -313,8 +314,14 @@ func heldChecks(far []sectionrecord.Point2, idx []int, clearance []float64,
 	})
 }
 
-// stationChordLower is at most the distance between the true points of two stations held within round of them. The
-// factor covers the rounding of the held distance.
+// stationChordLower is at most the distance between the true points of two stations held within round of them. Every
+// step rounds outward. It is zero where it proves no positive distance.
 func stationChordLower(a, b sectionrecord.Point2, round float64) float64 {
-	return math.Hypot(a.U-b.U, a.V-b.V)*(1-1e-12) - 2*round
+	du := intervaljet.Point(a.U).Sub(intervaljet.Point(b.U))
+	dv := intervaljet.Point(a.V).Sub(intervaljet.Point(b.V))
+	norm, ok := du.Sq().Add(dv.Sq()).Sqrt()
+	if !ok {
+		return 0
+	}
+	return max(0, intervaljet.Down(norm.Lo-proofbound.ProductUpper(2, round)))
 }
