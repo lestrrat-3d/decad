@@ -855,7 +855,7 @@ func (b *Body) Bounds() (Box, error) {
 	if _, err := heldBoundsOf(n); err != nil {
 		return Box{}, err
 	}
-	return n.StatedBounds(context.Background()), nil
+	return n.PublishedBounds(context.Background()), nil
 }
 
 // heldBounds is the box an operation of this package reads to size its tools and place bodies. On a body with an
@@ -883,7 +883,7 @@ func (b *Body) Volume() (Measurement, error) {
 		ball := min(math.MaxFloat64, proofbound.ProductUpper(4.2*wide.Reach, proofbound.ProductUpper(wide.Reach, wide.Reach)))
 		return measurement.CubicMillimeters(n.Volume.Value.Base(), max(n.Volume.Bound.Base(), n.Volume.Value.Base(), ball)), nil
 	}
-	return n.Volume, nil
+	return n.PublishedVolume(context.Background()), nil
 }
 
 // derivedWide is the wide bound of a body whose volume and centroid proofs read an unproven boundary

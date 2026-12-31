@@ -24,10 +24,15 @@ import (
 // cylinder cutter runs beyond the prism in the edge direction. The boolean
 // trims it against the actual neighbouring walls, including their slanted
 // terminal curves, and publishes the resulting faceted body with mesh proof.
+// Its volume, area and box are read from closed forms (capedge.ReadFillet).
 // A false result leaves the ordinary analytic route in charge.
 func ObliqueCapEdgeFillet(ctx context.Context, env topo.Env, hooks Hooks, body *topo.Body, pp prismrecord.Payload,
 	edges []*topo.Edge, radius, radiusDelta float64) (Result, bool, error) {
-	return obliqueCapEdgeCut(ctx, env, hooks, body, pp, edges, radius, radiusDelta, capedge.QuarterCutter(radius))
+	res, recognized, err := obliqueCapEdgeCut(ctx, env, hooks, body, pp, edges, radius, radiusDelta, capedge.QuarterCutter(radius))
+	if recognized && err == nil {
+		capedge.ReadFillet(res.Body, pp, edges[0], radius)
+	}
+	return res, recognized, err
 }
 
 // ObliqueCapEdgeChamfer assigns setbacks before using the same bounded

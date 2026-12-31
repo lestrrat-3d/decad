@@ -55,8 +55,43 @@ func (w *WideBound) AreaReading(area, bound float64) measurement.Measurement {
 		Bound: units.SquareMillimeters(max(bound, area, w.Area))}
 }
 
-// PublishedArea is the area reading b publishes: StatedArea, read from ReadArea where b has one.
+// SolidReading states a solid's readings from closed forms. A nil field has no such reading. They rest on no held
+// mesh, so no surface patch widens them.
+type SolidReading struct {
+	Volume *measurement.Measurement
+	Area   *measurement.Measurement
+	Bounds *measurement.Box
+}
+
+// solidRead is the SolidReading b publishes from, empty for an unproven body.
+func (b *Body) solidRead(ctx context.Context) SolidReading {
+	if b.SolidRead == nil || b.StatedWide(ctx) != nil {
+		return SolidReading{}
+	}
+	return *b.SolidRead
+}
+
+// PublishedVolume is the volume reading b publishes: the held one, unless b has a SolidReading of it.
+func (b *Body) PublishedVolume(ctx context.Context) measurement.Measurement {
+	if v := b.solidRead(ctx).Volume; v != nil {
+		return *v
+	}
+	return b.Volume
+}
+
+// PublishedBounds is the box b publishes: StatedBounds, unless b has a SolidReading of it.
+func (b *Body) PublishedBounds(ctx context.Context) measurement.Box {
+	if box := b.solidRead(ctx).Bounds; box != nil {
+		return *box
+	}
+	return b.StatedBounds(ctx)
+}
+
+// PublishedArea is the area reading b publishes: StatedArea, read from ReadArea or SolidRead where b has one.
 func (b *Body) PublishedArea(ctx context.Context) measurement.Measurement {
+	if a := b.solidRead(ctx).Area; a != nil {
+		return *a
+	}
 	if b.ReadArea != nil {
 		return b.statedArea(ctx, *b.ReadArea)
 	}

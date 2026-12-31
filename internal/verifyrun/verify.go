@@ -340,7 +340,7 @@ func UndecidedPairDiag[B comparable](a, b B, nodeA, nodeB *topo.Body, verdict bo
 // item 4's validity fixtures).
 func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, proven verifiedmesh.Mesher, b *topo.Body, cfg verifyConfig, req vocab.VerifyRequest) (*BodyReport, error) {
 	area := b.PublishedArea(ctx)
-	bounds := b.StatedBounds(ctx)
+	bounds := b.PublishedBounds(ctx)
 	if err := ctx.Err(); err != nil {
 		return nil, err // A canceled read states a bound that nobody asked for.
 	}
@@ -391,7 +391,7 @@ func verifyBody(ctx context.Context, mesher verifiedmesh.DraftMesher, proven ver
 	case vocab.ValidityInvalid:
 		status = vocab.Unsound
 	case vocab.ValidityValid:
-		vol = b.Volume
+		vol = b.PublishedVolume(ctx)
 		cen = b.Centroid
 	default:
 		// A held mesh whose own check refused, or a body this evaluator did
