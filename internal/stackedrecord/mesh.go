@@ -85,6 +85,8 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 	}
 	rings := make([]tessellation.StackedRing[*topo.Face], len(columns))
 	shapes := make([]tessellation.LoopShape, len(columns))
+	// chords holds, per circular chord, what the located volume error and the area shares read of it.
+	var chords []wallChord
 	for ci, col := range columns {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -112,6 +114,12 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 		shapes[ci] = cl.Shape(ci, tol, vertexStore[stored:], sp.SectionDelta)
 		for j, face := range cl.FaceOf {
 			next := (j + 1) % len(cl.Samples)
+			if len(cl.SliverOf) == len(cl.Samples) && cl.SliverOf[j] > 0 {
+				chords = append(chords, wallChord{
+					facet: len(mesh.Triangles), bottom: r.Bottom[j], next: r.Bottom[next], top: r.Top[j], topNext: r.Top[next],
+					sag: cl.SagOf[j], sliver: cl.SliverOf[j], wall: cl.WallOf[j], height: last.Z1 - first.Z0,
+				})
+			}
 			topobuild.AddTriangle(mesh, [3]int{r.Bottom[j], r.Bottom[next], r.Top[next]}, face)
 			topobuild.AddTriangle(mesh, [3]int{r.Bottom[j], r.Top[next], r.Top[j]}, face)
 			faceTrim[face] = math.Max(faceTrim[face], cl.SagOf[j])
@@ -278,6 +286,31 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 	}
 	mesh.VolSymDiff = total
 	mesh.SymDiffOK = true
+	// A lifted stack scales its terms, and the chords' own figures no longer say where they lie.
+	if !(lift > 1) {
+		runs := make([]topo.SlackRun, 0, len(chords))
+		for _, c := range chords {
+			if c.wall > 0 {
+				runs = append(runs, topo.SlackRun{First: c.facet, Size: 2, Count: 1, Each: c.wall, Along: true,
+					Low: [2]int{c.bottom, c.next}, High: [2]int{c.top, c.topNext}})
+			}
+		}
+		mesh.SetSlackRuns(runs)
+		reach := proofbound.AbsSumUpper(storeMax, sp.SectionDelta)
+		for _, slab := range sp.Slabs {
+			reach = proofbound.AbsSumUpper(reach, slab.Z0Delta, slab.Z1Delta)
+		}
+		// ProveStacked states two terms a slab first: its chords' slivers, which the cells hold, and its section's.
+		var rest []float64
+		for i, term := range proof.Terms {
+			if i >= 2*len(sp.Slabs) || i%2 == 1 {
+				rest = append(rest, term)
+			}
+		}
+		if mesh.Located, err = locatedError(ctx, mesh, chords, reach, total, proofbound.AbsSumUpper(rest...)); err != nil {
+			return nil, err
+		}
+	}
 	return mesh, nil
 }
 

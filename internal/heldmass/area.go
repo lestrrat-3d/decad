@@ -212,7 +212,7 @@ func operandPatch(budget *proofbound.WorkBudget, op AreaOperand, other topo.Box)
 		}
 	}
 	if owesSlack {
-		out.slack = proofbound.AbsSumUpper(out.slack, op.Runs.Charge(op.Held.Tris, op.Slack, out.bounds))
+		out.slack = proofbound.AbsSumUpper(out.slack, op.Runs.ChargeIn(op.Held.Verts, op.Held.Tris, op.Slack, out.bounds, other))
 	}
 	return out, nil
 }

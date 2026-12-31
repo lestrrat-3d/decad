@@ -137,9 +137,15 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 	if err != nil {
 		return nil, err
 	}
-	// The result is the same solid under the same mesh, so the source's own volume and centroid hold for it.
+	// The result is the same solid under the same mesh, so the source's own volume, centroid, area and box hold for it.
 	if err := heldmass.Tighter(node, heldmass.Of(bodyNode(source))); err != nil {
 		return nil, err
+	}
+	if err := heldmass.TighterArea(node, bodyNode(source).Area); err != nil {
+		return nil, err
+	}
+	if box := bodyNode(source).Bounds; box.Bound.Base() < node.Bounds.Bound.Base() {
+		node.Bounds = box
 	}
 	return commitModifyResult(ctx, OperationRefine, source, bodyHandle(node))
 }

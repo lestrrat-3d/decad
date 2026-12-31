@@ -24,10 +24,12 @@ import (
 // It is nil where the parts are not told apart: for a free-form walk and for a
 // loop another caller made.
 type ChordSamples[F any] struct {
-	Samples        []sectionrecord.Point2
-	FaceOf         []F
-	SagOf          []float64
-	SliverOf       []float64
+	Samples  []sectionrecord.Point2
+	FaceOf   []F
+	SagOf    []float64
+	SliverOf []float64
+	// WallOf[j] is at most the part of WallSlack that the wall of chord j holds. It is nil where SliverOf is.
+	WallOf         []float64
 	BoundOf        []proofbound.WalkEndBound
 	MaxSag         float64
 	WallSlack      float64
@@ -82,7 +84,7 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 	countFloor func(survey2d.SideWalk) int, freeformTarget float64, observe Emission[F]) (ChordSamples[F], error) {
 	var samples []sectionrecord.Point2
 	var faceOf []F
-	var sagOf, sliverOf []float64
+	var sagOf, sliverOf, wallOf []float64
 	split := true
 	var boundOf []proofbound.WalkEndBound
 	var maxSag, wallSlack, capSlack, segmentArea float64
@@ -105,6 +107,7 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 			faceOf = append(faceOf, face)
 			sagOf = append(sagOf, 0)
 			sliverOf = append(sliverOf, 0)
+			wallOf = append(wallOf, 0)
 			boundOf = append(boundOf, start)
 		case survey2d.WalkFreeform:
 			split = false
@@ -152,7 +155,10 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 				}
 			}
 			maxSag = math.Max(maxSag, sag)
-			wallSlack = proofbound.AbsSumUpper(wallSlack, WalkWallSlack(w.SegmentWalk, n, height))
+			wall := WalkWallSlack(w.SegmentWalk, n, height)
+			wallSlack = proofbound.AbsSumUpper(wallSlack, wall)
+			// Rounded down, so the n shares never exceed the walk's charge.
+			wallShare := max(0, math.Nextafter(wall/float64(n), 0))
 			walkArea := WalkSegmentArea(w.SegmentWalk, n)
 			capSlack = proofbound.AbsSumUpper(capSlack, walkArea)
 			segmentArea = proofbound.AbsSumUpper(segmentArea, walkArea)
@@ -174,6 +180,7 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 				faceOf = append(faceOf, face)
 				sagOf = append(sagOf, sag)
 				sliverOf = append(sliverOf, sliver)
+				wallOf = append(wallOf, wallShare)
 				boundOf = append(boundOf, bound)
 			}
 		default:
@@ -185,7 +192,7 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 		}
 	}
 	if !split {
-		sliverOf = nil
+		sliverOf, wallOf = nil, nil
 	}
 	var disc *Disc
 	if len(walks) == 1 && walks[0].Kind == survey2d.WalkCircular && walks[0].Closed {
@@ -195,6 +202,7 @@ func sampleObserved[F any](walks []survey2d.SideWalk, segments []sectionrecord.C
 	return ChordSamples[F]{
 		Samples:     samples,
 		SliverOf:    sliverOf,
+		WallOf:      wallOf,
 		FaceOf:      faceOf,
 		SagOf:       sagOf,
 		BoundOf:     boundOf,

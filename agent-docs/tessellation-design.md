@@ -434,6 +434,10 @@ body in one region reads there only the error of that region.
 - **Prism walls** (`internal/prismtess`). Each circular chord's sliver has one
   section over the whole height, so it is cut into 16 equal lengths. A loop with
   a free-form walk states no record.
+- **Stacked walls** (`internal/stackedrecord`). Each circular chord of a column is cut the same way over the column's
+  height. Every other term of the stacked proof joins `Rest`. A lifted stack states no record. These cells serve only
+  the Boolean that reads the stacked body (`LocatedError.Here`): its result records that operand as one cell, so that a
+  later sum of many rounded-up cells never exceeds the figure it stood for.
 - **BRep walls** (`brepwallmesh.WallMesh.ErrorCells`). A circular wall's sliver
   is cut into 8 equal lengths. Every other wall's error joins `Rest`.
 - **Revolves** (`internal/revolvetess`). One angular step maps the ideal mesh and
@@ -1490,6 +1494,16 @@ reading of a part of the mesh subtracts from the mesh's slack only the shares of
 groups it reads no facet of. Line and free-form cells, partial caps, both
 coordinate stages and the section allowance are in no group, so every part owes
 them in full. A mesh placed from kept parts records the same groups.
+
+A prism or stacked mesh records one group per circular chord: its wall's two facets and the area between that wall and
+its arc's, rounded down. The arc's wall and the chord's differ by the same area at every height, so the group states
+that its share lies evenly over the wall's height (`SlackRun.Along`), and a part between two levels owes only that
+fraction. The levels a box reaches are read from all four held corners of the wall: each corner is rounded alone, so no
+held edge shows the true direction of the height. A point of a facet at the fraction `s` of the height is a mean of the
+corners in which the two at the top weigh `s` together. Its product with any fixed vector thus lies between bounds that
+are linear in `s`, and the products of the box bound `s` from both sides (`heightFraction`). A wall too short for its
+rounding owes its whole share. Caps, coordinate stages and the section allowance are in no group. A lifted stack and a loop with a
+free-form walk record no group for those walls.
 
 For a free-form cell strictly clear of the axis, bound the true patch area by
 `hPhi * arcLengthUpper * rhoUpper`, using the cell's proven arc-length upper
