@@ -74,6 +74,7 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 	for i, operand := range operands {
 		parts[i] = part{body: operand, operand: i}
 	}
+	parts[0].leading = 1
 	if node, ok, err := unionPastCap(ctx, env, operands); err != nil || ok {
 		return node, span, true, err
 	}
@@ -99,7 +100,17 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 		pairEnv := env
 		pairEnv.Ref += provenance.Producer(i)
 		if exact {
-			node, ok, err := booleandispatch.Analytic(ctx, meshbool.OpUnion, pairEnv, result, operand, hooks)
+			var node *topo.Body
+			var ok bool
+			var err error
+			if i < len(h.leading) {
+				// The halves attempt made this very call: the same two bodies under
+				// the same producer identity.
+				node, ok = h.leading[i].body, true
+				node.UnionSources = h.leading[i].sources
+			} else {
+				node, ok, err = booleandispatch.Analytic(ctx, meshbool.OpUnion, pairEnv, result, operand, hooks)
+			}
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, 0, true, ctxErr
 			}
@@ -426,6 +437,16 @@ const minHalved = 4
 type part struct {
 	body    *topo.Body
 	operand int
+	// leading is k where body joins the first k operands in their order, one at
+	// a time, and zero otherwise.
+	leading int
+}
+
+// leadingPair is an exact result of halves that the left-to-right chain makes
+// too, with the sources Analytic gave it.
+type leadingPair struct {
+	body    *topo.Body
+	sources any
 }
 
 // pairWarnings is what one accepted pair warned about, with the operands of its
@@ -445,6 +466,9 @@ type halves struct {
 	// a mesh is a miss before any mesh is built.
 	exact  bool
 	warned []pairWarnings
+	// leading holds, for an exact attempt, the results of the chain's first
+	// pairs that join built on its way: leading[i] joins operands 0 to i+1.
+	leading []leadingPair
 }
 
 // sortAlong orders parts by their box centers along the axis those centers spread
@@ -524,11 +548,16 @@ func (h *halves) run(ctx context.Context, env topo.Env, parts []part) (part, boo
 	if !ok || (h.exact && (faceted(node) || len(node.OperationWarnings) > 0)) {
 		return part{}, false, nil
 	}
+	out := part{body: node, operand: -1}
+	if h.exact && left.leading > 0 && right.operand == left.leading {
+		out.leading = left.leading + 1
+		h.leading = append(h.leading, leadingPair{body: node, sources: node.UnionSources})
+	}
 	node.UnionSources = nil
 	if len(node.OperationWarnings) > 0 {
 		h.warned = append(h.warned, pairWarnings{records: node.OperationWarnings, first: left.operand, second: right.operand})
 	}
-	return part{body: node, operand: -1}, true, nil
+	return out, true, nil
 }
 
 // faceted reports whether b holds a mesh Boolean's result.
