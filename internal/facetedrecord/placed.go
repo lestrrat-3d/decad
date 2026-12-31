@@ -503,7 +503,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 		if reusePatches {
 			patchLabels = placedPatchLabels(source, next)
 		}
-		body, err = buildWithCarriers(ctx, env, next, nil, measurement.Measurement{}, nil, false, slabSources != nil, patchLabels)
+		body, err = buildWithCarriers(ctx, env, next, nil, measurement.Measurement{}, nil, false, slabSources != nil, patchLabels, nil)
 	}
 	if err != nil {
 		return nil, err

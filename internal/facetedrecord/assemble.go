@@ -28,8 +28,10 @@ import (
 type Mesh struct {
 	transferMeshSlabs   bool
 	transferPlacedSlabs bool
-	patchLabels         []int // authenticated labels borrowed by ordinary placement
-	Verts               []r3.Vec
+	// faceGeom, where set, takes each face's geometric area term (BuildWithAreaGeom).
+	faceGeom    map[*topo.Face]float64
+	patchLabels []int // authenticated labels borrowed by ordinary placement
+	Verts       []r3.Vec
 	// VertexBound is β(v) per held vertex (agent-docs/faceted-vertex-bounds-design.md
 	// §2, §4.1).
 	VertexBound []float64
@@ -605,11 +607,14 @@ func assembleBody(ctx context.Context, shared *proofbound.WorkBudget, env topo.E
 				return nil, nil, 0, err
 			}
 			geom := facetproof.FacetedAreaGeom(delta, loopLen, area)
-			if in.BordersInSlack {
-				geom = 0
-			}
 			if border != nil {
 				geom = min(geom, border[ord])
+			}
+			if in.faceGeom != nil {
+				in.faceGeom[f] = geom
+			}
+			if in.BordersInSlack {
+				geom = 0 // border is nil here, so the slack carries the whole term
 			}
 			bodyGeom = proofbound.AbsSumUpper(bodyGeom, geom)
 			count := 0
