@@ -982,6 +982,16 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// pair tolerance; the gate reads them on the contact classification below
 	// (agent-docs/faceted-vertex-bounds-design.md §5). Any other operand is ungated.
 	chain := chaintol.Of(ctx)
+	// Where the gate answers for a built result, an operand is also admitted up to the chord tolerances its own chain
+	// used. Elsewhere a refusal picks the route, so the gate stays at the pair's limit.
+	if leavesGates(ctx, replay, fixed) || gateOnly(ctx) {
+		if restatingA {
+			bmA.ChordReach = chordReach(a)
+		}
+		if restatingB {
+			bmB.ChordReach = chordReach(b)
+		}
+	}
 	bmB.AcrossFlat = op == meshbool.OpIntersect
 	if restatingA {
 		if fixed != nil {
@@ -1448,6 +1458,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		VolSymDiff:  volSymDiff,
 		AreaSlack:   areaSlack,
 		DPair:       dPair,
+		ChordReach:  max(tolMM, chordReach(a), chordReach(b)),
 		Xform:       r3.Identity(),
 	}
 	// Between exact operands the held solid is the true one, so its corners are too.

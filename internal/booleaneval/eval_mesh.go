@@ -74,6 +74,12 @@ func configureChainGate(bm *meshbool.BoolMesh, pairLimit, allowance float64) {
 	bm.Gate = max(pairLimit, allowance)
 }
 
+// chordReach is the ChordReach of a faceted operand, and zero for any other.
+func chordReach(b *topo.Body) float64 {
+	p, _ := b.Payload.(facetedrecord.Payload)
+	return p.ChordReach
+}
+
 func summarizeChainAllowance(a *meshbool.BoolMesh, operandA int, b *meshbool.BoolMesh, operandB int) *ChainAllowanceSummary {
 	var chosen *ChainAllowanceSummary
 	for _, candidate := range []struct {

@@ -139,7 +139,8 @@ func (e *CoarseHeldContactError) Unwrap() error { return decaderr.ErrUnsupported
 // RefuseCoarseHeldContact is agent-docs/faceted-vertex-bounds-design.md §5's local
 // chain-depth gate: it refuses when any of the listed facets of a gated
 // operand (m.Gate > 0) carries a facet bound above m.Gate, the pair's chord
-// tolerance, and quotes the largest such bound. An ungated operand passes.
+// tolerance, and quotes the largest such bound. A bound within m.ChordReach, a
+// tolerance an earlier pair of the operand's chain used, passes too. An ungated operand passes.
 // Reject-only: it compares two proven numbers and admits nothing; a facet it
 // passes enters the composition with its own bound.
 func RefuseCoarseHeldContact(m *BoolMesh, operand int, facets []int) error {
@@ -169,7 +170,7 @@ func refuseCoarseHeldMaximum(m *BoolMesh, operand int, worst float64) error {
 	if m.ChainAllowance > m.PairChordLimit && worst > m.PairChordLimit && worst <= m.ChainAllowance {
 		m.ChainAllowanceUsed = true
 	}
-	if worst <= m.Gate {
+	if worst <= max(m.Gate, m.ChordReach) {
 		return nil
 	}
 	refusal := ExpectedBooleanForOperand(BooleanExpectedStaging, operand,

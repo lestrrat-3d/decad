@@ -153,10 +153,14 @@ type Payload struct {
 	VertexBound []float64
 	// Lower is the second, lower figure per vertex that only the put-off contact check of Verify reads, with the
 	// mesh it was stated for (LowerBound, SetLowerBound).
-	Lower  LowerFigures
-	Tris   [][3]int
-	Src    []int // per-facet source-group id
-	Groups []Group
+	Lower LowerFigures
+	// ChordReach is the largest pair chord tolerance (mm) used by the mesh Boolean that built this payload and by the
+	// Booleans that built its operands, or zero. Only a later Boolean's chain-depth gate reads it
+	// (agent-docs/faceted-vertex-bounds-design.md §5, "Chord reach"). Rigid placement keeps it; scaling clears it.
+	ChordReach float64
+	Tris       [][3]int
+	Src        []int // per-facet source-group id
+	Groups     []Group
 
 	// FaceOf maps each facet to its face's index in the built body's
 	// Faces() order; BuildWithProof sets it, Tessellate reads it.

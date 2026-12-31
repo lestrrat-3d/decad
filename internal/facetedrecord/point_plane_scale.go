@@ -174,6 +174,7 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.CapSides, next.CapSideLocals, next.CapSideMesh = nil, nil, occupancy.Binding{}
 	next.LoftFacesPrimitive = false
 	next.CircularFitPrimitive = false
+	next.ChordReach = 0
 	next.LoftFacesCap = nil
 	next.LoftFacesToe = nil
 	next.LoftFacesTrim = nil

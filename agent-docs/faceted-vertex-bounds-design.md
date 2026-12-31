@@ -1424,6 +1424,16 @@ moves. Every rim the contact makes still composes from the proven bounds of
 the facets it touches, so a larger tolerance admits a larger bound on the
 result and no unproven one.
 
+**Chord reach.** A chain's next pair can be shorter than the pair that meshed the facets it touches, and then
+its chord tolerance is finer than the one those facets were chorded at. Every mesh Boolean therefore records
+`ChordReach` on its result: the largest of its own pair's chord tolerance and the records of its operands. Where the
+gate answers for a built result (the refusal an operation leaves on it, and the run of that gate in `Verify`), a
+facet of a restating operand also passes when its bound is at most that operand's own `ChordReach`. A rim bound
+grown above every tolerance the chain used still refuses. Everywhere else a refusal picks the route to a result,
+so the gate stays at the pair's limit, and the pair's limit still sets every mesh. A rim the admitted contact makes
+composes from the facets' own bounds, with a ceiling of `2·ChordReach / sin θ`. Rigid placement keeps the record;
+scaling clears it.
+
 **Reject-only.** The gate compares two proven numbers, a facet's published
 bound and the pair's tolerance, and refuses when the first exceeds the second.
 It admits nothing: a facet it passes enters the composition with its own

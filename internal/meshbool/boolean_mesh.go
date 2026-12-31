@@ -151,6 +151,10 @@ type BoolMesh struct {
 	PairChordLimit    float64
 	ChainAllowance    float64
 	ChainTouchedBound float64
+	// ChordReach is the largest pair chord tolerance a Boolean that built this operand used. It is set only on an
+	// attempt whose chain-depth gate answers for a built result (agent-docs/faceted-vertex-bounds-design.md §5,
+	// "Chord reach"), and zero everywhere else. Gate, and so every mesh, does not read it.
+	ChordReach float64
 	// SourcePlaneOf names the plane a facet comes from where the slab planes name none: a face its feature built, and
 	// every face of an operand the gap tolerance moved. Only truePlane reads it.
 	SourcePlaneOf func(facet int) (SourcePlane, bool)
