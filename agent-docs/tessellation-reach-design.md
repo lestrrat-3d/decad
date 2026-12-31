@@ -586,6 +586,24 @@ over the `twist + sagitta + skewGap + locusGap` displacement, with `twist` here 
 smaller height bound, whose proof is about distance and not area, plus `contourAllow + bandLevelAreaAllow` the
 payload already publishes per patch; the trimmed walls and caps charge the prism's own terms.
 
+#### Area of an inscribed band
+
+A circular patch whose cells are flat to rounding and whose two windows are equal to rounding (`offset` and `skewGap`
+at most `2⁻³⁰·sagitta`, and every apex patch) takes the smaller of the allowance above and the bound below. The
+`contourAllow + bandLevelAreaAllow` term is unchanged.
+
+Let the two directrix arcs be coaxial, with radii `r₀` and `r₁`, heights `h` apart, and one window. A cell is the
+planar trapezoid on their chords over an angle `α`, a triangle where one radius is zero. Send the point at fraction `u`
+along the chord at fraction `t` between the two chords to the point at angle fraction `u` along the arc at fraction `t`
+of the cone. The area factor is the product of two ratios, each at least 1: arc over chord, `α / (2·sin(α/2))`, and
+slant over trapezoid height, `√(h² + Δr²) / √(h² + Δr²·cos²(α/2))`. The cells map onto the patch without overlap, so on
+any part of the cells the patch is at least as large, and that difference is at most the difference on the whole patch.
+A Boolean that keeps part of a face therefore loses no more area than `|face.Area − held area|`, read with the face's
+own `AreaBound` (`tessellation.FilletMeshAreaDeficit`). The held corners lie within `offset + skewGap + locusGap +
+capRadiusRound` of such a trapezoid's, and `proofbound.PerturbedTriangleAreaAllow` over that displacement is charged
+twice: once for the whole patch and once for the kept part. A skewed or twisted patch keeps the perturbation
+allowance alone, since its cells are not inscribed.
+
 ### Occupied volume — `volSymDiff` for an admitted band
 
 **Admission** (`capblend.OccupiedVolumeAdmission`, `internal/capblend/admit.go`) is decided from the record alone and

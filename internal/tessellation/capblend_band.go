@@ -36,6 +36,8 @@ type CapBlendBandPatch struct {
 	CapRadius  float64
 	Skew       float64
 	AreaAllow  float64
+	// Area and AreaBound are the built face's own area and its error bound.
+	Area, AreaBound float64
 }
 
 // CapBlendBandMesh lets the tessellator append facets in the root mesh's
@@ -98,7 +100,8 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 			}
 		}
 		mesh.Bump(face, proofbound.AbsSumUpper(in.ArcSag[i], in.Delta, in.LevelDelta, in.Axial))
-		mesh.AddAreaSlack(g.AreaAllow, capBlendPatchFacetAllow(mesh.Vertices(), mesh.Triangles(), count, in.ArcSag[i]))
+		old := capBlendPatchFacetAllow(mesh.Vertices(), mesh.Triangles(), count, in.ArcSag[i])
+		mesh.AddAreaSlack(g.AreaAllow, inscribedBandAllow(mesh.Vertices(), mesh.Triangles(), len(mesh.Triangles())-count, g, 0, old))
 	}
 
 	for i, w := range in.Walks {
@@ -171,9 +174,39 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 		mesh.Bump(face, proofbound.AbsSumUpper(proofbound.AbsSumUpper(math.Min(offset, twist), sagitta, skewGap, locus, radiusRound),
 			in.Delta, in.LevelDelta, in.Axial))
 		patchDelta := proofbound.AbsSumUpper(twist, sagitta, skewGap, locus, radiusRound)
-		mesh.AddAreaSlack(g.AreaAllow, capBlendFacetAllow(mesh.Vertices(), mesh.Triangles(), first, patchDelta))
+		allow := capBlendFacetAllow(mesh.Vertices(), mesh.Triangles(), first, patchDelta)
+		// Cells that are flat to rounding, between two equal angular windows, are
+		// inscribed in the patch's cone (inscribedBandAllow).
+		flat := sagitta * 0x1p-30
+		if w.IsCircular() && offset <= flat && skewGap <= flat {
+			round := proofbound.AbsSumUpper(offset, skewGap, locus, radiusRound)
+			allow = inscribedBandAllow(mesh.Vertices(), mesh.Triangles(), first, g, round, allow)
+		}
+		mesh.AddAreaSlack(g.AreaAllow, allow)
 	}
 	return nil
+}
+
+// inscribedBandAllow is the area allowance of one circular patch whose cells,
+// tris[first:], join two coaxial arcs over equal angular windows: the smaller of
+// old and the whole patch's area deficit, plus each corner's rounding, round.
+//
+// Such a cell is a trapezoid with parallel chords, or a triangle at a cone's
+// apex, inscribed in the cone. Mapping each chord onto its arc at equal
+// fractions and each rule onto the generator never shrinks area: a chord is
+// shorter than its arc and the trapezoid's height is at most the slant. So
+// every part of the patch is at least as large as the facets under it, and the
+// difference on any part a Boolean keeps is at most that of the whole patch
+// (agent-docs/tessellation-reach-design.md §7, "Area of an inscribed band").
+func inscribedBandAllow(verts []r3.Vec, tris [][3]int, first int, g CapBlendBandPatch, round, old float64) float64 {
+	if first < 0 || first >= len(tris) {
+		return old
+	}
+	// The corners' rounding counts twice: once off the inscribed cells for the
+	// whole patch's deficit, and once for the part that is kept.
+	moved := capBlendFacetAllow(verts, tris, first, round)
+	deficit := FilletMeshAreaDeficit(verts, tris[first:], g.Area, g.AreaBound)
+	return math.Min(old, proofbound.AbsSumUpper(deficit, moved, moved))
 }
 
 func capBlendFacetAllow(verts []r3.Vec, tris [][3]int, first int, delta float64) float64 {
