@@ -50,7 +50,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/brepbandmesh/` | Meshes a brep body: walls, planar faces, closure audits and the occupied-volume sum. Chords, places and emits route L and shell bands, and states their motion, volume terms and admission. Emits a bevelled box's flat patches. See general-boolean §4.4, modify-general DG3/DG4, §4.3a, §4.3d. |
 | `internal/brepfilletmesh/` | Places full and selected BRep fillet rings, and a boss shell's rings turned about the root edge, emits patch triangles, and computes their area and motion bounds. See loop-fillet §7.1, modify-general §3.1a. |
 | `internal/throughshell/` | Through-cut record recognition, section and cavity construction, strips, rim assembly, audits, and the shell route over them. See modify-general §3. |
-| `internal/capedge/` | Convex cap-edge cutter admission, quarter-cylinder profile, chamfer wedge and the P8 top front edge test. See vertex-blend §2. |
+| `internal/capedge/` | Convex cap-edge cutter admission, quarter-cylinder profile, chamfer wedge, the P8 top front edge test, and the closed-form readings of a fillet that ends on a slanted wall (modify-design §4.3e). See vertex-blend §2. |
 | `internal/gatewitness/` | Selects payload witness prisms and their displacement for Verify's fallback diameter; root reads their stations. See verification §3. |
 | `internal/cuptess/` | Builds a cup payload's chorded mesh node and its face, area and occupied-volume bounds. See tessellation §6. |
 | `internal/momentinput/` | Profile records, exact comparison, area falsifiers, rectangle bounds, moments, walk cache and coordinate envelopes. See evaluator §1/§4 and spline §5.2. |
