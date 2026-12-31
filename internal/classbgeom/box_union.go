@@ -46,7 +46,7 @@ func cornerUnion(ctx context.Context, cp Pair) (breprecord.Payload, error) {
 	if cp.y.Z0Delta != 0 || cp.y.Z1Delta != 0 {
 		return breprecord.Payload{}, errCBMiss
 	}
-	if clear, err := holesOutside(cp); err != nil || !clear {
+	if outside, err := holesOutside(cp); err != nil || !outside {
 		return breprecord.Payload{}, errCBMiss
 	}
 	b, err := newBoxCut(ctx, cp)
@@ -305,7 +305,7 @@ func clearHoles(region momentinput.Profile, loU, hiU, loV, hiV float64) (momenti
 	rat := proofarith.FloatRat
 	rect := Box2{Lo: [2]*big.Rat{rat(loU), rat(loV)}, Hi: [2]*big.Rat{rat(hiU), rat(hiV)}}
 	out := momentinput.Profile{Outer: region.Outer}
-	var clear []sectionrecord.LoopRecord
+	var kept []sectionrecord.LoopRecord
 	for _, hole := range region.Holes {
 		apart := true
 		for _, seg := range hole.Segments {
@@ -317,10 +317,10 @@ func clearHoles(region momentinput.Profile, loU, hiU, loV, hiV float64) (momenti
 				box.Hi[1].Cmp(rect.Lo[1]) < 0 || box.Lo[1].Cmp(rect.Hi[1]) > 0)
 		}
 		if apart {
-			clear = append(clear, hole)
+			kept = append(kept, hole)
 		} else {
 			out.Holes = append(out.Holes, hole)
 		}
 	}
-	return out, clear, nil
+	return out, kept, nil
 }

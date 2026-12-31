@@ -467,7 +467,7 @@ func (b *Body) keepChainMesh(ctx context.Context, d *Document, ref producerID, o
 	b.spare = &cutShape{values: ctx, build: func(ctx context.Context) (*Body, error) {
 		ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), documentNode(d))
 		defer release()
-		out, _, matched, err := tryPrismUnionChain(ctx, ref, operands, true, nil, nil)
+		out, _, matched, err := tryPrismUnionChain(ctx, ref, operands, true, nil, nil, nil)
 		if err != nil {
 			return nil, err
 		}

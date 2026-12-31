@@ -252,13 +252,13 @@ func joinMeeting(ctx context.Context, env topo.Env, operands []*topo.Body,
 	// A trial pair whose result depends on a mesh kept beside it is a miss, so
 	// the trial writes to its own flags and an abandoned one leaves the
 	// caller's as they were.
-	var partial, finer, blendOnMesh, mitreOnMesh bool
+	var partial, finer, blendOnMesh, blendFirst, mitreOnMesh bool
 	for _, flag := range []struct {
 		hook  **bool
 		local *bool
 	}{
 		{&hooks.Partial, &partial}, {&hooks.FinerMesh, &finer},
-		{&hooks.BlendOnMesh, &blendOnMesh}, {&hooks.MitreOnMesh, &mitreOnMesh},
+		{&hooks.BlendOnMesh, &blendOnMesh}, {&hooks.BlendFirst, &blendFirst}, {&hooks.MitreOnMesh, &mitreOnMesh},
 	} {
 		// A route reads a nil flag as leave to skip it, so nil stays nil.
 		if *flag.hook != nil {

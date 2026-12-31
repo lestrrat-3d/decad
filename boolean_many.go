@@ -112,8 +112,8 @@ func unionManyBodies(ctx context.Context, d *Document, ref producerID, operands 
 	if errors.As(err, &sectionRefusal) || !isManyUnionRefusal(err) {
 		return nil, 0, err
 	}
-	var partial, finer bool
-	body, span, matched, chainErr := tryPrismUnionChain(ctx, ref, operands, false, &partial, &finer)
+	var partial, finer, blendFirst bool
+	body, span, matched, chainErr := tryPrismUnionChain(ctx, ref, operands, false, &partial, &finer, &blendFirst)
 	if chainErr != nil {
 		return nil, 0, chainErr
 	}
@@ -124,6 +124,7 @@ func unionManyBodies(ctx context.Context, d *Document, ref producerID, operands 
 		if partial {
 			body.keepChainMesh(ctx, d, ref, operands)
 			body.spare.finer = finer
+			body.spare.blendFirst = blendFirst || slices.ContainsFunc(operands, (*Body).blendFirst)
 			// Later Booleans and copies of a record of groups read that mesh, so they answer as they did before the
 			// groups joined exactly.
 			body.spare.booleans = body.apartSolids()
@@ -144,10 +145,11 @@ func unionManyRoutes(ctx context.Context, d *Document, ref producerID, operands 
 // tryPrismUnionChain unwraps private Body.n fields and supplies the handle
 // allocator, typed-error hooks and root invariant predicate to unionmany.
 // Its caller has already resolved the document's evaluator tolerances. ordinary,
-// partial and finer are booleandispatch.Hooks.Ordinary, Partial and FinerMesh.
-func tryPrismUnionChain(ctx context.Context, ref producerID, operands []*Body, ordinary bool, partial, finer *bool) (*Body, producerID, bool, error) {
+// partial, finer and blendFirst are booleandispatch.Hooks.Ordinary, Partial, FinerMesh and BlendFirst.
+func tryPrismUnionChain(ctx context.Context, ref producerID, operands []*Body, ordinary bool,
+	partial, finer, blendFirst *bool) (*Body, producerID, bool, error) {
 	hooks := booleanHooks(booleanConfig{ordinary: ordinary})
-	hooks.Partial, hooks.FinerMesh = partial, finer
+	hooks.Partial, hooks.FinerMesh, hooks.BlendFirst = partial, finer, blendFirst
 	node, span, matched, err := unionmany.PrismChain(ctx, envOf(operands[0].n.Doc, ref), bodyNodes(operands),
 		true, hooks, regroupSurfaces)
 	return bodyHandle(node), span, matched, err
