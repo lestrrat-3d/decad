@@ -129,7 +129,9 @@ func (b *fileBuilder) addAnalyticLumps(body *decad.Body, name string, faces []st
 		for _, shell := range lump.Shells() {
 			var refs []step.Reference
 			for _, face := range shell.Faces() {
-				refs = append(refs, written[face])
+				if ref := written[face]; ref != 0 { // a flush wall is not written
+					refs = append(refs, ref)
+				}
 			}
 			if shell.IsVoid() {
 				voids = append(voids, refs)

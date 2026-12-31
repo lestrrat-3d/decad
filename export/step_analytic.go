@@ -275,6 +275,7 @@ type analyticSTEPBuilder struct {
 	vertices map[*decad.Vertex]step.Reference
 	edges    map[*decad.Edge]step.Reference
 	walks    map[*decad.Face]bool
+	flush    flushWalls
 }
 
 func (b *fileBuilder) addAnalyticFaces(ctx context.Context, body *decad.Body, cylinders map[*decad.Face]cylinderWallOrientation) ([]step.Reference, error) {
@@ -284,6 +285,7 @@ func (b *fileBuilder) addAnalyticFaces(ctx context.Context, body *decad.Body, cy
 	}
 	a := &analyticSTEPBuilder{
 		walks:       walks,
+		flush:       findFlushWalls(body),
 		fileBuilder: b,
 		points:      make(map[*decad.Vertex]step.Reference),
 		vertices:    make(map[*decad.Vertex]step.Reference),
@@ -296,6 +298,10 @@ func (b *fileBuilder) addAnalyticFaces(ctx context.Context, body *decad.Body, cy
 		}
 		var ref step.Reference
 		var err error
+		if a.flush.faces[face] {
+			faces = append(faces, ref) // zero: the caller drops it from its shell
+			continue
+		}
 		switch surface := face.Surface().(type) {
 		case decad.Plane:
 			ref, err = a.addPlanarFace(ctx, face)
@@ -332,6 +338,7 @@ func (b *analyticSTEPBuilder) addPlacement(origin, axis, reference r3.Vec) step.
 }
 
 func (b *analyticSTEPBuilder) addVertex(v *decad.Vertex) step.Reference {
+	v = b.flush.vertex(v)
 	if ref, ok := b.vertices[v]; ok {
 		return ref
 	}
@@ -343,6 +350,7 @@ func (b *analyticSTEPBuilder) addVertex(v *decad.Vertex) step.Reference {
 }
 
 func (b *analyticSTEPBuilder) addEdge(edge *decad.Edge) (step.Reference, error) {
+	edge = b.flush.edge(edge)
 	if ref, ok := b.edges[edge]; ok {
 		return ref, nil
 	}
@@ -357,7 +365,7 @@ func (b *analyticSTEPBuilder) addEdge(edge *decad.Edge) (step.Reference, error) 
 			return 0, fmt.Errorf("%w: line edge has no direction", decad.ErrDegenerate)
 		}
 		vector := b.Add(ap214.Vector("", b.addDirection(tangent), 1))
-		curve = b.Add(ap214.Line("", b.points[edge.Start()], vector))
+		curve = b.Add(ap214.Line("", b.points[b.flush.vertex(edge.Start())], vector))
 	case decad.Circle3:
 		radial, ok := edge.Start().Position().Value.Sub(geometry.Center).Normalize()
 		if !ok {
@@ -455,7 +463,7 @@ func (b *analyticSTEPBuilder) addPlanarFace(ctx context.Context, face *decad.Fac
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
-		coedges := loop.CoEdges()
+		coedges := b.flush.uses(loop)
 		oriented := make([]step.Reference, 0, len(coedges))
 		for i := range coedges {
 			if err := ctx.Err(); err != nil {
@@ -850,14 +858,15 @@ func (b *analyticSTEPBuilder) addPartialCylinderFace(ctx context.Context, face *
 	if err != nil {
 		return 0, err
 	}
-	oriented := make([]step.Reference, 0, len(coedges))
-	for i := range coedges {
+	uses := b.flush.uses(loop)
+	oriented := make([]step.Reference, 0, len(uses))
+	for i := range uses {
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
-		ce := coedges[i]
+		ce := uses[i]
 		if reverse {
-			ce = coedges[len(coedges)-1-i]
+			ce = uses[len(uses)-1-i]
 		}
 		edge, err := b.addEdge(ce.Edge())
 		if err != nil {

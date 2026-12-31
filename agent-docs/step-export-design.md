@@ -102,6 +102,12 @@ representation through the same rigid placement as a solid part.
     ignores differences within the stated uncertainty, which `GapOf` has already proven or refused.
   - `export` reads a face through `internal/facedeparture`, which the root package installs (`reader_install.go`), since a
     public `Face` exposes none of these fields.
+- **Flush walls** (`export/step_analytic_flush.go`). A Boolean can keep two levels about a float step apart, which
+  leaves a solid walls of next to no height and `Line3` edges too short for `r3` to read a direction from (under
+  1e-12 mm). The exact writer drops those lines, writes their two ends as one vertex, drops each wall left with two
+  rims between the same two vertices on coinciding curves, and states the two rims as one edge. A written point lies
+  within 1e-12 mm of the held one, far inside `statedUncertainty`. A sheet, and a body whose remaining faces would not
+  use each written edge twice, keep the refusal. The body, its verdict and its bounds are unchanged.
 - Use analytic AP214 faces when every body face is a `Plane`, a `Cylinder`, a `Cone`, a `Sphere` or a
   `Torus` within the stated uncertainty, every edge is a `Line3`, an `Arc3`, an `Ellipse3` or a full `Circle3`, and every
   face has one of these forms. Any other body takes the faceted writer.
