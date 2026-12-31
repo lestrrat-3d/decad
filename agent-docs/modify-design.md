@@ -481,8 +481,8 @@ from the loop's **role** (an outer loop, or a hole):
 - a circular wall's **face orientation** — a circular walk that runs clockwise
   in the plane frame has its material *outside* the cylinder, so the face is
   reversed; counter-clockwise, inside, and it is not;
-- **`Edge.IsConvex`**, the walked-boundary convexity a `Convex()` / `Concave()`
-  query filters on (core §9) — a **lateral** edge, where two walls meet, reads
+- the stamped **`Edge.Convex`** flag, the walked-boundary convexity that a
+  `Convex()` / `Concave()` query reads except on a reflex wedge (core §6.1, §9) — a **lateral** edge, where two walls meet, reads
   the turn the walk makes there; a circular wall's **rim** edges read that wall's
   own sense, so a clockwise round is concave whatever loop carries it.
 

@@ -544,8 +544,13 @@ traversal. `Loop.Edges()` remains the undirected compatibility view: it returns
 the same shared edge pointers in the same order and omits only the per-loop
 direction. Both methods return copied slices, preserving topology immutability.
 
-**`Edge.IsConvex` is the WALKED-BOUNDARY convexity, not the 3D material angle
-across the edge.** Every profile is walked with the material on the left — the
+**`Edge.IsConvex` is never true on an edge whose `Edge.Wedge` reads
+`WedgeReflex`.** A boss root, a notch floor and an inside corner read concave.
+**Every other edge reads the WALKED-BOUNDARY convexity, not the 3D material
+angle**, and so does an edge whose wedge is `WedgeUndecided`. The builders stamp
+the walked reading on each edge; `IsConvex`, `Convex()` and `Concave()` apply the
+wedge to it when they are read (`edgewedge.Convex`), so the modify routes that
+read the stamped flag keep the walked sense. Every profile is walked with the material on the left — the
 outer loop counter-clockwise, every hole clockwise — and an edge reports the
 sense of that walk. A **junction** edge, where two walls meet, is convex when the
 walk turns left there, which is also the material angle. A tangent junction, one
@@ -605,8 +610,8 @@ both cases. `internal/edgewedge`'s `admitted` states the argument.
 Everything else is `WedgeUndecided`: a tangent junction, a `Faceted` face, a
 `FacetedCurve` or `Ellipse3` edge, a line between two cylinders, a free or
 non-manifold edge. `internal/edgewedge` owns the reading. The two readings
-differ on purpose: a boss root on a `Union` result is `IsConvex` and
-`WedgeReflex`, a hole's rim is concave and `WedgeSalient`.
+agree on a reflex edge, which is never `IsConvex`. They differ on purpose on a
+salient edge: a hole's rim is concave and `WedgeSalient`.
 
 `Surface` and `Curve` are **sealed** interfaces (unexported method), matching the
 house idiom in `sketch.Entity` — the answer to Fusion's `core.Base`-as-anything.
@@ -1988,14 +1993,14 @@ func Facing(v r3.Vec) FacePredicate            // planar face whose OUTWARD norm
 func FaceCreatedBy(f FeatureRef) FacePredicate // provenance, the face analog of CreatedBy
 ```
 
-`Convex()` and `Concave()` read `Edge.IsConvex` (§6.1): the walked-boundary
-convexity, not the material angle across the edge. A hole's rim edges are
+`Convex()` and `Concave()` read `Edge.IsConvex` (§6.1): never convex on a reflex
+wedge, and otherwise the walked-boundary convexity. A hole's rim edges are
 concave, so a fillet meant for them asks for `Concave()`. Neither matches an edge
 whose `ConvexityUndecided` is true.
 
 `Reflex()` and `Salient()` read `Edge.Wedge` (§6.1), the material angle, so
 `Fillet(Edges(Reflex()), r)` rounds a boss root or an inside corner of a
-`Union` result, where `Concave()` matches nothing. An edge whose wedge is
+`Union` result. `Concave()` matches those too, and also a hole's salient rim. An edge whose wedge is
 `WedgeUndecided` matches neither, so `Reflex()` and `Salient()` together need
 not cover a body's edges.
 

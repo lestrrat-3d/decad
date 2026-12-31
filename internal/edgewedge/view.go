@@ -1,6 +1,9 @@
 package edgewedge
 
-import "github.com/lestrrat-3d/decad/internal/selectorquery"
+import (
+	"github.com/lestrrat-3d/decad/internal/selectorquery"
+	"github.com/lestrrat-3d/decad/internal/topo"
+)
 
 // View is the edge view the root selector resolves against: the node facts
 // selectorquery.EdgeNode exposes, plus the wedge reading. It lives here, not
@@ -8,6 +11,22 @@ import "github.com/lestrrat-3d/decad/internal/selectorquery"
 // topobuild already imports selectorquery.
 type View struct {
 	selectorquery.EdgeNode
+}
+
+// Convex is the convexity a caller reads, behind Edge.IsConvex and the Convex
+// and Concave selectors: the walked-boundary flag the builders stamp, except
+// that an edge whose material wedge is reflex is never convex. The walk gives a
+// boss root or a notch floor the sense of the wall or loop it runs along, which
+// says nothing about the material there. An edge whose wedge is undecided keeps
+// the walked flag, and so does a salient edge, so a hole's rim stays concave.
+func Convex(e *topo.Edge) bool { return e.Convex && Of(e) != Reflex }
+
+// SelectorConvex is Convex of the viewed edge.
+func (v View) SelectorConvex() bool { return Convex(v.Edge) }
+
+// SelectorConcave reports an edge that is decided and not convex.
+func (v View) SelectorConcave() bool {
+	return !v.ConvexityUndecided && !v.Tangent && !Convex(v.Edge)
 }
 
 // SelectorWedge reports whether the edge's wedge is decided, and whether a

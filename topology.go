@@ -418,6 +418,10 @@ func (e *Edge) Faces() []*Face { return faceHandles(e.n.Faces) }
 // angle across it; the two agree where two walls meet and part company at a
 // rim.
 //
+// An edge whose [Edge.Wedge] reads reflex is never convex: a boss root, a notch
+// floor or an inside corner reads concave. Every other edge reads the walk
+// described below, which also answers an edge whose wedge is undecided.
+//
 // Every profile is walked with the material on the left: the outer loop
 // counter-clockwise, every hole clockwise (internal/momentregion). Three classes of edge
 // read that walk:
@@ -457,7 +461,7 @@ func (e *Edge) Faces() []*Face { return faceHandles(e.n.Faces) }
 // A free-form rim edge whose wall is not proven to turn one way throughout,
 // as where a spline has an inflection, is neither: IsConvex is false,
 // ConvexityUndecided is true, and Convex() and Concave() both skip it.
-func (e *Edge) IsConvex() bool { return e.n.Convex }
+func (e *Edge) IsConvex() bool { return edgewedge.Convex(edgeNode(e)) }
 
 // ConvexityUndecided reports a free-form rim edge that IsConvex decides neither
 // way: its wall turns both ways, or is not proven to turn one way throughout.
@@ -491,9 +495,10 @@ func (w EdgeWedge) String() string {
 }
 
 // Wedge reads the MATERIAL wedge across the edge: whether the solid's material
-// angle there is reflex or salient. It is not IsConvex, which reads the
-// walked boundary: a boss root on a Union result is IsConvex but
-// WedgeReflex, and a hole's rim is concave by IsConvex but WedgeSalient.
+// angle there is reflex or salient. A WedgeReflex edge is never IsConvex. A
+// salient edge can still read concave by IsConvex, which keeps a walked
+// boundary's sense there: a hole's rim is concave by IsConvex but
+// WedgeSalient.
 //
 // It answers only where the two faces' outward normals (Face.NormalAt) decide
 // the sign of their turn beyond their proven bounds at every end of the edge,
