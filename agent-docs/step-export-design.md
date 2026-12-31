@@ -250,8 +250,9 @@ representation through the same rigid placement as a solid part.
 - **Needles** (`stepbrep.SplitNeedles`). `STEP` and `STEPItems` remove a faceted solid's triangles with a corner
   within 64 float steps of the longest side, which a reader rejects as a face. The triangle across that side is split
   at the corner, keeping its label, and the labels are numbered again from 0, so a source face that held only needles
-  has no facet. No vertex moves and the written surface moves by at most the needle's height. A needle that cannot be
-  split this way is written as it is. `NewFacetedSTEPFile` and the body wire keep every mesh triangle.
+  has no facet. No vertex moves and the written surface moves by at most the needle's height. A needle is split only
+  where the two new triangles meet every other facet at shared corners and sides alone and no other vertex lies in the
+  tetrahedron the surface sweeps, both by exact predicates. Every other needle is written as it is. `NewFacetedSTEPFile` and the body wire keep every mesh triangle.
 - Name each faceted solid face `decad:face:<k>`, k in decimal without leading zeros: the facet's
   source face (`Mesh.SourceFaces`) numbered from 0 by first appearance in the plan's triangle order, restarting for
   each body written (`STEP`, `STEPItems`, `NewFacetedSTEPFile` and the body wire). A facet with no source face is
