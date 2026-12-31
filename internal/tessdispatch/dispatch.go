@@ -182,6 +182,10 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 				env := topo.Env{Doc: b.Doc, Ref: b.Origin.Producer, Alloc: opts.Alloc}
 				return twistsweep.RefinedMesh(ctx, env, tp, b, verify >= Boundary)
 			}
+			if refined, ok := tp.RefinedDelta(); ok {
+				return nil, fmt.Errorf(`%w: the finest mesh of this twisted sweep holds %g mm from its true wall; %g mm is finer`,
+					decaderr.ErrUnsupported, refined, chord)
+			}
 			return nil, fmt.Errorf(`%w: the twisted sweep's held boundary is %g mm from its true wall; %g mm is finer`, decaderr.ErrUnsupported, tp.Delta, chord)
 		}
 		if tp.Mesh != nil {

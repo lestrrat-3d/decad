@@ -303,18 +303,20 @@ func farPiecesClear(ctx context.Context, pieces [3]KeptFacet, far [3]bool, other
 			if !BoxesWithin(box, other.Boxes[i], reach) {
 				continue
 			}
+			// A separating axis (triGapAbove), read in floats with their rounding
+			// charged, proves the distance without the exact proof. Most pairs
+			// the boxes keep stand well clear, and an axis proves that far
+			// cheaper than a float distance measures it.
+			// The float corners of the piece sit within round of its exact ones.
+			if triGapAbove(fl, TriCorners(other, i), clearance+round*(1+0x1p-20)) {
+				continue
+			}
 			// A float distance at or under the clearance refuses without the exact
 			// proof. It only ever refuses, so a pair it misreads (the float distance
 			// of a crossing pair is no distance) goes on to the proof, which refuses
 			// a crossing pair itself.
 			if TriTriDistance(fl, TriCorners(other, i)) <= clearance {
 				return false, nil
-			}
-			// A separating axis (triGapAbove), read in floats with their rounding
-			// charged, proves the distance without the exact proof.
-			// The float corners of the piece sit within round of its exact ones.
-			if triGapAbove(fl, TriCorners(other, i), clearance+round*(1+0x1p-20)) {
-				continue
 			}
 			if charge != nil {
 				if err := charge(spreadExactWork, 0, 0); err != nil {
