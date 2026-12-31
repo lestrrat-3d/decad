@@ -111,20 +111,36 @@ func tessellateMesh(ctx context.Context, b *topo.Body, cbp Payload, chord float6
 	// Trimmed wall strips (strips.go) are a trial off the caller's work budget:
 	// whatever it meets, down to the last audit, the index-paired loops above
 	// still hold and have paid for no more than themselves. Their samples wait,
-	// since the strips take others.
+	// since a body of one loop with strips never reads them.
 	free := proofbound.WithWork(ctx, nil)
-	if strips, ok := stripLoops(free, cbp, lms, chord); ok {
-		trial := new(topo.Mesh)
-		out, motion, err := assembleMesh(free, proofbound.NewWorkBudget(free), cbp, strips, faces, proveVolume, trial, loopDelta)
-		if err == nil {
-			*mesh = *trial
-			return out, motion, nil
-		}
+	trial := new(topo.Mesh)
+	var out []LoopMesh
+	var motion []float64
+	strips, stripped := stripLoops(free, cbp, lms, chord)
+	if stripped {
+		out, motion, err = assembleMesh(free, proofbound.NewWorkBudget(free), cbp, strips, faces, proveVolume, trial, loopDelta)
+		stripped = err == nil
+	}
+	if stripped && len(lms) == 1 {
+		*mesh = *trial
+		return out, motion, nil
 	}
 	for li := range lms {
-		if err := emitSamples(ctx, budget, cbp, &lms[li]); err != nil {
+		if err := sampleLoop(ctx, budget, cbp, &lms[li], stripped); err != nil {
 			return nil, nil, err
 		}
+	}
+	if stripped {
+		// A clearance refusal asks for a finer chord, which tightens every face.
+		// The strips' ring may clear where the index-paired one does not, and
+		// must not keep the other faces from that chord.
+		for _, start := range []bool{true, false} {
+			if _, err := capRings(ctx, cbp, lms, start); err != nil {
+				return nil, nil, err
+			}
+		}
+		*mesh = *trial
+		return out, motion, nil
 	}
 	return assembleMesh(ctx, budget, cbp, lms, faces, proveVolume, mesh, loopDelta)
 }
@@ -459,13 +475,21 @@ func Vertices(budget *proofbound.WorkBudget, cbp Payload, pl prismrecord.Payload
 	return store, motion, nil
 }
 
-// emitCap triangulates one cap face over the ring bounding it per loop:
+// capFace holds one cap's rings: every ring's points and mesh vertices, the
+// points of each loop, the largest sagitta and the largest contour displacement.
+type capFace struct {
+	pts         []sectionrecord.Point2
+	vtx         []int
+	loopIdx     [][]int
+	trim, delta float64
+}
+
+// capRings gathers the ring that bounds one cap face per loop:
 // the offset contour ring where that loop is chamfered on this cap, and the
 // original ring where it is not. The rings must clear one another by more than
 // their own sagitta tubes, or a cap at this tolerance cannot prove it represents
 // the region's topology and refuses rather than return a pinched mesh.
-func emitCap(ctx context.Context, m *topo.Mesh, cbp Payload, lms []LoopMesh, start bool, face *topo.Face,
-	bump func(*topo.Face, float64), displaced float64) error {
+func capRings(ctx context.Context, cbp Payload, lms []LoopMesh, start bool) (capFace, error) {
 	var pts []sectionrecord.Point2
 	var vtx []int
 	var loopIdx [][]int
@@ -490,7 +514,7 @@ func emitCap(ctx context.Context, m *topo.Mesh, cbp Payload, lms []LoopMesh, sta
 			ringSag = tessellation.CapBlendRingSagitta(lm.Proof(), true)
 			d, ok := cbp.BandDelta[BandKey{Loop: lm.LoopIndex, Start: start}]
 			if !ok {
-				return fmt.Errorf(`%w: the payload states no contour displacement for the chamfer band on loop %d`, decaderr.ErrDegenerate, lm.LoopIndex)
+				return capFace{}, fmt.Errorf(`%w: the payload states no contour displacement for the chamfer band on loop %d`, decaderr.ErrDegenerate, lm.LoopIndex)
 			}
 			delta = math.Max(delta, d)
 			if cbp.Fillet {
@@ -509,6 +533,16 @@ func emitCap(ctx context.Context, m *topo.Mesh, cbp Payload, lms []LoopMesh, sta
 		trim = math.Max(trim, ringSag)
 	}
 	if err := tessellation.RequireLoopClearance(ctx, pts, loopIdx, sag); err != nil {
+		return capFace{}, err
+	}
+	return capFace{pts: pts, vtx: vtx, loopIdx: loopIdx, trim: trim, delta: delta}, nil
+}
+
+// emitCap triangulates one cap face over its rings (capRings).
+func emitCap(ctx context.Context, m *topo.Mesh, cbp Payload, lms []LoopMesh, start bool, face *topo.Face,
+	bump func(*topo.Face, float64), displaced float64) error {
+	rings, err := capRings(ctx, cbp, lms, start)
+	if err != nil {
 		return err
 	}
 	// This cap's own chord-versus-curve deficit: the planar area between each
@@ -523,10 +557,11 @@ func emitCap(ctx context.Context, m *topo.Mesh, cbp Payload, lms []LoopMesh, sta
 		m.AreaSlack = proofbound.AbsSumUpper(m.AreaSlack,
 			tessellation.CapBlendRingSegmentArea(lm.Proof(), chamfered, cbp.LoopOffset(lm.LoopIndex)))
 	}
-	tris, err := triangulation.Triangulate(ctx, pts, loopIdx)
+	tris, err := triangulation.Triangulate(ctx, rings.pts, rings.loopIdx)
 	if err != nil {
 		return err
 	}
+	vtx := rings.vtx
 	for _, tri := range tris {
 		if start {
 			topobuild.AddTriangle(m, [3]int{vtx[tri[0]], vtx[tri[2]], vtx[tri[1]]}, face)
@@ -538,6 +573,6 @@ func emitCap(ctx context.Context, m *topo.Mesh, cbp Payload, lms []LoopMesh, sta
 	if !start {
 		axial = cbp.Z1Delta
 	}
-	bump(face, proofbound.AbsSumUpper(trim, delta, axial, displaced))
+	bump(face, proofbound.AbsSumUpper(rings.trim, rings.delta, axial, displaced))
 	return nil
 }

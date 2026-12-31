@@ -427,11 +427,16 @@ func (lm *LoopMesh) chordCounts(budget *proofbound.WorkBudget, cbp Payload, chor
 
 // emitSamples adapts the resolved offset joins to the shared sampler.
 func emitSamples(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, lm *LoopMesh) error {
+	return sampleLoop(ctx, budget, cbp, lm, false)
+}
+
+// sampleLoop is emitSamples, without the stations' bounds where pointsOnly is set.
+func sampleLoop(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, lm *LoopMesh, pointsOnly bool) error {
 	samples, err := tessellation.SampleCapBlend(tessellation.CapBlendSampleInput{
 		Walks: lm.Walks, Segments: lm.Loop.Segments, Joins: SampleJoins(lm.Joins),
 		Count: lm.Count, CapRadius: lm.CapRadius, CapTh0: lm.CapTh0, CapTh1: lm.CapTh1,
 		ArcCount: lm.ArcCount, ArcTh0: lm.ArcTh0, ArcTh1: lm.ArcTh1,
-		Whole: lm.Whole, Chamfered: lm.Chamfered, D: cbp.LoopOffset(lm.LoopIndex),
+		Whole: lm.Whole, Chamfered: lm.Chamfered, D: cbp.LoopOffset(lm.LoopIndex), PointsOnly: pointsOnly,
 	}, budget, stationbound.ChordStationBoundFunc(ctx))
 	if err != nil {
 		return err

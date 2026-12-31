@@ -346,8 +346,10 @@ func buildStrips(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload
 	wallStart, arcStart := make([]int, n), make([]int, n)
 	gens := make([]wallGens, n)
 	capCount, capChords, capSag := slices.Clone(lm.Count), slices.Clone(lm.Count), slices.Clone(lm.CapSag)
-	for i, w := range lm.Walks {
+	for i := range arcStart {
 		arcStart[i] = -1
+	}
+	for i, w := range lm.Walks {
 		wallStart[i] = len(pts)
 		old := lm.CapWallStart[i]
 		if !plan.strip[i] || !w.IsCircular() {

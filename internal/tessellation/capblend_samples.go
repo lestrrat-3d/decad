@@ -28,6 +28,9 @@ type CapBlendSampleInput struct {
 	ArcTh0, ArcTh1            []float64
 	Whole, Chamfered          bool
 	D                         float64
+	// PointsOnly leaves every interior station's bound zero, for a caller that
+	// reads the points alone.
+	PointsOnly bool
 }
 
 // CapBlendSamples records both rings and each walk or connector's first sample.
@@ -67,8 +70,10 @@ func SampleCapBlend(in CapBlendSampleInput, budget *proofbound.WorkBudget,
 			p := sectionrecord.Point2{U: w.StartU, V: w.StartV}
 			bound := start
 			if k > 0 {
-				p = CircularStation(w.SegmentWalk, k, count)
-				bound = stationBound(seg, k, count, p.U, p.V)
+				p, bound = CircularStation(w.SegmentWalk, k, count), proofbound.WalkEndBound{}
+				if !in.PointsOnly {
+					bound = stationBound(seg, k, count, p.U, p.V)
+				}
 			}
 			out.SidePts = append(out.SidePts, p)
 			out.SideBound = append(out.SideBound, bound)
@@ -87,6 +92,10 @@ func SampleCapBlend(in CapBlendSampleInput, budget *proofbound.WorkBudget,
 		out.CapPts = append(out.CapPts, p)
 		out.CapBound = append(out.CapBound, bound)
 	}
+	capBound := CapStationBound
+	if in.PointsOnly {
+		capBound = func(_, _, _, _, _, _ float64) proofbound.WalkEndBound { return proofbound.WalkEndBound{} }
+	}
 	if in.Whole {
 		w := in.Walks[0]
 		out.CapWallStart[0] = 0
@@ -96,7 +105,7 @@ func SampleCapBlend(in CapBlendSampleInput, budget *proofbound.WorkBudget,
 				return CapBlendSamples{}, err
 			}
 			p, th := circleStation(w.CU, w.CV, in.CapRadius[0], in.CapTh0[0], in.CapTh1[0], k, count)
-			addCap(p, CapStationBound(w.CU, w.CV, in.CapRadius[0], th, p.U, p.V))
+			addCap(p, capBound(w.CU, w.CV, in.CapRadius[0], th, p.U, p.V))
 		}
 		return out, nil
 	}
@@ -119,7 +128,7 @@ func SampleCapBlend(in CapBlendSampleInput, budget *proofbound.WorkBudget,
 				if k == 0 {
 					p = start
 				}
-				addCap(p, CapStationBound(w.CU, w.CV, in.CapRadius[i], th, p.U, p.V))
+				addCap(p, capBound(w.CU, w.CV, in.CapRadius[i], th, p.U, p.V))
 			}
 		}
 		ni := (i + 1) % n
@@ -137,7 +146,7 @@ func SampleCapBlend(in CapBlendSampleInput, budget *proofbound.WorkBudget,
 			if k == 0 {
 				p = j.PA
 			}
-			addCap(p, CapStationBound(j.VU, j.VV, in.D, th, p.U, p.V))
+			addCap(p, capBound(j.VU, j.VV, in.D, th, p.U, p.V))
 		}
 	}
 	return out, nil

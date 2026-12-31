@@ -95,10 +95,22 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	in := meshInput{bp: bp, btopo: btopo, faceOfRole: faceOfRole, chord: chord, budget: budget,
 		stretch: stretch, volume: volume, verifyAll: verifyAll}
 	// Trimmed wall strips are a trial off the caller's work budget, as
-	// capblend.TessellateMesh's are: whatever it meets, the bands above hold.
+	// capblend.TessellateMesh's are: whatever it meets, the bands above hold. A
+	// face of several loops must also clear with those bands, or the chord is
+	// refined for every face as it is without strips.
 	free := proofbound.WithWork(ctx, nil)
 	if strips, walls, ok := stripBands(free, in, bands); ok {
 		if mesh, err := assemble(free, in, strips, walls); err == nil {
+			for _, loops := range btopo.Planar {
+				if len(loops) < 2 {
+					continue
+				}
+				in.clearanceOnly = true
+				if _, err := assemble(ctx, in, bands, imposed); err != nil {
+					return nil, err
+				}
+				break
+			}
 			return mesh, nil
 		}
 	}
@@ -114,6 +126,9 @@ type meshInput struct {
 	chord, budget   float64
 	stretch, volume float64
 	verifyAll       bool
+	// clearanceOnly ends assemble, with no mesh, once every planar face's loops
+	// are proven apart.
+	clearanceOnly bool
 }
 
 // assemble builds and audits the mesh over the chorded bands and the samples
@@ -314,6 +329,9 @@ func assemble(ctx context.Context, in meshInput, bands []Band, imposed map[int]t
 		if err := tessellation.RequireLoopClearance(ctx, pts, loops, loopSag); err != nil {
 			return nil, err
 		}
+		if in.clearanceOnly {
+			continue
+		}
 		tris, err := triangulation.Triangulate(ctx, pts, loops)
 		if err != nil {
 			return nil, err
@@ -329,6 +347,9 @@ func assemble(ctx context.Context, in meshInput, bands []Band, imposed map[int]t
 		faceAxial[face] = proofbound.AbsSumUpper(f.Z0Delta, f.Delta)
 		faceCapSlack[face] = capSlack
 		mesh.AreaSlack = proofbound.AbsSumUpper(mesh.AreaSlack, capSlack)
+	}
+	if in.clearanceOnly {
+		return nil, nil //nolint:nilnil // the caller asked for the checks alone
 	}
 	if len(bands) > 0 {
 		bump := func(f *topo.Face, v float64) { faceTrim[f] = math.Max(faceTrim[f], v) }
