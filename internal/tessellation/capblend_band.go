@@ -27,6 +27,11 @@ type CapBlendBandInput struct {
 	// Amounts, when non-nil, is each walk's own in-plane setback in place of
 	// D: a subset draft's kept wall reads zero (agent-docs/modify-design.md Part D §10.2).
 	Amounts []float64
+	// Strips, when non-nil, holds for a walk its cells as mesh vertex triples in
+	// the end cap's winding, replacing the index-paired strip, and StripSag the
+	// sagitta those cells take on a circular walk.
+	Strips   [][][3]int
+	StripSag []float64
 }
 
 // CapBlendBandPatch is the numeric part of the built patch with one role.
@@ -132,7 +137,20 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 			}
 		}
 		first := len(mesh.Triangles())
-		for k := range count {
+		strip := in.Strips != nil && in.Strips[i] != nil
+		cells := count
+		if strip {
+			cells = 0
+			sagitta, offset = in.StripSag[i], 0
+			for _, tri := range in.Strips[i] {
+				// The start cap mirrors the end cap along the sweep.
+				if in.Start {
+					tri[1], tri[2] = tri[2], tri[1]
+				}
+				mesh.AddTriangle(tri, face)
+			}
+		}
+		for k := range cells {
 			s0 := in.SideStart[i] + k
 			s1 := in.SideStart[i] + k + 1
 			c0 := in.CapWallStart[i] + k
@@ -175,6 +193,10 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 			radiusRound = proofarith.AddRoundError(w.Radius, -inside*d, in.CapRadius[i])
 		}
 		skewGap := proofbound.ProductUpper(g.CapRadius, g.Skew)
+		if strip {
+			// The strips' cells stand on the cone itself, not on the ruled patch.
+			skewGap = 0
+		}
 		mesh.Bump(face, proofbound.AbsSumUpper(proofbound.AbsSumUpper(math.Min(offset, twist), sagitta, skewGap, locus, radiusRound),
 			in.Delta, in.LevelDelta, in.Axial))
 		patchDelta := proofbound.AbsSumUpper(twist, sagitta, skewGap, locus, radiusRound)

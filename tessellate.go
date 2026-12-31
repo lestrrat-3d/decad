@@ -175,7 +175,9 @@ func (m *Mesh) Bound() units.Value {
 // its two cap faces from ONE chord count per wall walk, shared by the side
 // wall's own rings, the band patch ruled off them and the cap contour the band
 // ends on, so no strip is sampled at two densities and the mesh is watertight
-// by construction. Where every band is a whole turn or joins only line-line
+// by construction. Where a sharp corner trims a circular wall's cap rim inside
+// its side rim, the band is cut along the cone's generators instead, and the
+// stations of the corner's seam join the mesh. Where every band is a whole turn or joins only line-line
 // miters and exactly tangent corners, it also proves the volume it and the
 // body it stands for differ by, so [Union], [Cut] and [Intersect] take it as
 // an operand; a band with a mitered circular wall or a reflex corner carries

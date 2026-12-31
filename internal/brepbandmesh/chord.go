@@ -52,6 +52,8 @@ type Band struct {
 	// sideV and capV are the mesh vertices of the side ring at the side level
 	// and of the cap contour ring at F's level.
 	sideV, capV []int
+	// seamV holds the seam vertices of a chamfer band's trimmed wall strips.
+	seamV []int
 	// fillet holds a fillet band's interior rings (internal/brepfilletmesh/),
 	// nil for a chamfer band.
 	fillet  *brepfilletmesh.Rings

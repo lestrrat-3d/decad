@@ -80,6 +80,13 @@ func (bc *Band) place(e brepgeom.Embed, addVertex func([3]float64, proofbound.Wa
 	for j, p := range bc.lm.CapPts {
 		bc.capV = append(bc.capV, addVertex(e.Canon(p.U, p.V, bc.face.Z0), bc.lm.CapBound[j]))
 	}
+	matSign := -1.0
+	if bc.start {
+		matSign = 1
+	}
+	for _, v := range bc.lm.SeamVertices(bc.cbp, bc.face.Z0, matSign) {
+		bc.seamV = append(bc.seamV, addVertex(e.Canon(v.P.U, v.P.V, v.Z), proofbound.WalkEndBound{U: v.Bound}))
+	}
 }
 
 // placePartial adds a selected band's side and cap vertices column by column.
@@ -240,9 +247,9 @@ func (bc *Band) emit(budget *proofbound.WorkBudget, m *topo.Mesh, geom map[strin
 	}
 	lm := &bc.lm
 	if bc.start {
-		lm.SideLo, lm.CapLoV = bc.sideV, bc.capV
+		lm.SideLo, lm.CapLoV, lm.SeamLo = bc.sideV, bc.capV, bc.seamV
 	} else {
-		lm.SideHi, lm.CapHiV = bc.sideV, bc.capV
+		lm.SideHi, lm.CapHiV, lm.SeamHi = bc.sideV, bc.capV, bc.seamV
 	}
 	first := len(m.Triangles)
 	if err := capblend.EmitBand(budget, m, bc.cbp, lm, bc.start, faceOfRole, geom, bump, bc.band.PatchRole); err != nil {

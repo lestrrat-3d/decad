@@ -612,6 +612,45 @@ The held corners lie within `band.delta + levelDelta + capRadiusRound + R0·Φ` 
 `proofbound.PerturbedTriangleAreaAllow` over that displacement is charged twice, once for the whole patch and once for
 the kept part, and `SkewAreaAllow` once for the kept part (`face.AreaBound` already carries it for the whole patch).
 
+#### Trimmed wall strips
+
+A sharp corner trims a circular wall's cap window inside its side window. Pairing side station `k` with cap station `k`
+then turns each cell against the cone by an angle no chord tolerance reduces. `internal/capblend/strips.go` cuts such a
+band along the cone's own generators at the side stations' azimuths instead. The side ring does not change.
+
+**Where it applies.** A plain cap-loop chamfer (not a draft, fillet or loft band), at a corner that is neither an arc nor
+G1, with at least one circular wall, whose two circular walls have their cap windows inside their side windows, and
+whose index-paired departure `locusGap + capRadius·inset` exceeds the chord. Both walls at such a corner emit strips.
+Every other wall keeps the cells above. If any step below fails, or passes the work limit, the whole loop keeps the
+index-paired band and its terms.
+
+**Vertices.** A generator inside the cap window ends at a cap station on its own azimuth. A generator that meets the
+corner's seam first ends at a seam point: the miter foot of `capband.OffsetJoins` at offset `t`, at height `t/dc` of the
+band, within `capband.LoopContourDelta` at `t`. Offsets that differ only by rounding share one point. The seam is cut
+until each piece's chord gap is at most a quarter of the chord. A straight wall at such a corner is its own plane,
+triangulated between its side segment, cap segment and seam chain. Strip walls take side chord counts for three quarters
+of the chord.
+
+**Departure.** Every corner of a strip triangle on a circular wall lies on the wall's cone within its own bound. A point
+of the triangle at height fraction `u` is a weighted mean of points of the radius-`r(u)` circle whose azimuths span at
+most `Δ`, the span of the triangle's corners, so it stands within `r_max·(1 − cos(Δ/2))` of the cone at that height.
+`sagitta` is that value over the emitted triangles, `Δ` widened by the corners' bounds. Each triangle must face outward
+from the cone at all three corners, so the radial projection onto the cone does not fold, and the strips cover the
+region bounded by the side arc, the end generators and the projected seam chords. That region differs from the denoted
+patch only between a seam chord and the seam, which `locusGap` covers: it is the smaller of the value above and the
+largest `capcontour.SeamChordGapUpper` of the pieces. `skewGap` is zero and no twist offset is charged;
+`capRadiusRound`, `band.delta`, `levelDelta`, `deltaAxial` and `deltaStore` are charged as for the cells above. A
+straight wall's triangles lie in its plane and differ from the patch only by the same seam gap.
+
+**The seam gap.** A line and circle meet at offset `t` where one coordinate is linear in `t` and the other is the root of
+a quadratic; two circles meet where one is linear and the other is the root of a quadratic in the same way. A chord over
+a parameter width `w` leaves such a curve by at most `w²/8 · sup|M''|`, and `y = √q` has
+`|y''| = |2·q·q'' − q'²| / (4·q^{3/2})`, which `SeamChordGapUpper` bounds over the piece in rational intervals.
+
+**Occupied volume.** A strip band meets a non-G1 miter, so its loop is never admitted below and no `volSymDiff` is read.
+The motion proof takes `2·capRadius + 2·radiusBound + station bound` for a strip wall's cap stations, which holds for
+any two points of the cap circle.
+
 ### Occupied volume — `volSymDiff` for an admitted band
 
 **Admission** (`capblend.OccupiedVolumeAdmission`, `internal/capblend/admit.go`) is decided from the record alone and
@@ -766,9 +805,9 @@ at `VerifyAll`. The payload's own `Volume()` bound is a different composition (`
 read here.
 
 **What is not admitted, and why.** A circular wall meeting a genuine (non-G1) miter has its cap window
-trimmed inside its side window, its true foot locus is a conic, and the ruled cells' sections are no longer
-chord polygons of the true offset sections: the sliver at the corner is covered by none of the terms above
-and needs §9's per-cell certified integral. It keeps `symDiffOK == false`. A reflex corner of a route L brep band,
+trimmed inside its side window, its true foot locus is a conic, and the mesh's sections are no longer
+chord polygons of the true offset sections: the sliver at the corner needs §9's per-cell certified
+integral. The trimmed wall strips bound distance and area there, not occupied volume. It keeps `symDiffOK == false`. A reflex corner of a route L brep band,
 a draft band or a fillet band also stays refused: their mesh proofs charge no connector term.
 
 The matching axial loft's zero-or-one-bore, both-outer-cap chamfer is a narrow

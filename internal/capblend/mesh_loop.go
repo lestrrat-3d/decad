@@ -65,6 +65,17 @@ type LoopMesh struct {
 	CapArcStart    []int // corner i's first connector-arc sample, −1 when not reflex
 	SideLo, SideHi []int // mesh vertices of each side sample at ZLo and ZHi
 	CapLoV, CapHiV []int // mesh vertices of each cap sample at z0 and z1
+	// The fields below are set only on a loop with trimmed wall strips
+	// (strips.go). CapCount is walk i's cap chord count where it differs from
+	// Count; SeamPts, SeamS (offset over dc) and SeamBound are the seam points,
+	// with SeamLo and SeamHi their mesh vertices at z0 and z1.
+	CapCount       []int
+	SeamPts        []sectionrecord.Point2
+	SeamS          []float64
+	SeamBound      []float64
+	SeamLo, SeamHi []int
+	strips         [][][3]stripRef
+	stripSag       []float64
 }
 
 // Proof passes the numeric loop record without copying its walk or sample slices.
@@ -105,7 +116,7 @@ func CapMotion(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, 
 		RestateShift:      shift,
 		CapBlendLoopProof: lm.Proof(),
 		Loop:              lm.LoopIndex, Segments: lm.Loop.Segments,
-		CapPts: slices.Clone(lm.CapPts), CapWallStart: lm.CapWallStart,
+		CapPts: slices.Clone(lm.CapPts), CapWallStart: lm.CapWallStart, CapCount: lm.CapCount,
 		Whole: lm.Whole, D: cbp.LoopOffset(lm.LoopIndex), DDelta: cbp.LoopSetback(lm.LoopIndex).DcDelta,
 		Amounts:    cbp.WalkAmounts(lm.LoopIndex, lm.Walks, cbp.LoopOffset(lm.LoopIndex)),
 		Connectors: connectorsAdmitted(cbp),
@@ -362,31 +373,59 @@ func ChordLoopAtLeast(ctx context.Context, budget *proofbound.WorkBudget, cbp Pa
 		}
 	}
 
-	chords, err := tessellation.ChordCapBlendLoop(tessellation.CapBlendChordInput{
-		Walks: walks, Segments: loop.Segments, Joins: SampleJoins(lm.Joins),
-		Whole: lm.Whole, Chamfered: lm.Chamfered, D: cbp.LoopOffset(li), Chord: chord,
-		Setback: ProofSetback(cbp.LoopSetback(li)), FootDelta: cbp.LoopBandDelta(li), Least: least,
-	}, budget, func(w survey2d.SideWalk, d float64) (float64, error) {
-		// A collapsed walk, an LF9 sphere or an LF9′ arc, has no cap
-		// segment. Every LF9′ candidate reaching the mesh passed PoleRead when
-		// the band was built (filletband.OffsetJoins refuses the rest).
-		if cbp.Fillet && (filletband.SphereWalk(w, d) || filletband.PoleCandidate(w, d)) {
-			return 0, nil
+	chords := func(lm *LoopMesh, fewest []int) error {
+		chords, err := tessellation.ChordCapBlendLoop(tessellation.CapBlendChordInput{
+			Walks: walks, Segments: loop.Segments, Joins: SampleJoins(lm.Joins),
+			Whole: lm.Whole, Chamfered: lm.Chamfered, D: cbp.LoopOffset(li), Chord: chord,
+			Setback: ProofSetback(cbp.LoopSetback(li)), FootDelta: cbp.LoopBandDelta(li), Least: fewest,
+		}, budget, func(w survey2d.SideWalk, d float64) (float64, error) {
+			// A collapsed walk, an LF9 sphere or an LF9′ arc, has no cap
+			// segment. Every LF9′ candidate reaching the mesh passed PoleRead when
+			// the band was built (filletband.OffsetJoins refuses the rest).
+			if cbp.Fillet && (filletband.SphereWalk(w, d) || filletband.PoleCandidate(w, d)) {
+				return 0, nil
+			}
+			// A subset draft's kept wall keeps its own radius (offset2d.DraftWalkAmounts).
+			if cbp.Draft {
+				return capband.WallRadius(w, offset2d.DraftWalkAmounts(cbp.DraftKept, li, []survey2d.SideWalk{w}, d)[0], offset2d.ShellTol)
+			}
+			return capband.BandRadius(w, d, offset2d.ShellTol)
+		}, capband.WallSweep)
+		if err != nil {
+			return err
 		}
-		// A subset draft's kept wall keeps its own radius (offset2d.DraftWalkAmounts).
-		if cbp.Draft {
-			return capband.WallRadius(w, offset2d.DraftWalkAmounts(cbp.DraftKept, li, []survey2d.SideWalk{w}, d)[0], offset2d.ShellTol)
-		}
-		return capband.BandRadius(w, d, offset2d.ShellTol)
-	}, capband.WallSweep)
-	if err != nil {
+		lm.Count, lm.SideSag, lm.CapSag = chords.Count, chords.SideSag, chords.CapSag
+		lm.CapRadius, lm.CapTh0, lm.CapTh1 = chords.CapRadius, chords.CapTh0, chords.CapTh1
+		lm.ArcCount, lm.ArcSag = chords.ArcCount, chords.ArcSag
+		lm.ArcTh0, lm.ArcTh1, lm.LocusGap = chords.ArcTh0, chords.ArcTh1, chords.LocusGap
+
+		return nil
+	}
+	if err := chords(&lm, least); err != nil {
 		return LoopMesh{}, err
 	}
-	lm.Count, lm.SideSag, lm.CapSag = chords.Count, chords.SideSag, chords.CapSag
-	lm.CapRadius, lm.CapTh0, lm.CapTh1 = chords.CapRadius, chords.CapTh0, chords.CapTh1
-	lm.ArcCount, lm.ArcSag = chords.ArcCount, chords.ArcSag
-	lm.ArcTh0, lm.ArcTh1, lm.LocusGap = chords.ArcTh0, chords.ArcTh1, chords.LocusGap
-
+	// A plain cap-loop chamfer's band takes strips where a sharp corner trims a
+	// circular wall (strips.go). A draft, fillet or loft-source band keeps its
+	// own cells, and so does a loop the strips cannot resolve.
+	if !cbp.Draft && !cbp.Fillet && cbp.LoftSource == nil {
+		if plan := planStrips(&lm, chord); slices.Contains(plan.strip, true) {
+			fewest, err := stripLeast(&lm, plan, chord, least)
+			fine := lm
+			if err == nil {
+				err = chords(&fine, fewest)
+			}
+			if err == nil {
+				err = emitSamples(ctx, budget, cbp, &fine)
+			}
+			if err == nil && buildStrips(ctx, budget, cbp, &fine, plan, chord) {
+				return fine, nil
+			}
+			if err := ctx.Err(); err != nil {
+				return LoopMesh{}, err
+			}
+			// The index-paired band holds at any chord.
+		}
+	}
 	if err := emitSamples(ctx, budget, cbp, &lm); err != nil {
 		return LoopMesh{}, err
 	}

@@ -1,0 +1,630 @@
+package capblend
+
+import (
+	"context"
+	"math"
+	"math/big"
+	"slices"
+
+	"github.com/lestrrat-3d/decad/internal/capband"
+	"github.com/lestrrat-3d/decad/internal/capcontour"
+	"github.com/lestrrat-3d/decad/internal/offset2d"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
+	"github.com/lestrrat-3d/decad/internal/tessellation"
+)
+
+// This file is agent-docs/tessellation-reach-design.md §7's "Trimmed wall
+// strips". A circular wall whose cap window a sharp corner trims inside its
+// side window cannot pair side and cap stations by index: station k of one ring
+// is then turned against station k of the other, and the cell between them
+// leaves the cone by an amount no chord tolerance reduces. Its band is instead
+// cut along the cone's own generators at the side stations' azimuths. A
+// generator inside the cap window ends at a cap station on the same azimuth; one
+// that meets the corner's seam first ends at a point of that seam, which the
+// neighbouring patch shares.
+
+const (
+	ringSide = iota
+	ringCap
+	ringSeam
+)
+
+// stripRef names one mesh vertex of a band before the vertices exist: a side,
+// cap or seam sample of the loop.
+type stripRef struct{ ring, i int }
+
+// stripPlan is one loop's strip layout.
+type stripPlan struct {
+	// flagged marks the corners whose index-paired cells would exceed the chord.
+	flagged []bool
+	// strip marks the walls whose band is emitted from tris.
+	strip []bool
+}
+
+// windowInset is how far inside its side window walk w's cap window starts (at
+// the walk's start) or ends, in radians: positive inside, negative past it.
+func windowInset(w survey2d.SideWalk, j offset2d.Join, atEnd bool) float64 {
+	foot := j.M
+	if j.Arc {
+		foot = j.PB
+		if atEnd {
+			foot = j.PA
+		}
+	}
+	th, sweep := w.Th0, w.Th1-w.Th0
+	if atEnd {
+		th = w.Th1
+	}
+	d := math.Remainder(math.Atan2(foot.V-w.CV, foot.U-w.CU)-th, 2*math.Pi)
+	if (sweep < 0) != atEnd {
+		d = -d
+	}
+	return d
+}
+
+// flatWindow is the inset below which a window end reads as the side window's.
+const flatWindow = 1e-9
+
+// planStrips flags the corners whose pairing by index would put a cell farther
+// than chord from its cone, and the walls that then take strips. Below that, the
+// band is left exactly as it was: nothing it publishes may widen.
+func planStrips(lm *LoopMesh, chord float64) stripPlan {
+	n := len(lm.Walks)
+	plan := stripPlan{flagged: make([]bool, n), strip: make([]bool, n)}
+	if lm.Joins == nil || !lm.Chamfered || lm.Whole {
+		return plan
+	}
+	inside := func(i int) bool {
+		w := lm.Walks[i]
+		return windowInset(w, lm.Joins[i], false) > -flatWindow && windowInset(w, lm.Joins[(i+1)%n], true) > -flatWindow
+	}
+	for i := range n {
+		j := lm.Joins[i]
+		if j.Arc || j.G1 || j.Standing {
+			continue
+		}
+		p := (i + n - 1) % n
+		excess, ok, circular := lm.LocusGap[i], true, false
+		for _, side := range []struct {
+			walk  int
+			atEnd bool
+		}{{p, true}, {i, false}} {
+			w := lm.Walks[side.walk]
+			if !w.IsCircular() {
+				continue
+			}
+			circular = true
+			ok = ok && inside(side.walk)
+			excess = math.Max(excess, lm.LocusGap[i]+lm.CapRadius[side.walk]*windowInset(w, j, side.atEnd))
+		}
+		plan.flagged[i] = circular && ok && excess > chord
+	}
+	for i := range n {
+		at := plan.flagged[i] || plan.flagged[(i+1)%n]
+		plan.strip[i] = at && (!lm.Walks[i].IsCircular() || inside(i))
+	}
+	return plan
+}
+
+// stripLeast is the chord count each strip wall needs so that its sagitta and
+// its seam's chord gap, a quarter of the chord, stay within the chord together.
+func stripLeast(lm *LoopMesh, plan stripPlan, chord float64, least []int) ([]int, error) {
+	out := make([]int, len(lm.Walks))
+	copy(out, least)
+	for i, w := range lm.Walks {
+		if !plan.strip[i] || !w.IsCircular() {
+			continue
+		}
+		for _, r := range []float64{w.Radius, lm.CapRadius[i]} {
+			walk := survey2d.SegmentWalk{Kind: survey2d.WalkCircular, Radius: r, Th0: w.Th0, Th1: w.Th1, Closed: w.Closed}
+			count, _, err := tessellation.ChordCount(walk, 0.75*chord, tessellation.ChordWalkMin(walk))
+			if err != nil {
+				return nil, err
+			}
+			out[i] = max(out[i], count)
+		}
+	}
+	return out, nil
+}
+
+// maxSeamPieces bounds how finely one generator step of a seam is cut.
+const maxSeamPieces = 1024
+
+// seam is one flagged corner's points between its corner (offset 0) and its cap
+// foot (offset dc), by rising offset.
+type seam struct {
+	t    []float64
+	refs []int // indices into LoopMesh.SeamPts
+}
+
+// seamOffset solves for the offset at which walk w's generator at azimuth th
+// meets the offset carrier of its neighbour o. It only places a seam point: the
+// point itself is the corner the offset joins resolve at that offset.
+func seamOffset(w, o survey2d.SideWalk, th float64) float64 {
+	sigma := 1.0
+	if w.Th1 < w.Th0 {
+		sigma = -1
+	}
+	eu, ev := math.Cos(th), math.Sin(th)
+	if !o.IsCircular() {
+		tu, tv := o.EndU-o.StartU, o.EndV-o.StartV
+		l := math.Hypot(tu, tv)
+		nu, nv := -tv/l, tu/l
+		ne := nu*eu + nv*ev
+		return (nu*(w.CU-o.StartU) + nv*(w.CV-o.StartV) + w.Radius*ne) / (1 + sigma*ne)
+	}
+	other := 1.0
+	if o.Th1 < o.Th0 {
+		other = -1
+	}
+	du, dv := w.CU-o.CU, w.CV-o.CV
+	de := du*eu + dv*ev
+	return (du*du + dv*dv + 2*w.Radius*de + w.Radius*w.Radius - o.Radius*o.Radius) /
+		(2 * (sigma*de + sigma*w.Radius - other*o.Radius))
+}
+
+// wallGens is one wall's lower chain: the vertex each side station's generator
+// ends at, as a position along the chain cap ring and seams make.
+type wallGens struct {
+	// capFirst and capLast are the wall's first and last cap samples.
+	capFirst, capLast stripRef
+	// caps holds the cap sample of every generator that reaches the cap, and
+	// startT and endT the seam offset of every generator that meets a seam.
+	caps         map[int]int
+	startT, endT map[int]float64
+}
+
+// buildStrips rewrites the cap ring of every strip wall onto its side stations'
+// azimuths, resolves the seam points of every flagged corner, and writes each
+// strip wall's triangles in the end cap's winding. It answers false when
+// anything it needs cannot be resolved or a triangle does not face out of its
+// patch; the caller then keeps the index-paired band, which holds at any chord.
+func buildStrips(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, lm *LoopMesh, plan stripPlan, chord float64) bool {
+	n := len(lm.Walks)
+	dc := cbp.LoopOffset(lm.LoopIndex)
+	sideIndex := func(i, k int) stripRef {
+		if k == lm.Count[i] {
+			return stripRef{ringSide, lm.SideStart[(i+1)%n]}
+		}
+		return stripRef{ringSide, lm.SideStart[i] + k}
+	}
+
+	// The cap ring, walk by walk: a strip wall keeps its foot and takes the
+	// side azimuths strictly inside its cap window.
+	var pts []sectionrecord.Point2
+	var bounds []proofbound.WalkEndBound
+	wallStart, arcStart := make([]int, n), make([]int, n)
+	gens := make([]wallGens, n)
+	capCount := slices.Clone(lm.Count)
+	for i, w := range lm.Walks {
+		arcStart[i] = -1
+		wallStart[i] = len(pts)
+		old := lm.CapWallStart[i]
+		if !plan.strip[i] || !w.IsCircular() {
+			count := 1
+			if w.IsCircular() {
+				count = lm.Count[i]
+			}
+			pts = append(pts, lm.CapPts[old:old+count]...)
+			bounds = append(bounds, lm.CapBound[old:old+count]...)
+		} else {
+			g := &gens[i]
+			g.caps, g.startT, g.endT = map[int]int{}, map[int]float64{}, map[int]float64{}
+			sweep := w.Th1 - w.Th0
+			step := math.Abs(sweep) / float64(lm.Count[i])
+			first := windowInset(w, lm.Joins[i], false) / step
+			last := float64(lm.Count[i]) - windowInset(w, lm.Joins[(i+1)%n], true)/step
+			pts = append(pts, lm.CapPts[old])
+			bounds = append(bounds, lm.CapBound[old])
+			for k := 1; k < lm.Count[i]; k++ {
+				th := w.Th0 + sweep*float64(k)/float64(lm.Count[i])
+				switch x := float64(k); {
+				case x > first+1.0/64 && x < last-1.0/64:
+					p := sectionrecord.Point2{U: w.CU + lm.CapRadius[i]*math.Cos(th), V: w.CV + lm.CapRadius[i]*math.Sin(th)}
+					g.caps[k] = len(pts)
+					pts = append(pts, p)
+					bounds = append(bounds, tessellation.CapStationBound(w.CU, w.CV, lm.CapRadius[i], th, p.U, p.V))
+				case x < first-1.0/64 && plan.flagged[i]:
+					g.startT[k] = seamOffset(w, lm.Walks[(i+n-1)%n], th)
+				case x > last+1.0/64 && plan.flagged[(i+1)%n]:
+					g.endT[k] = seamOffset(w, lm.Walks[(i+1)%n], th)
+				}
+			}
+			capCount[i] = len(pts) - wallStart[i]
+		}
+		j := (i + 1) % n
+		if lm.CapArcStart[j] < 0 {
+			continue
+		}
+		arcStart[j] = len(pts)
+		old = lm.CapArcStart[j]
+		pts = append(pts, lm.CapPts[old:old+lm.ArcCount[j]]...)
+		bounds = append(bounds, lm.CapBound[old:old+lm.ArcCount[j]]...)
+	}
+	for i := range n {
+		gens[i].capFirst = stripRef{ringCap, wallStart[i]}
+		next := tessellation.CapBlendNextCapSample(arcStart, wallStart, (i+1)%n)
+		gens[i].capLast = stripRef{ringCap, next}
+	}
+
+	// The seams: the generator hits of both walls, then cut until each piece's
+	// chord gap is a quarter of the chord.
+	seams := make([]*seam, n)
+	var seamPts []sectionrecord.Point2
+	var seamS, seamBound []float64
+	gap := slices.Clone(lm.LocusGap)
+	for c := range n {
+		if !plan.flagged[c] {
+			continue
+		}
+		p := (c + n - 1) % n
+		var hits []float64
+		for _, m := range []map[int]float64{gens[c].startT, gens[p].endT} {
+			for _, t := range m {
+				if !(t > 0 && t < dc) {
+					return false
+				}
+				hits = append(hits, t)
+			}
+		}
+		// Two walls of equal shape meet the seam at offsets that differ only by
+		// rounding. They share one seam point, which lies on both cones.
+		slices.Sort(hits)
+		ends := []float64{0}
+		for _, t := range hits {
+			if t-ends[len(ends)-1] > flatWindow*dc {
+				ends = append(ends, t)
+				continue
+			}
+			for _, m := range []map[int]float64{gens[c].startT, gens[p].endT} {
+				for k, v := range m {
+					if v == t {
+						m[k] = ends[len(ends)-1]
+					}
+				}
+			}
+		}
+		ends = append(ends, dc)
+		s := &seam{}
+		worst := 0.0
+		for k := range len(ends) - 1 {
+			a, b := ends[k], ends[k+1]
+			whole, ok := capcontour.SeamChordGapUpper(lm.Walks[p], lm.Walks[c], a, b)
+			if !ok {
+				return false
+			}
+			pieces := math.Max(1, math.Ceil(math.Sqrt(whole/(chord/4))))
+			if !(pieces <= maxSeamPieces) {
+				return false
+			}
+			prev := a
+			for m := 1; m <= int(pieces); m++ {
+				t := b
+				if m < int(pieces) {
+					t = a + (b-a)*float64(m)/pieces
+				}
+				piece, ok := capcontour.SeamChordGapUpper(lm.Walks[p], lm.Walks[c], prev, t)
+				if !ok {
+					return false
+				}
+				worst, prev = math.Max(worst, piece), t
+				if t == dc {
+					continue
+				}
+				if budget.Step() != nil {
+					return false
+				}
+				joins, err := capband.OffsetJoins(budget, lm.Walks, t, offset2d.ShellTol, cbp.ConeCorners)
+				if err != nil || joins[c].Arc {
+					return false
+				}
+				delta, err := capband.LoopContourDelta(ctx, lm.Loop, t, 0, offset2d.ShellTol, cbp.ConeCorners)
+				if err != nil {
+					return false
+				}
+				s.t = append(s.t, t)
+				s.refs = append(s.refs, len(seamPts))
+				seamPts = append(seamPts, joins[c].M)
+				seamS = append(seamS, t/dc)
+				seamBound = append(seamBound, delta)
+			}
+		}
+		seams[c] = s
+		gap[c] = math.Min(gap[c], worst)
+	}
+
+	point := func(r stripRef) (sectionrecord.Point2, float64) {
+		switch r.ring {
+		case ringSide:
+			return lm.SidePts[r.i], 0
+		case ringCap:
+			return pts[r.i], 1
+		}
+		return seamPts[r.i], seamS[r.i]
+	}
+	b := stripBuilder{lm: lm, dc: dc, ds: cbp.LoopSetback(lm.LoopIndex).Ds, point: point}
+	tris := make([][][3]stripRef, n)
+	sag := make([]float64, n)
+	for i, w := range lm.Walks {
+		if !plan.strip[i] {
+			continue
+		}
+		start, end := seams[i], seams[(i+1)%n]
+		var out [][3]stripRef
+		var ok bool
+		if w.IsCircular() {
+			out, ok = b.circle(i, gens[i], start, end, sideIndex)
+			if ok {
+				sag[i] = b.sagitta(w, lm.CapRadius[i], out, bounds, seamBound)
+			}
+		} else {
+			out, ok = b.line(i, gens[i], start, end, sideIndex)
+		}
+		if !ok {
+			return false
+		}
+		tris[i] = out
+	}
+
+	lm.CapPts, lm.CapBound, lm.CapWallStart = pts, bounds, wallStart
+	if lm.CapArcStart != nil {
+		lm.CapArcStart = arcStart
+	}
+	lm.CapCount = capCount
+	lm.SeamPts, lm.SeamS, lm.SeamBound = seamPts, seamS, seamBound
+	lm.strips, lm.stripSag = tris, sag
+	lm.LocusGap = gap
+	for i, w := range lm.Walks {
+		if !plan.strip[i] || !w.IsCircular() {
+			continue
+		}
+		// Every cap chord now spans at most one side step, so the cap ring's
+		// sagitta and segment area are read at the side window and count.
+		lm.CapTh0[i], lm.CapTh1[i] = w.Th0, w.Th1
+		lm.CapSag[i] = tessellation.ChordSagitta(lm.CapRadius[i], math.Abs(w.Th1-w.Th0), lm.Count[i])
+	}
+	return true
+}
+
+type stripBuilder struct {
+	lm     *LoopMesh
+	dc, ds float64
+	point  func(stripRef) (sectionrecord.Point2, float64)
+}
+
+// faces reports whether tri faces out of walk w's patch at each of its corners:
+// the patch's outward normal there is the wall's own, tipped towards the cap by
+// dc/ds. With the end cap's winding every triangle must, so that the patch's
+// projection onto the denoted surface has no fold.
+func (b stripBuilder) faces(w survey2d.SideWalk, tri [3]stripRef) bool {
+	var p [3][3]float64
+	for k, r := range tri {
+		q, s := b.point(r)
+		p[k] = [3]float64{q.U, q.V, s * b.ds}
+	}
+	ax, ay, az := p[1][0]-p[0][0], p[1][1]-p[0][1], p[1][2]-p[0][2]
+	bx, by, bz := p[2][0]-p[0][0], p[2][1]-p[0][1], p[2][2]-p[0][2]
+	nx, ny, nz := ay*bz-az*by, az*bx-ax*bz, ax*by-ay*bx
+	size := math.Sqrt(nx*nx + ny*ny + nz*nz)
+	if !(size > 0) {
+		return false
+	}
+	for _, v := range p {
+		var ou, ov float64
+		if w.IsCircular() {
+			ru, rv := v[0]-w.CU, v[1]-w.CV
+			l := math.Hypot(ru, rv)
+			if w.Th1 < w.Th0 {
+				l = -l
+			}
+			ou, ov = ru/l, rv/l
+		} else {
+			tu, tv := w.EndU-w.StartU, w.EndV-w.StartV
+			l := math.Hypot(tu, tv)
+			ou, ov = tv/l, -tu/l
+		}
+		tip := b.dc / b.ds
+		if !(nx*ou+ny*ov+nz*tip > 1e-9*size*math.Hypot(1, tip)) {
+			return false
+		}
+	}
+	return true
+}
+
+// circle cuts a circular wall's band along its generators: generator k runs from
+// side sample k to a vertex of the lower chain, and each pair of neighbours
+// bounds one strip.
+func (b stripBuilder) circle(i int, g wallGens, start, end *seam, side func(int, int) stripRef) ([][3]stripRef, bool) {
+	w, count := b.lm.Walks[i], b.lm.Count[i]
+	var chain []stripRef
+	at := make([]int, count+1)
+	seamAt := map[float64]int{}
+	if start != nil {
+		chain = append(chain, side(i, 0))
+		for k, t := range start.t {
+			seamAt[t] = len(chain)
+			chain = append(chain, stripRef{ringSeam, start.refs[k]})
+		}
+	}
+	foot := len(chain)
+	chain = append(chain, g.capFirst)
+	for k := 1; k < count; k++ {
+		if j, ok := g.caps[k]; ok {
+			at[k] = len(chain)
+			chain = append(chain, stripRef{ringCap, j})
+		}
+	}
+	last := len(chain)
+	chain = append(chain, g.capLast)
+	endAt := map[float64]int{}
+	if end != nil {
+		for k := len(end.t) - 1; k >= 0; k-- {
+			endAt[end.t[k]] = len(chain)
+			chain = append(chain, stripRef{ringSeam, end.refs[k]})
+		}
+		chain = append(chain, side(i, count))
+	}
+	at[0], at[count] = 0, len(chain)-1
+	step := math.Abs(w.Th1-w.Th0) / float64(count)
+	for k := 1; k < count; k++ {
+		switch {
+		case at[k] != 0:
+		case g.startT[k] != 0:
+			at[k] = seamAt[g.startT[k]]
+		case g.endT[k] != 0:
+			at[k] = endAt[g.endT[k]]
+		case float64(k)*step < math.Abs(w.Th1-w.Th0)/2:
+			at[k] = foot // the generator ends at the corner foot, to rounding
+		default:
+			at[k] = last
+		}
+		if at[k] < at[k-1] {
+			return nil, false
+		}
+	}
+	var out [][3]stripRef
+	for k := range count {
+		s0, s1 := side(i, k), side(i, k+1)
+		lower := chain[at[k] : at[k+1]+1]
+		fan := func(apexAtStart bool) ([][3]stripRef, bool) {
+			first := [3]stripRef{s0, s1, lower[len(lower)-1]}
+			apex := s0
+			if !apexAtStart {
+				first[2], apex = lower[0], s1
+			}
+			tris := [][3]stripRef{first}
+			for m := range len(lower) - 1 {
+				tris = append(tris, [3]stripRef{apex, lower[m+1], lower[m]})
+			}
+			// The first strip past a seam starts at its own side sample, and
+			// the last ends at one: those triangles are empty.
+			tris = slices.DeleteFunc(tris, func(t [3]stripRef) bool {
+				return t[0] == t[1] || t[1] == t[2] || t[0] == t[2]
+			})
+			for _, t := range tris {
+				if !b.faces(w, t) {
+					return nil, false
+				}
+			}
+			return tris, true
+		}
+		tris, ok := fan(true)
+		if !ok {
+			tris, ok = fan(false)
+		}
+		if !ok {
+			return nil, false
+		}
+		out = append(out, tris...)
+	}
+	return out, true
+}
+
+// line triangulates a straight wall's band, a planar region between its side
+// segment, its cap segment and the seam chain at each flagged end, by advancing
+// whichever chain stands lower.
+func (b stripBuilder) line(i int, g wallGens, start, end *seam, side func(int, int) stripRef) ([][3]stripRef, bool) {
+	chain := func(s *seam, from, to stripRef) []stripRef {
+		out := []stripRef{from}
+		if s != nil {
+			for _, r := range s.refs {
+				out = append(out, stripRef{ringSeam, r})
+			}
+		}
+		return append(out, to)
+	}
+	left := chain(start, side(i, 0), g.capFirst)
+	right := chain(end, side(i, 1), g.capLast)
+	var out [][3]stripRef
+	l, r := 0, 0
+	for l+1 < len(left) || r+1 < len(right) {
+		advanceLeft := r+1 == len(right)
+		if l+1 < len(left) && r+1 < len(right) {
+			_, sl := b.point(left[l+1])
+			_, sr := b.point(right[r+1])
+			advanceLeft = sl <= sr
+		}
+		var tri [3]stripRef
+		if advanceLeft {
+			tri = [3]stripRef{left[l], right[r], left[l+1]}
+			l++
+		} else {
+			tri = [3]stripRef{left[l], right[r], right[r+1]}
+			r++
+		}
+		if !b.faces(b.lm.Walks[i], tri) {
+			return nil, false
+		}
+		out = append(out, tri)
+	}
+	return out, true
+}
+
+// sagitta bounds how far any point of tris, whose corners all lie on walk w's
+// cone within their own bounds, stands from that cone: a point of a triangle at
+// axial fraction s lies on a chord fan of the radius-r(s) circle over the
+// azimuths its corners span.
+func (b stripBuilder) sagitta(w survey2d.SideWalk, capRadius float64, tris [][3]stripRef,
+	capBounds []proofbound.WalkEndBound, seamBound []float64) float64 {
+	low, high := math.Min(w.Radius, capRadius), math.Max(w.Radius, capRadius)
+	worst := 0.0
+	for _, tri := range tris {
+		var th [3]float64
+		allow := 0.0
+		for k, r := range tri {
+			p, _ := b.point(r)
+			th[k] = math.Atan2(p.V-w.CV, p.U-w.CU)
+			switch r.ring {
+			case ringSide:
+				allow = math.Max(allow, proofbound.WalkEndBoundAllow(b.lm.SideBound[r.i]))
+			case ringCap:
+				allow = math.Max(allow, proofbound.WalkEndBoundAllow(capBounds[r.i]))
+			default:
+				allow = math.Max(allow, seamBound[r.i])
+			}
+		}
+		a, c := math.Remainder(th[1]-th[0], 2*math.Pi), math.Remainder(th[2]-th[0], 2*math.Pi)
+		span := math.Max(0, math.Max(a, c)) - math.Min(0, math.Min(a, c))
+		// The corner's own gap turns its azimuth by at most (π/2)·gap/radius,
+		// and atan2 is off by far less than 2⁻⁴⁰.
+		span = proofbound.AbsSumUpper(span, proofbound.DivUpper(proofbound.ProductUpper(4, allow), low), 0x1p-40)
+		worst = math.Max(worst, tessellation.ChordSagitta(high, span, 1))
+	}
+	return worst
+}
+
+// SeamVertex is one seam point at one cap's level.
+type SeamVertex struct {
+	P sectionrecord.Point2
+	Z float64
+	// Bound covers the point's plane-local gap from the denoted seam and the
+	// level's own error.
+	Bound float64
+}
+
+// SeamVertices lists lm's seam points at the start cap's (matSign 1) or the end
+// cap's (matSign -1) level, capZ and the setback ds off it.
+func (lm *LoopMesh) SeamVertices(cbp Payload, capZ, matSign float64) []SeamVertex {
+	setback := cbp.SetbackAt(matSign)
+	out := make([]SeamVertex, len(lm.SeamPts))
+	for k, p := range lm.SeamPts {
+		s := lm.SeamS[k]
+		z := capZ + matSign*setback.Ds*(1-s)
+		// The denoted level of the point at offset s·dc is capZ + ds·(1-s), ds
+		// within DsDelta of the held setback.
+		level := math.Inf(1)
+		rc, rd, rs := proofarith.FloatRat(capZ), proofarith.FloatRat(matSign*setback.Ds), proofarith.FloatRat(s)
+		if rc != nil && rd != nil && rs != nil {
+			exact := new(big.Rat).Mul(rd, new(big.Rat).Sub(big.NewRat(1, 1), rs))
+			exact.Add(exact, rc)
+			level = proofbound.IntervalFloatError(proofbound.PointInterval(exact), z)
+		}
+		out[k] = SeamVertex{P: p, Z: z, Bound: proofbound.AbsSumUpper(lm.SeamBound[k], level, setback.DsDelta,
+			// s is the rounded quotient t/dc.
+			proofbound.ProductUpper(math.Abs(setback.Ds), 0x1p-52))}
+	}
+	return out
+}

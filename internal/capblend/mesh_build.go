@@ -399,6 +399,30 @@ func Vertices(budget *proofbound.WorkBudget, cbp Payload, pl prismrecord.Payload
 			}
 		}
 	}
+	// The seam points of trimmed wall strips, after every ring so that a mesh
+	// without them numbers its vertices as before. A loop that holds them has a
+	// sharp miter, which proves no occupied volume, so their motion is zero and
+	// never read.
+	for li := range lms {
+		lm := &lms[li]
+		add := func(capZ, matSign float64) []int {
+			var out []int
+			for _, v := range lm.SeamVertices(cbp, capZ, matSign) {
+				id, _ := addVertex(v.P, v.Z, v.Bound)
+				out = append(out, id)
+				if proveVolume {
+					motion = append(motion, 0)
+				}
+			}
+			return out
+		}
+		if lm.OnStart {
+			lm.SeamLo = add(cbp.Z0, 1)
+		}
+		if lm.OnEnd {
+			lm.SeamHi = add(cbp.Z1, -1)
+		}
+	}
 	return store, motion, nil
 }
 

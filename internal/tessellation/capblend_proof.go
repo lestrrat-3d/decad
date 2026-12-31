@@ -121,6 +121,8 @@ type CapBlendMotionInput struct {
 	Segments     []sectionrecord.CurveSegment
 	CapPts       []sectionrecord.Point2
 	CapWallStart []int
+	// CapCount, when set, is each walk's cap chord count in place of Count.
+	CapCount     []int
 	Whole        bool
 	D, DDelta    float64
 	Amounts      []float64
@@ -233,7 +235,11 @@ func CapBlendCapMotion(budget *proofbound.WorkBudget, in CapBlendMotionInput,
 		}
 		seg := in.Segments[w.Segs[0]]
 		off := offset(i)
-		for k := range in.Count[i] {
+		count := in.Count[i]
+		if in.CapCount != nil {
+			count = in.CapCount[i]
+		}
+		for k := range count {
 			if err := budget.Step(); err != nil {
 				return nil, err
 			}

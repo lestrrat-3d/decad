@@ -27,10 +27,10 @@ func EmitBand(budget *proofbound.WorkBudget, mesh *topo.Mesh, cbp Payload, lm *L
 	bump func(*topo.Face, float64), roleOf func(int) string) error {
 	matSign := 1.0
 	capZ := cbp.Z0
-	sideV, capV := lm.SideLo, lm.CapLoV
+	sideV, capV, seamV := lm.SideLo, lm.CapLoV, lm.SeamLo
 	if !start {
 		matSign, capZ = -1, cbp.Z1
-		sideV, capV = lm.SideHi, lm.CapHiV
+		sideV, capV, seamV = lm.SideHi, lm.CapHiV, lm.SeamHi
 	}
 	setback := cbp.SetbackAt(matSign)
 	sideZ := capZ + matSign*setback.Ds
@@ -65,6 +65,22 @@ func EmitBand(budget *proofbound.WorkBudget, mesh *topo.Mesh, cbp Payload, lm *L
 			Area: f.Area, AreaBound: f.AreaBound,
 		}, nil
 	}
+	var strips [][][3]int
+	if lm.strips != nil {
+		rings := [...][]int{ringSide: sideV, ringCap: capV, ringSeam: seamV}
+		strips = make([][][3]int, len(lm.strips))
+		for i, tris := range lm.strips {
+			if tris == nil {
+				continue
+			}
+			strips[i] = make([][3]int, len(tris))
+			for k, tri := range tris {
+				for c, r := range tri {
+					strips[i][k][c] = rings[r.ring][r.i]
+				}
+			}
+		}
+	}
 	return tessellation.EmitCapBlendBand[*topo.Face](budget, bandWriter{m: mesh, bump: bump},
 		tessellation.CapBlendBandInput{
 			Loop: lm.LoopIndex, Start: start, Walks: lm.Walks, Joins: SampleJoins(lm.Joins),
@@ -75,6 +91,7 @@ func EmitBand(budget *proofbound.WorkBudget, mesh *topo.Mesh, cbp Payload, lm *L
 			ArcSag: lm.ArcSag, LocusGap: lm.LocusGap,
 			D: setback.Dc, Delta: delta, LevelDelta: levelDelta, Axial: axial,
 			Amounts: cbp.WalkAmounts(lm.LoopIndex, lm.Walks, setback.Dc),
+			Strips:  strips, StripSag: lm.stripSag,
 		}, patchFace)
 }
 
