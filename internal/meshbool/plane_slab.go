@@ -2,7 +2,6 @@ package meshbool
 
 import (
 	"math"
-	"math/big"
 	"sync"
 	"sync/atomic"
 
@@ -118,7 +117,8 @@ func (bm *BoolMesh) chargedPlaneSlab(i int, frame r3.Frame, delta float64) (floa
 // computed exactly from the held floats and rounded up.
 func (bm *BoolMesh) planeSlab(i int, frame r3.Frame) (float64, bool) {
 	// These finite held floats and their sums and products are all dyadic.
-	// Keep them exact without general-fraction normalization until division.
+	// Keep them exact and take each square root of a quotient without building
+	// the reduced fraction.
 	o := proof.DyVec(frame.Origin())
 	n := proof.DvCross(proof.DyVec(frame.U()), proof.DyVec(frame.V()))
 	nn := proof.DvDot(n, n)
@@ -143,10 +143,9 @@ func (bm *BoolMesh) planeSlab(i int, frame r3.Frame) (float64, bool) {
 	if farthest.IsZero() {
 		return 0, true // the facet's plane is T itself
 	}
-	h := proofbound.RatSqrtUp(proof.QuoRat(new(big.Rat), farthest.Rat(), nn.Rat()))
+	h := ratioSqrtUp(farthest, nn)
 	cross := proof.DvCross(nt, n)
-	sin2 := proof.QuoRat(new(big.Rat), proof.DvDot(cross, cross).Rat(), proof.DyMul(ntnt, nn).Rat())
-	slope := proofbound.RatSqrtUp(sin2)
+	slope := ratioSqrtUp(proof.DvDot(cross, cross), proof.DyMul(ntnt, nn))
 	beta := bm.FacetBound[i]
 	if bm.HeldRecord {
 		beta = max(beta, bm.PlanarFull[i])
