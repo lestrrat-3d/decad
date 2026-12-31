@@ -22,20 +22,24 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// AreaTerms holds the geometric area term of each face of the body one build made, with the held mesh, vertex bounds
-// and AreaByBorder it read them from. The zero value holds none.
+// AreaTerms holds the geometric area term of each face of the body one build made, in Faces() order, with the held
+// mesh, vertex bounds, face numbering and AreaByBorder it read them from. The zero value holds none. It holds no pointer
+// to the body's topology, so the payloads of two equal builds compare equal.
 type AreaTerms struct {
 	mesh     occupancy.Binding
 	bounds   *float64
 	nbounds  int
+	faceOf   *int
+	nfaceOf  int
 	byBorder bool
-	faces    map[*topo.Face]float64
+	terms    []float64
 }
 
-// areaTermsOf holds faces as the terms read from fp.
-func areaTermsOf(fp Payload, faces map[*topo.Face]float64) AreaTerms {
+// areaTermsOf holds terms as the ones read from fp.
+func areaTermsOf(fp Payload, terms []float64) AreaTerms {
 	return AreaTerms{mesh: occupancy.Bind(fp.Verts, fp.Tris), bounds: unsafe.SliceData(fp.VertexBound),
-		nbounds: len(fp.VertexBound), byBorder: fp.AreaByBorder, faces: faces}
+		nbounds: len(fp.VertexBound), faceOf: unsafe.SliceData(fp.FaceOf), nfaceOf: len(fp.FaceOf),
+		byBorder: fp.AreaByBorder, terms: terms}
 }
 
 // Payload is the evaluator's own record of a mesh-built body: the
@@ -306,17 +310,19 @@ func (fp *Payload) BindWide(w *topo.WideBound) {
 // or is marked unplaced (agent-docs/faceted-vertex-bounds-design.md §3.2.1).
 func (fp *Payload) BindSettledRims() { fp.SettledRims = occupancy.Bind(fp.Verts, fp.Tris) }
 
-// AreaTerm is the geometric area term the build of this held mesh gave f, before any BordersInSlack left it out: the
-// smaller of FaceAreaGeom and, where AreaByBorder is set, f's entry of BorderAreaTerms. It is false for a face that
-// build did not make, and for a payload whose mesh, vertex bounds or AreaByBorder changed since.
-func (fp Payload) AreaTerm(f *topo.Face) (float64, bool) {
+// AreaTerm is the geometric area term the build of this held mesh gave face i of its body, in Faces() order, before any
+// BordersInSlack left it out: the smaller of FaceAreaGeom and, where AreaByBorder is set, the face's entry of
+// BorderAreaTerms. It is false for a face that build did not make, and for a payload whose mesh, vertex bounds, FaceOf
+// or AreaByBorder changed since.
+func (fp Payload) AreaTerm(i int) (float64, bool) {
 	kept := fp.AreaTerms
 	if !kept.mesh.Matches(fp.Verts, fp.Tris) || kept.byBorder != fp.AreaByBorder ||
-		kept.bounds != unsafe.SliceData(fp.VertexBound) || kept.nbounds != len(fp.VertexBound) {
+		kept.bounds != unsafe.SliceData(fp.VertexBound) || kept.nbounds != len(fp.VertexBound) ||
+		kept.faceOf != unsafe.SliceData(fp.FaceOf) || kept.nfaceOf != len(fp.FaceOf) ||
+		i < 0 || i >= len(kept.terms) {
 		return 0, false
 	}
-	g, ok := kept.faces[f]
-	return g, ok
+	return kept.terms[i], true
 }
 
 // RimsSettled reports that BindSettledRims stated this held mesh.

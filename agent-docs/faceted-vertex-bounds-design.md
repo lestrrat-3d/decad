@@ -1258,7 +1258,7 @@ rounded to the safe side.
 mesh assembled under a bounded shared budget or by a replay reads none of `C_f`, `W_f` and `B_f`, and neither does one
 whose `AreaSlack` holds its borders. `Payload.AreaByBorder` says which bodies did, so the retained edge blend reads
 the very term a body was charged (`BorderAreaTerms`, `agent-docs/modify-design.md` Part E §6.3). The build also keeps
-each face's term on the payload, bound to the held mesh, its vertex bounds
+each face's term on the payload in `Faces()` order, bound to the held mesh, its vertex bounds, `FaceOf`
 and that flag (`Payload.AreaTerm`), and the blend computes one again only for
 a payload that keeps none.
 
