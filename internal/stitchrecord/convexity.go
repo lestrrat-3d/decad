@@ -67,36 +67,37 @@ func sideTurned(src, now *topo.Face, xform r3.Transform) bool {
 	return turned
 }
 
-// settleWelded decides the flag of a welded edge by the material angle, where wedges decides that, and marks a joint its faces prove smooth as
-// tangent. Every other welded edge keeps the flag it carries, which is the rim flag of the first sheet: a joint of surfaces wedges does not read.
+// settleWelded marks a welded joint its faces prove smooth as tangent, and otherwise decides the flag by the material angle, where wedges decides
+// that. The tangent check comes first, as fixWeldedEdgeConvexity reads a turn inside its band as tangent however surely its sign is known. Every
+// other welded edge keeps the flag it carries, which is the rim flag of the first sheet: a joint of surfaces wedges does not read.
 func settleWelded(wedges *edgewedge.Reader, e *topo.Edge) {
+	if facesMeetSmoothly(e) {
+		e.Convex, e.ConvexityUndecided, e.Tangent = false, false, true
+		return
+	}
 	switch wedges.Of(e) {
 	case edgewedge.Salient:
 		e.Convex, e.ConvexityUndecided, e.Tangent = true, false, false
 	case edgewedge.Reflex:
 		e.Convex, e.ConvexityUndecided, e.Tangent = false, false, false
-	default:
-		if facesMeetSmoothly(e) {
-			e.Convex, e.ConvexityUndecided, e.Tangent = false, false, true
-		}
 	}
 }
 
-// settleTurned decides the flag of an edge between two faces of one source sheet whose side turned. Where wedges does not decide the material angle
-// and the edge is a line, the source's flag and the turn decide it together: the material now fills the other side, so a convex line becomes concave,
-// and a concave one convex when the two faces are proven to meet at an angle. A smooth joint is tangent, and a curved edge wedges does not decide
-// otherwise keeps its flag.
+// settleTurned decides the flag of an edge between two faces of one source sheet whose side turned. A smooth joint stays tangent. Elsewhere, where
+// wedges does not decide the material angle and the edge is a line, the source's flag and the turn decide it together: the material now fills the
+// other side, so a convex line becomes concave, and a concave one convex when the two faces are proven to meet at an angle. A curved edge wedges
+// does not decide keeps its flag.
 func settleTurned(wedges *edgewedge.Reader, e *topo.Edge) {
+	if facesMeetSmoothly(e) {
+		e.Convex, e.ConvexityUndecided, e.Tangent = false, false, true
+		return
+	}
 	switch wedges.Of(e) {
 	case edgewedge.Salient:
 		e.Convex, e.ConvexityUndecided, e.Tangent = true, false, false
 	case edgewedge.Reflex:
 		e.Convex, e.ConvexityUndecided, e.Tangent = false, false, false
 	default:
-		if facesMeetSmoothly(e) {
-			e.Convex, e.ConvexityUndecided, e.Tangent = false, false, true
-			return
-		}
 		if _, line := e.Curve.(surfacegeom.Line3); line {
 			e.Convex = !e.Convex && !e.Tangent && facesMeetAtAnAngle(e)
 		}
@@ -104,8 +105,8 @@ func settleTurned(wedges *edgewedge.Reader, e *topo.Edge) {
 }
 
 // facesMeetSmoothly reports whether the two faces' outward normals are proven to run the same way, within survey2d.JunctionTol, at both ends of a
-// line or circular edge. Along such an edge of analytic faces the angle does not change. An edge wedges cannot decide may still meet at an angle, so
-// only this positive check marks a joint tangent.
+// line or circular edge. Along such an edge of analytic faces the angle does not change. An undecided wedge does not show that faces meet
+// smoothly, so only this positive check marks a joint tangent.
 func facesMeetSmoothly(e *topo.Edge) bool {
 	switch e.Curve.(type) {
 	case surfacegeom.Line3, surfacegeom.Circle3, surfacegeom.Arc3:

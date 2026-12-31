@@ -1206,11 +1206,11 @@ normals under the placement, so a mirrored copy is asked the same question.
 A body whose every face is a straight-edged plane with `NormalBound == 0` reads its welded edges from the sign of the two held
 normals' turn along the edge, with no bound on it (`fixWeldedEdgeConvexity`). There two normals that run the same way
 within a sine of 1e-9, as between two coplanar faces, make a tangent junction, whatever its rim flag was. Every other edge
-read anew takes `internal/edgewedge`'s reading of the material angle, which answers only past its bounds.
-One `edgewedge.Reader` serves these edges, so each planar face is walked and each loop measured once for them.
-Where that reading decides nothing, a line or circular edge whose two normals are proven
-to run the same way within that sine at both ends is a tangent junction (`facesMeetSmoothly`). Otherwise a welded edge
-keeps its copied flag, a line whose sheet turned is convex only if it was concave before and the two normals are proven
+read anew is first asked whether it is a smooth joint: a line or circular edge whose two normals are proven to run the
+same way within that sine at both ends is a tangent junction (`facesMeetSmoothly`), so both routes agree on a turn
+inside the band. Any other edge takes `internal/edgewedge`'s reading of the material angle, which answers only past its
+bounds. One `edgewedge.Reader` serves these edges, so each planar face is walked and each loop measured once for them.
+Where that reading decides nothing, a welded edge keeps its copied flag, a line whose sheet turned is convex only if it was concave before and the two normals are proven
 not parallel, and a curved edge keeps its flag. Every other edge keeps its flag too: an edge of a sheet that kept its side, with a smooth
 joint inside that sheet, and a free edge. So a pocket lined with one sheet of
 walls has concave corners, whichever sheet came first, and an open tray

@@ -438,11 +438,10 @@ func (e *Edge) Faces() []*Face { return faceHandles(e.n.Faces) }
 //     faces, and the sweep is the angle between them.
 //
 // [Stitch] reads two kinds of edge anew: an edge it welded, and an edge
-// between two faces of a sheet it turned over. Where the faces decide the
-// material angle, such an edge is convex when that angle, on the side the body
-// keeps, is under a half turn. A line or circular edge whose faces are proven
-// to meet smoothly is a tangent junction. Otherwise, where the faces do not
-// decide the angle, a welded edge can keep the rim flag of its first sheet,
+// between two faces of a sheet it turned over. A line or circular edge whose
+// faces are proven to meet smoothly is a tangent junction. Otherwise, where the
+// faces decide the material angle, such an edge is convex when that angle, on
+// the side the body keeps, is under a half turn. Where they do not, a welded edge can keep the rim flag of its first sheet,
 // and a straight edge of a turned sheet is convex only if it was concave
 // before and its faces are proven to meet at an angle. On a body whose every face is a [Plane] with
 // straight edges and a normal bound of zero, the two held normals decide a
