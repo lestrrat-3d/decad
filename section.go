@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/stackedshell"
 	"github.com/lestrrat-3d/decad/internal/stackedunion"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
@@ -44,6 +45,10 @@ import (
 // exact slab profiles of a stack-backed BRep or of any stacked prism (a blind
 // pocket, a boss, a cavity) can be cut strictly inside one
 // slab by a plane preserving their recorded coordinates, one profile per region.
+// A partial Revolve, or a Sweep along one arc, whose meridian holds only lines
+// and circles is cut by a plane holding its axis that reaches the sweep in one
+// half-plane clear of its ends; the profile is that meridian, bounded
+// unless every coordinate is exact.
 // A rounded slot or notch shell sections along any of its cardinal axes,
 // with a bounded radius where a plane cuts through the rounded cavity transition.
 // A rectangular-boss shell sections along those axes too. A vertical slice
@@ -157,6 +162,9 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 				if s, ps, err := booleanHistorySection(ctx, b, plane); err == nil || ctx.Err() != nil {
 					return s, ps, err
 				}
+			}
+			if s, ps, ok, err := halfPlaneSection(ctx, rp, plane); ok || err != nil {
+				return s, ps, err
 			}
 			return nil, nil, fmt.Errorf(
 				`%w: section needs an authenticated sphere or cone, or an exact meridian cut through or normal to the axis`,
@@ -279,6 +287,11 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		}
 		return sectionclip.ReconstructExactSection(ctx, profile, plane)
 	}
+	if rp, _, ok := sweeprecord.ArcReduction(payload); ok {
+		if s, ps, ok, err := halfPlaneSection(ctx, rp, plane); ok || err != nil {
+			return s, ps, err
+		}
+	}
 	pp, ok := payload.(prismPayload)
 	if ok && pp.SectionDelta != 0 {
 		// OperandFromPayload admits every prism.
@@ -347,6 +360,29 @@ func uprightSection(ctx context.Context, b *Body, plane r3.Frame, s *sketch.Sket
 		return s, ps, histErr
 	}
 	return nil, nil, err
+}
+
+// halfPlaneSection is Section of a partial Revolve, or of the Revolve a one-arc
+// Sweep was built as, by a plane holding its axis. ok is false where the record
+// does not answer.
+func halfPlaneSection(ctx context.Context, rp revolvePayload, plane r3.Frame) (*sketch.Sketch, []*sketch.Profile, bool, error) {
+	records, delta, ok, err := sectionclip.RevolveHalfPlaneSection(proofbound.NewWorkBudget(ctx), rp, plane)
+	if err != nil || !ok {
+		return nil, nil, false, err
+	}
+	var (
+		s        *sketch.Sketch
+		profiles []*sketch.Profile
+	)
+	if delta == 0 {
+		s, profiles, err = sectionclip.ReconstructExactSections(ctx, records, plane)
+	} else {
+		s, profiles, err = sectioncert.ReconstructBoundedRegions(ctx, records, plane, delta)
+	}
+	if errors.Is(err, ErrUnsupported) {
+		return nil, nil, false, nil
+	}
+	return s, profiles, err == nil, err
 }
 
 // recordedStackSection sections a stacked prism or a BRep through the slabs its

@@ -75,7 +75,7 @@ func (s *scan) next() bool {
 	return s.err == nil
 }
 
-// readRevolveMeridian admits a full solid Revolve whose recorded meridian is
+// readRevolveMeridian admits a solid Revolve of any turn whose recorded meridian is
 // the exact source of its material: zero section displacement, an exact
 // resolved axis along one source-plane axis with zero bounds, zero radial
 // admission allowance and zero snap allowance, a cardinal source frame and a
@@ -84,7 +84,7 @@ func (s *scan) next() bool {
 // exact; a record outside these conditions is a silent miss.
 func readRevolveMeridian(w *scan, rp revolvePayload) (revolveMeridian, bool) {
 	ax := rp.Ax
-	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.OriginRest != (r3.Vec{}) ||
+	if rp.SurfaceResult || rp.SectionDelta != 0 || rp.OriginRest != (r3.Vec{}) ||
 		!box.CardinalBasis(rp.Frame.U(), rp.Frame.V(), rp.Frame.N()) ||
 		!box.SignedAxisTransform(rp.Xform) || !proofbound.FiniteVec(rp.Frame.Origin()) ||
 		ax.AUBound != 0 || ax.AVBound != 0 || ax.DUBound != 0 || ax.DVBound != 0 ||
@@ -308,7 +308,7 @@ func RevolveAxialSection(budget *proofbound.WorkBudget, rp revolvePayload, plane
 
 func revolveAxialSection(w *scan, rp revolvePayload, plane r3.Frame) ([]profileRecord, bool) {
 	m, ok := readRevolveMeridian(w, rp)
-	if !ok {
+	if !ok || !rp.Full {
 		return nil, false
 	}
 	lifted, ok := cardinalPlane(plane)
@@ -524,7 +524,7 @@ func RevolveNormalSection(budget *proofbound.WorkBudget, rp revolvePayload, plan
 
 func revolveNormalSection(w *scan, rp revolvePayload, plane r3.Frame) ([]profileRecord, bool) {
 	m, ok := readRevolveMeridian(w, rp)
-	if !ok {
+	if !ok || !rp.Full {
 		return nil, false
 	}
 	lifted, ok := cardinalPlane(plane)

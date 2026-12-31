@@ -743,6 +743,36 @@ order; a region Sketch arranges that no record names, such as the gap between
 two rings, is left out. The profiles are exact and may enter any profile consumer,
 including `Extrude`.
 
+## Radial plane of a partial Revolve or a one-arc Sweep
+
+`sectionclip.RevolveHalfPlaneSection` answers a partial solid `Revolve`, and the
+Revolve a one-arc `Sweep` was built as (`sweeprecord.ArcReduction`), when the
+other routes of that body refuse. The record passes the source admission of the
+full Revolve classes above except for the full turn.
+
+The plane holds the axis: the exact cross product `n` of its stored axes is
+perpendicular to `D_w`, and the anchor lies on it. It is split by the axis into
+the half-planes along `±(n × D_w)`. With `R` and `S` the unit directions at
+sweep angles zero and a quarter turn, the angle of each half-plane is the
+`atan2` of its components on `S` and `R`. Exactly one half-plane must lie inside
+the sweep, and both angles must be more than `2^-40` radians from each end of
+it, so a frame turned onto an end cap by rounding refuses. A plane reaching the
+sweep on both sides refuses.
+
+The section is then `M` turned into that half-plane, holes included. `M` may
+touch the axis in any way the Revolve admits. A meridian with an arc refuses,
+because its two pinned radii need not stay equal after rounding.
+
+A radial direction off the world axes has no binary64 unit form, so each point
+is rounded to binary64 in the requested frame. `delta` is the largest proven
+distance from a returned point, placed back through the stored frame, to its
+exact station `A_w + a·D_w + ρ·w`, where `w` is the half-plane's unit
+direction. A whole circle adds its radius times
+`||U|² − 1| + ||V|² − 1| + |U·V|`, since the frame is orthonormal only to
+rounding. With `delta` zero the profile is exact. Otherwise it is rebuilt by
+`sectioncert.ReconstructBoundedRegions`, and only straight solid `Extrude` with
+an independent `Distance` accepts it.
+
 ## Oblique plane of an authenticated source sphere
 
 This class uses the same `contactround.SphereAtPose` occupied-ball certificate. It
