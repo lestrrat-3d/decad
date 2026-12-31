@@ -367,11 +367,8 @@ func HelixLength(rho Iv, pitch, turns *big.Rat) (Iv, bool) {
 // interpolation over Δθ = 2π·dt departs by at most ρ·Δθ²/8 = ρ·π²·dt²/2,
 // read with π's upper end. The slide is linear in θ and departs by nothing.
 func SagUpper(rhoMax, dt *big.Rat) *big.Rat {
-	pi := proofbound.PiUpper
-	out := new(big.Rat).Mul(pi, pi)
-	out.Mul(out, new(big.Rat).Mul(dt, dt))
-	out.Mul(out, rhoMax)
-	return out.Quo(out, big.NewRat(2, 1))
+	out := sagFraction(fractionOf(rhoMax), fractionOf(proofbound.PiUpper).mul(fractionOf(dt)))
+	return new(big.Rat).SetFrac(out.num, out.den)
 }
 
 // CellDepartureUpper bounds agent-docs/helix-design.md §5.4's analytic departure of
@@ -389,43 +386,11 @@ func SagUpper(rhoMax, dt *big.Rat) *big.Rat {
 // end of its interval that makes the sum larger. ok is false when ρ_min is
 // not proven positive.
 func CellDepartureUpper(rhoV, rhoW Iv, pitch, dt *big.Rat) (*big.Rat, bool) {
-	rhoMin := rhoV.Lo
-	if rhoW.Lo.Cmp(rhoMin) < 0 {
-		rhoMin = rhoW.Lo
-	}
-	if rhoMin.Sign() <= 0 {
+	out, ok := cellDeparture(rhoV, rhoW, pitch, dt)
+	if !ok {
 		return nil, false
 	}
-	rhoMax := rhoV.Hi
-	if rhoW.Hi.Cmp(rhoMax) > 0 {
-		rhoMax = rhoW.Hi
-	}
-	out := SagUpper(rhoMax, dt)
-	dr := proofbound.IntervalAbsUpper(proofbound.IntervalSub(rhoW, rhoV))
-	if dr.Sign() == 0 {
-		return out, true
-	}
-	h := new(big.Rat).Mul(proofbound.PiUpper, dt)
-	k := new(big.Rat).Quo(pitch, new(big.Rat).Mul(big.NewRat(2, 1), proofbound.PiLower))
-	one := big.NewRat(1, 1)
-	c := new(big.Rat).Quo(rhoMin, dr)
-	if c.Cmp(one) > 0 {
-		c = one
-	}
-	// twist = |Δρ|·h/2·((1 − c) + c·(h + k/ρ_min))
-	inner := new(big.Rat).Add(h, new(big.Rat).Quo(k, rhoMin))
-	inner.Mul(inner, c)
-	inner.Add(inner, new(big.Rat).Sub(one, c))
-	twist := new(big.Rat).Mul(dr, h)
-	twist.Mul(twist, inner)
-	twist.Quo(twist, big.NewRat(2, 1))
-	// shift = c²·Δρ²·h²/(8·ρ_min)
-	cdh := new(big.Rat).Mul(c, dr)
-	cdh.Mul(cdh, h)
-	shift := new(big.Rat).Mul(cdh, cdh)
-	shift.Quo(shift, new(big.Rat).Mul(big.NewRat(8, 1), rhoMin))
-	out.Add(out, twist)
-	return out.Add(out, shift), true
+	return new(big.Rat).SetFrac(out.num, out.den), true
 }
 
 // CellProof is one wall cell's plane-coordinate mesh-proof terms
