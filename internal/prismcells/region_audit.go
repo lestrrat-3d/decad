@@ -1,10 +1,14 @@
 package prismcells
 
 import (
+	"errors"
 	"math"
 	"math/big"
+	"runtime"
+	"sync"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
+	"github.com/lestrrat-3d/decad/internal/orderedwork"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -68,32 +72,133 @@ func (arr *Arrangement) Stable(budget *proofbound.WorkBudget, floor float64) (bo
 	for i, e := range edges {
 		boxes[i], boxed[i] = widenedBox(e)
 	}
+	// check is the geometry of one pair. It reads only the pair's edges and the
+	// vertex reading, so auditAhead may run many at once.
+	check := func(p auditPair, budget *proofbound.WorkBudget) (bool, error) {
+		a, b := &edges[p.i], &edges[p.j]
+		if len(p.shared) == 0 {
+			return gapAbove(a.walk, b.walk, a.c, b.c, floor), nil
+		}
+		return auditShared(budget, a, b, p.shared, vr, floor)
+	}
+	// pairAt lists pair (i, j) where it needs a check.
+	pairAt := func(i, j int) (auditPair, bool) {
+		a, b := &edges[i], &edges[j]
+		if a.origin.Region == b.origin.Region || (!displaced[a.origin.Region] && !displaced[b.origin.Region]) {
+			return auditPair{}, false
+		}
+		shared := sharedEndpoints(a, b)
+		if len(shared) == 0 && boxed[i] && boxed[j] && boxGapLower(boxes[i], boxes[j]) > floor {
+			return auditPair{}, false
+		}
+		return auditPair{i: i, j: j, shared: shared}, true
+	}
+	ahead, err := auditAhead(budget, len(edges), pairAt, check)
+	if err != nil {
+		return false, err
+	}
+	// The verdict and every budget step are taken here, in pair order, on the
+	// calling goroutine, with or without results computed ahead.
+	next := 0
 	for i := range edges {
 		for j := i + 1; j < len(edges); j++ {
 			if err := budget.Step(); err != nil {
 				return false, err
 			}
-			a, b := &edges[i], &edges[j]
-			if a.origin.Region == b.origin.Region || (!displaced[a.origin.Region] && !displaced[b.origin.Region]) {
+			p, needed := pairAt(i, j)
+			if !needed {
 				continue
 			}
-			shared := sharedEndpoints(a, b)
-			if len(shared) == 0 {
-				if boxed[i] && boxed[j] && boxGapLower(boxes[i], boxes[j]) > floor {
-					continue
+			var ok bool
+			var err error
+			if ahead == nil {
+				ok, err = check(p, budget)
+			} else {
+				r := ahead[next]
+				next++
+				ok = r.ok
+				if r.stepped {
+					err = budget.Step()
 				}
-				if !(gapAbove(a.walk, b.walk, a.c, b.c, floor)) {
-					return false, nil
-				}
-				continue
 			}
-			ok, err := auditShared(budget, a, b, shared, vr, floor)
 			if err != nil || !ok {
 				return false, err
 			}
 		}
 	}
 	return true, nil
+}
+
+// auditParallelMin is the fewest pairs Stable checks on several goroutines.
+const auditParallelMin = 8
+
+type auditPair struct {
+	i, j   int
+	shared [][2]float64
+}
+
+// auditResult is one pair's verdict and whether its check reached its budget
+// step.
+type auditResult struct{ ok, stepped bool }
+
+// errAuditMiss stops auditAhead's loop at the first pair that misses.
+var errAuditMiss = errors.New("prismcells: stability miss")
+
+// auditAhead runs check over the pairs that need one, on several goroutines.
+// The result holds, in pair order, every pair up to the first miss. It takes no
+// budget step: each check polls budget.Err, one goroutine at a time, when it
+// starts and where it would step. It answers nil where the pairs are to be
+// checked one at a time: too few of them, one processor, or a budget with no
+// poll.
+func auditAhead(budget *proofbound.WorkBudget, edges int, pairAt func(i, j int) (auditPair, bool),
+	check func(p auditPair, budget *proofbound.WorkBudget) (bool, error)) ([]auditResult, error) {
+	if budget.ErrFn == nil || runtime.GOMAXPROCS(0) < 2 {
+		return nil, nil
+	}
+	if err := budget.Err(); err != nil {
+		return nil, err
+	}
+	var pairs []auditPair
+	for i := range edges {
+		for j := i + 1; j < edges; j++ {
+			if p, needed := pairAt(i, j); needed {
+				pairs = append(pairs, p)
+			}
+		}
+	}
+	workers := orderedwork.EachWorkers(len(pairs), auditParallelMin)
+	if workers < 2 {
+		return nil, nil
+	}
+	var mu sync.Mutex
+	poll := func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		return budget.Err()
+	}
+	results := make([]auditResult, len(pairs))
+	_, err := orderedwork.Each(len(pairs), workers, 1, nil, func(k int) error {
+		if err := poll(); err != nil {
+			return err
+		}
+		r := &results[k]
+		ok, err := check(pairs[k], &proofbound.WorkBudget{StepFn: func() error {
+			r.stepped = true
+			return poll()
+		}})
+		if err != nil {
+			return err
+		}
+		r.ok = ok
+		if !ok {
+			return errAuditMiss
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errAuditMiss) {
+		return nil, err
+	}
+	return results, nil
 }
 
 // gapAbove reports G > F for two walks with allowances ca and cb:
@@ -181,7 +286,8 @@ type ball struct {
 	r      float64
 }
 
-// auditShared is ASA2 for two edges that share cut vertices.
+// auditShared is ASA2 for two edges that share cut vertices. It takes at most one
+// budget step, before it reads the trimmed walks.
 func auditShared(budget *proofbound.WorkBudget, a, b *arrangedEdge, shared [][2]float64, vr VertexReading,
 	floor float64) (bool, error) {
 	bothLines := a.walk.IsLine() && b.walk.IsLine()

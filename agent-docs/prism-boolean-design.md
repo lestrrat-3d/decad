@@ -1592,7 +1592,10 @@ shared counter Fillet/Chamfer/Shell already thread through their own audits
 attempt and threaded through the G4 segment scan, scene construction (one
 charge per created entity), the §4.2 selection/merge walk (one charge per
 candidate edge or cell touched), and §6's audit (its budget parameter). It is
-polled at phase boundaries and at least every 256 candidates. `prismcells.MaxArrangementSegments` is the
+polled at phase boundaries and at least every 256 candidates. §6's pair checks may run on several goroutines
+(`orderedwork.Each`): each then polls when it starts and before its trimmed reads, and the calling goroutine takes the
+verdict and every step in pair order, so steps, refusals and results do not depend on `GOMAXPROCS`.
+`prismcells.MaxArrangementSegments` is the
 single code-owned pre-`Profiles` cap: it bounds the private arrangers'
 tiny-segment pairs for the pinned line/circle/arc density, at most `n(n-1)/2`
 of them. The arranger lists the pairs whose boxes overlap, up to 8 bytes each,

@@ -157,12 +157,35 @@ func (g gapPiece) provenOut(corners [][2]*big.Rat) bool {
 
 func (g gapPiece) dirOut(d [2]*big.Rat) bool { return g.provenOut([][2]*big.Rat{d}) }
 
+// lazyPt is a point in proof.LazyRat coordinates. The distance reads below work
+// in it: the values are the exact ones big.Rat would hold, without reducing
+// each intermediate fraction, and every value that is rounded goes through
+// LazyRat.Rat first, so each bound is the float the reduced fraction gives.
+type lazyPt [2]proofarith.LazyRat
+
+func lazyOfPt(p [2]*big.Rat) lazyPt { return lazyPt{proofarith.LazyOf(p[0]), proofarith.LazyOf(p[1])} }
+
+func subLazy(a, b lazyPt) lazyPt {
+	return lazyPt{proofarith.LazySub(a[0], b[0]), proofarith.LazySub(a[1], b[1])}
+}
+
+func dotLazy(a, b lazyPt) proofarith.LazyRat {
+	return proofarith.LazyAdd(proofarith.LazyMul(a[0], b[0]), proofarith.LazyMul(a[1], b[1]))
+}
+
+// alongLazy is p + t·d.
+func alongLazy(p, d lazyPt, t proofarith.LazyRat) lazyPt {
+	return lazyPt{proofarith.LazyAdd(p[0], proofarith.LazyMul(d[0], t)), proofarith.LazyAdd(p[1], proofarith.LazyMul(d[1], t))}
+}
+
+func distLowerLazy(p, q lazyPt) *big.Rat {
+	d := subLazy(p, q)
+	return sqrtLo(dotLazy(d, d).Rat())
+}
+
 // distLowerRat is a lower bound, as a rational, on the distance between two
 // exact points.
-func distLowerRat(p, q [2]*big.Rat) *big.Rat {
-	d := subPt(p, q)
-	return sqrtLo(dotR(d, d))
-}
+func distLowerRat(p, q [2]*big.Rat) *big.Rat { return distLowerLazy(lazyOfPt(p), lazyOfPt(q)) }
 
 func subClamp(x, y *big.Rat) *big.Rat {
 	d := new(big.Rat).Sub(x, y)
@@ -175,33 +198,31 @@ func subClamp(x, y *big.Rat) *big.Rat {
 // pointToSegment is a lower bound on the distance from exact point q to the
 // segment p0p1.
 func pointToSegment(q, p0, p1 [2]*big.Rat) *big.Rat {
-	d := subPt(p1, p0)
-	dd := dotR(d, d)
+	lq, start := lazyOfPt(q), lazyOfPt(p0)
+	d := subLazy(lazyOfPt(p1), start)
+	dd := dotLazy(d, d)
 	if dd.Sign() == 0 {
-		return distLowerRat(q, p0)
+		return distLowerLazy(lq, start)
 	}
-	t := new(big.Rat).Quo(dotR(subPt(q, p0), d), dd)
+	along := dotLazy(subLazy(lq, start), d)
 	switch {
-	case t.Sign() < 0:
-		t = new(big.Rat)
-	case t.Cmp(big.NewRat(1, 1)) > 0:
-		t = big.NewRat(1, 1)
+	case along.Sign() < 0:
+		return distLowerLazy(lq, start)
+	case proofarith.LazyCmp(along, dd) > 0:
+		return distLowerLazy(lq, lazyOfPt(p1))
 	}
-	foot := [2]*big.Rat{
-		new(big.Rat).Add(p0[0], new(big.Rat).Mul(d[0], t)),
-		new(big.Rat).Add(p0[1], new(big.Rat).Mul(d[1], t)),
-	}
-	return distLowerRat(q, foot)
+	return distLowerLazy(lq, alongLazy(start, d, proofarith.LazyQuo(along, dd)))
 }
 
 // radialLower is a lower bound on | |p − c| − r |.
 func radialLower(p, c [2]*big.Rat, r *big.Rat) *big.Rat {
-	d := subPt(p, c)
-	d2 := dotR(d, d)
-	if d2.Cmp(new(big.Rat).Mul(r, r)) >= 0 {
-		return subClamp(sqrtLo(d2), r)
+	d := subLazy(lazyOfPt(p), lazyOfPt(c))
+	d2 := dotLazy(d, d)
+	radius := proofarith.LazyOf(r)
+	if proofarith.LazyCmp(d2, proofarith.LazyMul(radius, radius)) >= 0 {
+		return subClamp(sqrtLo(d2.Rat()), r)
 	}
-	return subClamp(r, sqrtHi(d2))
+	return subClamp(r, sqrtHi(d2.Rat()))
 }
 
 // pointToPiece is a lower bound on the distance from an exact point to the
@@ -326,13 +347,16 @@ func gapLineCircular(l, g gapPiece) *big.Rat {
 	if dd.Sign() == 0 {
 		return pointToPiece(l.p0, g)
 	}
-	cp := subPt(g.c, l.p0)
-	proj := dotR(cp, d)
-	sf := new(big.Rat).Quo(proj, dd)
-	perp2 := new(big.Rat).Sub(dotR(cp, cp), new(big.Rat).Quo(new(big.Rat).Mul(proj, proj), dd))
-	r2 := new(big.Rat).Mul(g.r, g.r)
-	if perp2.Cmp(r2) <= 0 {
-		h2 := new(big.Rat).Quo(new(big.Rat).Sub(r2, perp2), dd)
+	ld := subLazy(lazyOfPt(l.p1), lazyOfPt(l.p0))
+	ldd := dotLazy(ld, ld)
+	cp := subLazy(lazyOfPt(g.c), lazyOfPt(l.p0))
+	proj := dotLazy(cp, ld)
+	sf := proofarith.LazyQuo(proj, ldd).Rat()
+	perp2 := proofarith.LazySub(dotLazy(cp, cp), proofarith.LazyQuo(proofarith.LazyMul(proj, proj), ldd))
+	radius := proofarith.LazyOf(g.r)
+	r2 := proofarith.LazyMul(radius, radius)
+	if proofarith.LazyCmp(perp2, r2) <= 0 {
+		h2 := proofarith.LazyQuo(proofarith.LazySub(r2, perp2), ldd).Rat()
 		sLo, sHi := sqrtLo(h2), sqrtHi(h2)
 		allOut := true
 		for _, sign := range []int{-1, 1} {

@@ -12,10 +12,10 @@ import (
 // share them.
 //
 // LazyRat serves exact computations whose intermediate values are read only
-// at a few points: the cross-bore cell proof, and proofbound.RatDistanceUp's
-// one subtraction. Every value that leaves either goes through Rat, or
-// through a rounding equal to the lowest-terms one (proofbound.LazyRatFloatUp),
-// so a callee sees what big.Rat's own operations would have produced.
+// at a few points: the cross-bore cell proof, proofbound.RatDistanceUp's one
+// subtraction, and sectionaudit.SegGapLower's distances. Every value that
+// leaves them goes through Rat, or through a rounding equal to the
+// lowest-terms one (proofbound.LazyRatFloatUp), so a callee sees what big.Rat's own operations would have produced.
 // LazyRoundDown and LazyRoundUp replace a value by a dyadic on the stated
 // side, so the cross-bore cell's derivative enclosures are enclosures, not the
 // values big.Rat would produce.
