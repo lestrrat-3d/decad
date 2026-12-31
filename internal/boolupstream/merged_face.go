@@ -178,8 +178,8 @@ func bandOf(f *topo.Face, on surfacegeom.Cylinder) (wallBand, bool) {
 			}
 			offset := centre.Sub(on.Origin)
 			level := offset.Dot(on.Axis)
-			near := 1e-9 * max(1, radius, centre.Len())
-			if math.Abs(size-radius) > near || offset.Sub(on.Axis.Scale(level)).Len() > near {
+			near, ok := bandTolerance(radius, centre.Len()+on.Origin.Len())
+			if !ok || math.Abs(size-radius) > near || offset.Sub(on.Axis.Scale(level)).Len() > near {
 				return out, false
 			}
 			band := wallBand{lo: level, hi: level, full: full}
@@ -202,6 +202,16 @@ func bandOf(f *topo.Face, on surfacegeom.Cylinder) (wallBand, bool) {
 	return out, seen
 }
 
+// bandTolerance is the length two readings of a wall of this radius may differ
+// by and still be one: 1e-9 of the radius, and the rounding of coordinates of
+// size reach. It is kept from the wall's length, so that two spans of one circle
+// stay apart however far along the axis the wall runs. ok is false where the
+// rounding is not small beside the radius.
+func bandTolerance(radius, reach float64) (float64, bool) {
+	near := 1e-9*radius + 16*0x1p-52*reach
+	return near, near <= 1e-3*radius
+}
+
 func sameSpan(a, b wallBand, near float64) bool {
 	return a.full == b.full && (a.full || a.from.Sub(b.from).Len() <= near && a.to.Sub(b.to).Len() <= near)
 }
@@ -219,6 +229,6 @@ func bandsOverlap(f, g *topo.Face) bool {
 	if !aok || !bok {
 		return false
 	}
-	near := 1e-9 * max(1, on.Radius.Base(), math.Abs(a.lo), math.Abs(a.hi))
-	return sameSpan(a, b, near) && min(a.hi, b.hi)-max(a.lo, b.lo) > near
+	near, ok := bandTolerance(on.Radius.Base(), max(math.Abs(a.lo), math.Abs(a.hi))+on.Origin.Len())
+	return ok && sameSpan(a, b, near) && min(a.hi, b.hi)-max(a.lo, b.lo) > near
 }
