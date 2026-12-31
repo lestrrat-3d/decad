@@ -180,6 +180,8 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 		// guards in proofbound.SectionDisplacementArea and proofbound.BandPatchAreaAllow, not a
 		// separate onStart/onEnd branch.
 		var startBand, endBand BandResult
+		// Both caps read the loop's corner loci from one memo.
+		var memo capband.LocusMemo
 		buildBand := func(z, direction float64, capCo []topo.CoEdge, key BandKey) (BandResult, error) {
 			var contourDelta *float64
 			// Both builds resolve the same loop and corner rule. The contour
@@ -189,7 +191,7 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 				math.Float64bits(cbp.Start.DcDelta) == math.Float64bits(cbp.End.DcDelta) {
 				contourDelta = &startBand.Delta
 			}
-			band, err := buildBandWithContourDelta(ctx, env, body, cbp, li, loop, z, direction, capCo, nil, work, contourDelta)
+			band, err := buildBandWithContourDelta(ctx, env, body, cbp, li, loop, z, direction, capCo, nil, work, contourDelta, &memo)
 			if err != nil {
 				return BandResult{}, err
 			}

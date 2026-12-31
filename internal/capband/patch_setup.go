@@ -29,9 +29,10 @@ func SetPatchSkews(g *Patch, side0, side1, cap0, cap1 Point) error {
 }
 
 // SetPatchLocusSpans records circular wall i's two corner-foot loci. A
-// rounded setback or an unbounded corner flux leaves the spans unset.
+// rounded setback or an unbounded corner flux leaves the spans unset. memo is
+// the loop's, or nil.
 func SetPatchLocusSpans(budget *proofbound.WorkBudget, g *Patch, walks []survey2d.SideWalk,
-	joins []offset2d.Join, i int, dc, dcDelta float64, swapped bool) error {
+	joins []offset2d.Join, i int, dc, dcDelta float64, swapped bool, memo *LocusMemo) error {
 	if dcDelta != 0 || !(g.CornerFlux < math.Inf(1)) {
 		return nil
 	}
@@ -42,7 +43,7 @@ func SetPatchLocusSpans(budget *proofbound.WorkBudget, g *Patch, walks []survey2
 		if j.Arc || j.G1 || j.Standing {
 			return StraightLocusSpans(dc), nil
 		}
-		spans, ok, err := CornerLocusSpans(budget, walks[(k+n-1)%n], walks[k],
+		spans, ok, err := memo.cornerSpans(budget, k, walks[(k+n-1)%n], walks[k],
 			w.CU, w.CV, sideU, sideV, j.VertU, j.VertV, dc)
 		if err != nil || !ok {
 			return nil, err
