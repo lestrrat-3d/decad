@@ -538,7 +538,9 @@ func (e *Edge) IsFree() bool { return len(e.n.Faces) == 1 }
 // (agent-docs/modify-design.md Part R §8.3), and a corner whose locus enclosure this
 // evaluator cannot build refuses the same way rather than publish an
 // understated Bound. A rim of a Loft that was built from straight chords is
-// that chord, and reads its length.
+// that chord, and reads its length. A CylinderCrossing edge reads the length
+// of the curve its two cylinders define, computed on the first call, where
+// both are proven round under one map, and refuses otherwise.
 //
 // Known gap: a cut that only grazes a curved face can leave a kept straight
 // edge's length too large, because it does not cover a part removed between the
@@ -546,6 +548,11 @@ func (e *Edge) IsFree() bool { return len(e.n.Faces) == 1 }
 // splits the edge into two pieces of about 5.87357 mm in total, while Length reads
 // 6 mm with a bound below 3e-15 mm.
 func (e *Edge) Length() (Measurement, error) {
+	if later := e.n.LengthLater; later != nil {
+		if length, ok := later(); ok {
+			return Measurement{Value: units.Millimeters(length.Value), Exactness: Approximate, Bound: units.Millimeters(length.Bound)}, nil
+		}
+	}
 	if e.n.LengthUnbounded {
 		return Measurement{}, fmt.Errorf(`%w: this edge's true length has no proven bound this evaluator can publish`, ErrUnsupported)
 	}

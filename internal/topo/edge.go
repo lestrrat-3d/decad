@@ -2,6 +2,7 @@ package topo
 
 import (
 	"github.com/lestrrat-3d/decad/internal/denotation"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/r3"
 )
@@ -33,6 +34,10 @@ type Edge struct {
 	// adjacent to a circular wall whose corner-foot locus this evaluator
 	// cannot enclose (agent-docs/modify-design.md Part R §8.3).
 	LengthUnbounded bool
+	// LengthLater, set only beside LengthUnbounded, encloses the true length when it is first asked for. Only
+	// Edge.Length reads it, so every other reader still treats the length as unbounded, and a copier that rebuilds
+	// the edge may drop it. ok is false where no bound is proven.
+	LengthLater func() (length proofbound.BoundedScalar, ok bool)
 	// CurveBound, valid only where CurveBounded is set, bounds how far the
 	// curve a Circle3 or Arc3 edge denotes lies from its held circle — the
 	// circle of the held Radius about the held Center, normal to the held

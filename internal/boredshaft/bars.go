@@ -84,7 +84,7 @@ func buildBars(ctx context.Context, env topo.Env, p Bars) (*topo.Body, [][2]*top
 	}
 	b := barsBuild{alloc: env.Alloc, frame: frame, radius: radius, scale: charge(p.Shaft, frame, radius), common: p.Common, body: body}
 	if p.Common {
-		err = b.commonPart(ctx, env, cuts[0], p.Tools[0], wall)
+		err = b.commonPart(ctx, env, cuts[0], p.Tools[0], mapsOf(p.Shaft, p.Tools[0].Prism), wall)
 	} else {
 		err = b.union(ctx, env, p, cuts, wall)
 	}
@@ -151,8 +151,8 @@ func barWall(tool Tool) topo.Face {
 }
 
 // mouths closes the near and the far mouth, or the one that cut has, between the given faces of the shaft's
-// wall and the bar's. scale is what the mouths' points are charged.
-func (b *barsBuild) mouths(cut Cut, scale float64, walls, bars [2]*topo.Face) error {
+// wall and the bar's. scale is what the mouths' points are charged, and maps are the two prisms'.
+func (b *barsBuild) mouths(cut Cut, scale float64, maps [2]heldMap, walls, bars [2]*topo.Face) error {
 	for m, far := range [2]bool{false, true} {
 		if cut.Stops[m] {
 			continue
@@ -162,7 +162,7 @@ func (b *barsBuild) mouths(cut Cut, scale float64, walls, bars [2]*topo.Face) er
 		if !onShaft || !onBar {
 			return errMiss
 		}
-		edge, ok := mouthEdge(b.alloc, b.frame, scale, b.radius, cut, far, b.common, shaft, bar, walls[m], bars[m])
+		edge, ok := mouthEdge(b.alloc, b.frame, scale, b.radius, cut, far, b.common, maps, shaft, bar, walls[m], bars[m])
 		if !ok {
 			return errMiss
 		}
@@ -175,7 +175,7 @@ func (b *barsBuild) mouths(cut Cut, scale float64, walls, bars [2]*topo.Face) er
 	return nil
 }
 
-func (b *barsBuild) commonPart(ctx context.Context, env topo.Env, cut Cut, tool Tool, wall *topo.Face) error {
+func (b *barsBuild) commonPart(ctx context.Context, env topo.Env, cut Cut, tool Tool, maps [2]heldMap, wall *topo.Face) error {
 	b.add(cut.taken(b.radius))
 	like, half := topo.Face{Surface: wall.Surface, NormalRecord: wall.NormalRecord, Origins: wall.Origins}, intervaljet.Point(0.5)
 	var walls [2]*topo.Face
@@ -201,7 +201,7 @@ func (b *barsBuild) commonPart(ctx context.Context, env topo.Env, cut Cut, tool 
 		return errMiss
 	}
 	b.body.Bounds = box
-	return b.mouths(cut, b.scale, walls, [2]*topo.Face{inner, inner})
+	return b.mouths(cut, b.scale, maps, walls, [2]*topo.Face{inner, inner})
 }
 
 // union adds the bars of p outside the shaft. They have no common point there, so
@@ -267,7 +267,7 @@ func (b *barsBuild) union(ctx context.Context, env topo.Env, p Bars, cuts []Cut,
 			}
 		}
 		b.ends = append(b.ends, ends)
-		if err := b.mouths(cut, barScale, [2]*topo.Face{wall, wall}, bars); err != nil {
+		if err := b.mouths(cut, barScale, mapsOf(p.Shaft, tool.Prism), [2]*topo.Face{wall, wall}, bars); err != nil {
 			return err
 		}
 	}

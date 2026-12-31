@@ -99,7 +99,26 @@ below an even degree are read at the middle and the coefficient of that degree o
 integral at every even degree, so the narrowest is taken and the bound is proven, not sampled. A cell is halved, down to
 1/512, while that narrowest remainder is wider than `2⁻³⁰` times the cell's width and the integrand's size on the four
 first cells. Bores are proven apart, so the body's volume is the shaft's less each removed interval, and
-its centroid the quotient of the remaining first moment and volume. The mouth edges state no length.
+its centroid the quotient of the remaining first moment and volume. The mouth edges are computed with no length, and their first `Edge.Length` reading encloses
+one (§5 "Mouth length").
+
+**Mouth length.** A mouth's point is `x` along `n`, `y = ±sqrt(r² − x²)` across and `(±w + y·cos a)/sin a` along the
+bore, `w = sqrt(R² − (e + x)²)`, three orthonormal directions, so
+
+`L = ∫ Σ± sqrt(r² + ((±(e + x)·|y|/w + x·cos a)/sin a)²) / |y| dx` over `x` from `−r` to `r`.
+
+Both mouths of a cut have it. The same quadrature reads it. The bound holds the Taylor remainder and the widths of §3's
+enclosures of `R`, `r`, `e`, `sin a` and `cos a`.
+
+The integrand is that of two round cylinders. It is read only where one linear map carries two exactly round ones onto the
+shaft and the bore (`roundTogether`): both frames are exact isometries, and the two placements are one map or exact
+isometries too. What that map stretches is charged as for every other length. Where the two maps differ by rounding, as
+for a bore whose sketch plane is turned by an angle with no exact cosine, the shaft can see an elliptic bore whose speed
+and its derivatives no enclosure here covers, and `Edge.Length` refuses.
+
+The length is computed on the first `Edge.Length` call and kept, since it costs about a third as much as the rest of a
+small cut; an enclosure that comes out unbounded leaves `Edge.Length` refusing. The edge node stays
+`LengthUnbounded`, so no other reader of an edge's length uses it.
 
 A blind bore removes half of the through bore's volume and areas, moved by where its floor is (`Cut.taken`, "Crossing
 bars" below), and adds the floor's area `πr²`.
