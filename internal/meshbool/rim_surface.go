@@ -393,7 +393,8 @@ func farthestMove(a, b [][]surfaceMove, most float64) float64 {
 	far := 0.0
 	for _, x := range a {
 		for _, y := range b {
-			if far = max(far, shortestMove(x, y)); far >= most {
+			// A pair seen to need more than most ends the reading as its length would.
+			if far = max(far, shortestMoveWithin(x, y, most, nil)); far >= most {
 				return math.Inf(1)
 			}
 		}
@@ -481,8 +482,10 @@ func moveDirection(a, b []surfaceMove, most float64, pay func(int) bool) (r3.Vec
 	// move along u that this one asks for is by/(normal·u) long, no less than by·weigh/|x|, and by·weigh is no less than
 	// shortest. The two margins cover the rounding of x and of this test.
 	shortest := min(largest, 0x1p4*smallest) * (1 - 0x1p-20)
+	// No move is longer than an infinite most, so the length of x need not be read at each step.
+	bounded := !math.IsInf(most, 1)
 	for range maxGraphSteps {
-		if shortest > most*(x.Len()+0x1p-30) || pay != nil && !pay(len(a)+len(b)) {
+		if bounded && shortest > most*(x.Len()+0x1p-30) || pay != nil && !pay(len(a)+len(b)) {
 			return r3.Vec{}, false
 		}
 		var lowest *surfaceMove
