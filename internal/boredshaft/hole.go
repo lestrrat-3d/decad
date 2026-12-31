@@ -422,7 +422,7 @@ func BuildHole(ctx context.Context, env topo.Env, p Holes) (*topo.Body, error) {
 		if len(pieces[m].Loops) != 1 {
 			return nil, errMiss
 		}
-		edge, ok := mouthEdge(env.Alloc, frame, scale, radius, cut, far, false, tool.Surface, holeSurface, bore, pieces[m])
+		edge, ok := mouthEdge(env.Alloc, frame, scale, radius, cut, far, false, mapsOf(p.Target, tool.Prism), tool.Surface, holeSurface, bore, pieces[m])
 		if !ok {
 			return nil, errMiss
 		}

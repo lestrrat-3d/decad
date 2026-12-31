@@ -349,7 +349,7 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 					continue
 				}
 				// A hole's mouth is concave by the walked boundary, as a hole's rim is.
-				edge, ok := mouthEdge(env.Alloc, shaft, scale, radius, cut, far, false, shaftSurface, tool.Surface, wall, face)
+				edge, ok := mouthEdge(env.Alloc, shaft, scale, radius, cut, far, false, mapsOf(p.Shaft, tool.Prism), shaftSurface, tool.Surface, wall, face)
 				if !ok {
 					return nil, errMiss
 				}
@@ -414,7 +414,7 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 		}
 		// A bored pipe's mouths are convex, as the mesh Boolean of the same cut states them.
 		mouth := func(far bool, radius iv, cut Cut, surface surfacegeom.Cylinder, on, face *topo.Face) (*topo.Edge, bool) {
-			return mouthEdge(env.Alloc, shaft, scale, radius, cut, far, true, surface, tool.Surface, on, face)
+			return mouthEdge(env.Alloc, shaft, scale, radius, cut, far, true, mapsOf(p.Shaft, tool.Prism), surface, tool.Surface, on, face)
 		}
 		// The hollow parts the bore's wall in two, which a half turn about Normal maps onto each other.
 		each := boreArea
@@ -511,8 +511,8 @@ func charge(pp prismrecord.Payload, frame axes, radius iv) float64 {
 }
 
 // mouthEdge is the closed edge of one mouth between a face of the shaft's wall
-// and one of the bore's. scale is the frame's charge.
-func mouthEdge(alloc topo.Alloc, frame axes, scale float64, radius iv, cut Cut, far, convex bool,
+// and one of the bore's. scale is the frame's charge, and maps are the two prisms'.
+func mouthEdge(alloc topo.Alloc, frame axes, scale float64, radius iv, cut Cut, far, convex bool, maps [2]heldMap,
 	shaft, bore surfacegeom.Cylinder, wall, face *topo.Face) (*topo.Edge, bool) {
 	// The mouth's one vertex is its point at x = r: there y = 0 and
 	// s = ±sqrt(R² − (e + r)²)/Sin, positive at the mouth the axis leaves by.
@@ -538,7 +538,7 @@ func mouthEdge(alloc topo.Alloc, frame axes, scale float64, radius iv, cut Cut, 
 	return topobuild.NewEdge(alloc, topo.Edge{
 		Convex:          convex,
 		LengthUnbounded: true,
-		LengthLater:     laterLength(radius, cut),
+		LengthLater:     laterLength(radius, cut, maps),
 		Curve:           surfacegeom.CylinderCrossing3{Shaft: shaft, Bore: bore, Far: far, Bound: units.Millimeters(departure)},
 		Start:           v, End: v,
 		Faces: []*topo.Face{wall, face},

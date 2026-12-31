@@ -539,7 +539,8 @@ func (e *Edge) IsFree() bool { return len(e.n.Faces) == 1 }
 // evaluator cannot build refuses the same way rather than publish an
 // understated Bound. A rim of a Loft that was built from straight chords is
 // that chord, and reads its length. A CylinderCrossing edge reads the length
-// of the curve its two cylinders define, computed on the first call.
+// of the curve its two cylinders define, computed on the first call, where
+// both are proven round under one map, and refuses otherwise.
 //
 // Known gap: a cut that only grazes a curved face can leave a kept straight
 // edge's length too large, because it does not cover a part removed between the
