@@ -63,8 +63,13 @@ func pairArea(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, m
 	if err != nil {
 		return measurement.Measurement{}, 0, false, err
 	}
+	by := meshbool.Shifted{OnePlane: flush}
+	if !flush {
+		// A corner of an unsettled rim has a bound that need not reach its true corner.
+		by.CornerA, by.CornerB = rimsSettled(a), rimsSettled(b)
+	}
 	near := func(boundA, boundB []float64) (float64, error) {
-		return meshbool.CloseAreaShifted(ctx, bmA, bmB, boundA, boundB, meshbool.Shifted{OnePlane: flush})
+		return meshbool.CloseAreaShifted(ctx, bmA, bmB, boundA, boundB, by)
 	}
 	opA, opB := areaOperand(a, ma, bmA, boxA), areaOperand(b, mb, bmB, boxB)
 	if flush {

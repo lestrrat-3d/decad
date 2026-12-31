@@ -74,6 +74,10 @@ type Shifted struct {
 	// OnePlane charges a pair of facets in one plane only beside the edges where their sheets end (onePlane), for an
 	// unshifted, unweighted call. Without it such a pair counts as any other.
 	OnePlane bool
+	// CornerA and CornerB let a facet that stands for the triangle on its corners' true points move each point by its corners'
+	// own bounds (cornerDrop), instead of the largest of the three, in the first and the second mesh. The caller states by it that the operand's vertex bounds reach its true corners. A shifted call reads
+	// neither.
+	CornerA, CornerB bool
 }
 
 // weigh is area times the weight of facet f.
@@ -133,6 +137,9 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 		regionA.move = newFacetMove(bmA, i, bound)
 		regionA.cylinderSide(bmA, i)
 		regionA.cutStrips(bmA, i)
+		if by.CornerA && shift == 0 {
+			regionA.cornerDrop(bmA, i, bound)
+		}
 		closeA := 0.0
 		for n, j := range near {
 			if n%4096 == 4095 {
@@ -166,6 +173,9 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 					// from the cylinder on record; that has no proof for a shifted facet.
 					region.cylinderSide(bmB, j)
 					region.cutStrips(bmB, j)
+					if by.CornerB {
+						region.cornerDrop(bmB, j, boundB[j])
+					}
 				}
 				regions[j] = &region
 			}
@@ -545,7 +555,7 @@ func (r *sheetReader) edgeParts(f int, t *[3]r3.Vec, reach float64) float64 {
 	if _, flat := r.sheet(f); !flat {
 		for k := range of {
 			edge := newCloseRegion([3]r3.Vec{of[k], of[(k+1)%3], of[(k+1)%3]})
-			total = proofbound.AbsSumUpper(total, edge.partArea(t[:], nil, reach, [2]float64{reach, reach}))
+			total = proofbound.AbsSumUpper(total, edge.partArea(t[:], nil, nil, reach, [2]float64{reach, reach}))
 		}
 		return total
 	}
@@ -560,7 +570,7 @@ func (r *sheetReader) edgeParts(f int, t *[3]r3.Vec, reach float64) float64 {
 			continue
 		}
 		edge := newCloseRegion([3]r3.Vec{of[k], of[(k+1)%3], of[(k+1)%3]})
-		total = proofbound.AbsSumUpper(total, edge.partArea(t[:], nil, reach, [2]float64{reach, reach}))
+		total = proofbound.AbsSumUpper(total, edge.partArea(t[:], nil, nil, reach, [2]float64{reach, reach}))
 	}
 	return total
 }
@@ -649,7 +659,10 @@ type closeRegion struct {
 	// (cutStrips). count of them is strip.
 	strips [8]gapStrip
 	strip  int
-	origin r3.Vec
+	// drop, set where dropped, is how far below the facet's bound each corner's own move stays (cornerDrop).
+	drop    [3]float64
+	dropped bool
+	origin  r3.Vec
 	// planes[k] holds a point p where planes[k].n·(p-origin) is at most
 	// planes[k].d plus the reach. No plane has a zero normal.
 	planes [6]struct {
@@ -773,18 +786,22 @@ func sumUpper(a, b float64) float64 {
 // the region's facet on the way: each strip of other with its own move, or the
 // whole facet with its bound to either side.
 func (c *closeRegion) partOf(other *closeRegion, reach float64) float64 {
+	var drop []float64
+	if other.dropped {
+		drop = other.drop[:]
+	}
 	if c.normal == (r3.Vec{}) {
-		return c.partArea(other.tri[:], nil, reach, [2]float64{reach, reach})
+		return c.partArea(other.tri[:], nil, drop, reach, [2]float64{reach, reach})
 	}
 	whole := other.move.along(c.normal)
 	if other.strip == 0 {
-		return c.partArea(other.tri[:], nil, reach, c.slab(-whole, whole, reach))
+		return c.partArea(other.tri[:], nil, drop, reach, c.slab(-whole, whole, reach))
 	}
 	total := 0.0
 	for k := range other.strips[:other.strip] {
 		s := &other.strips[k]
 		lo, hi := s.along(other.move.bound, c.normal)
-		total = proofbound.AbsSumUpper(total, c.partArea(s.poly[:s.n], other, reach, c.slab(max(lo, -whole), min(hi, whole), reach)))
+		total = proofbound.AbsSumUpper(total, c.partArea(s.poly[:s.n], other, nil, reach, c.slab(max(lo, -whole), min(hi, whole), reach)))
 	}
 	return total
 }
@@ -961,6 +978,42 @@ func (c *closeRegion) cylinderSide(bm *BoolMesh, f int) {
 	c.inner, c.side = inner, side
 }
 
+// cornerDrop sets drop for facet f of bm, whose bound is bound, when the true piece of f is the triangle on its
+// corners' true points: f lies on a planar face, clear of every chord of its curved trims (topo.PlanarRecord), and no
+// surface patch raised a bound of bm past its corners. The point of f with weights λ on the corners then moves to
+// the point with the same weights on the true ones, at most the same weighted sum of the vertex bounds away, so by
+// that sum of drop less than bound. An edge shared with a facet off a planar face may stand for an arc, so both its
+// ends keep the larger of their two bounds (agent-docs/evaluator-design.md §9 "Area from the operands", Corner
+// bounds).
+func (c *closeRegion) cornerDrop(bm *BoolMesh, f int, bound float64) {
+	if bm.raised || bm.Owner == nil || !bm.flat(f) || f >= len(bm.PlanarChords) ||
+		!ChordClear(bm.Boxes[f][0], bm.Boxes[f][1], bm.PlanarChords[f], bm.PlanarReach[f]) {
+		return
+	}
+	largest := 0.0
+	for _, v := range bm.Tris[f] {
+		largest = max(largest, bm.VertexBound[v])
+	}
+	if largest != bound {
+		return
+	}
+	var own [3]float64
+	for k, v := range bm.Tris[f] {
+		own[k] = bm.VertexBound[v]
+	}
+	for k := range own {
+		if g, ok := bm.TwinFacet(f, k); !ok || !bm.flat(g) {
+			both := max(bm.VertexBound[bm.Tris[f][k]], bm.VertexBound[bm.Tris[f][(k+1)%3]])
+			own[k], own[(k+1)%3] = max(own[k], both), max(own[(k+1)%3], both)
+		}
+	}
+	for k := range own {
+		// The 2⁻⁴⁰ of the bound cover the rounding of the difference and of the clips' interpolations.
+		c.drop[k] = max(0, bound-own[k]-bound*0x1p-40)
+		c.dropped = c.dropped || c.drop[k] > 0
+	}
+}
+
 // place is t from the region's origin, and what widens a reach for the rounding
 // of every reading of it. t is a strip of the facet of the region strip, read
 // from its origin, where strip is set. ok is false when the region cannot read t.
@@ -1015,8 +1068,9 @@ func (c *closeRegion) misses(t []r3.Vec, reach float64) bool {
 // partArea bounds the area of the part of the convex polygon t, a strip as place
 // reads it where strip is set, within reach of the region's
 // triangle and no farther from its plane than across[0] along the region's
-// normal and across[1] against it.
-func (c *closeRegion) partArea(t []r3.Vec, strip *closeRegion, reach float64, across [2]float64) float64 {
+// normal and across[1] against it. drop, where set, is one value for each corner of t, linear between them: a point is
+// also no farther from the region's planes than reach less its value.
+func (c *closeRegion) partArea(t []r3.Vec, strip *closeRegion, drop []float64, reach float64, across [2]float64) float64 {
 	d, size, pad, ok := c.place(t, strip, reach)
 	if !ok {
 		return polygonAreaUpper(t)
@@ -1041,7 +1095,43 @@ func (c *closeRegion) partArea(t []r3.Vec, strip *closeRegion, reach float64, ac
 	if strip != nil {
 		off += strip.size / 2
 	}
-	return proofbound.AbsSumUpper(polygonAreaUpper(part), size*off*clipRound)
+	area := proofbound.AbsSumUpper(polygonAreaUpper(part), size*off*clipRound)
+	if drop == nil {
+		return area
+	}
+	cut := c.clipDropped(part, d[:len(t)], drop, proofbound.AbsSumUpper(reach, pad))
+	if len(cut) < 3 {
+		return 0
+	}
+	// The cut part has more corners and so more rounding charges, which the part before the cut bounds too.
+	return min(area, proofbound.AbsSumUpper(polygonAreaUpper(cut), size*off*clipRound))
+}
+
+// clipDropped is the part of the convex polygon part, inside the triangle tri, where each plane of the region holds
+// a point p with n·p at most its d plus wide less p's drop. drop gives the values at the corners of tri. The part is
+// cut in pieces of no more than 5 + 2·len(planes) corners.
+func (c *closeRegion) clipDropped(part, tri []r3.Vec, drop []float64, wide float64) []r3.Vec {
+	e1, e2 := tri[1].Sub(tri[0]), tri[2].Sub(tri[0])
+	a, b, cc := e1.Dot(e1), e1.Dot(e2), e2.Dot(e2)
+	det := a*cc - b*b
+	// A sliver's gradient rounds without limit; it keeps the whole bound.
+	if !(det > a*cc*0x1p-20) {
+		return part
+	}
+	r1, r2 := drop[1]-drop[0], drop[2]-drop[0]
+	grad := e1.Scale((cc*r1 - b*r2) / det).Add(e2.Scale((a*r2 - b*r1) / det))
+	// The rounding of the gradient and of its readings moves a value by less than this.
+	slop := (drop[0] + drop[1] + drop[2]) * 0x1p-24
+	var x, y [5 + 2*len(c.planes)]r3.Vec
+	part, spare := append(x[:0], part...), y[:0]
+	for _, h := range c.planes[:c.count] {
+		next := clipWithin(spare, part, h.n.Add(grad), h.d+wide-drop[0]+grad.Dot(tri[0])+slop)
+		part, spare = next, part[:0]
+		if len(part) < 3 {
+			return nil
+		}
+	}
+	return append([]r3.Vec(nil), part...)
 }
 
 // clipWithin appends to dst the part of the convex polygon poly where n·p is at

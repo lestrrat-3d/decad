@@ -2440,6 +2440,14 @@ contact" covers the other case.
   bounds owe the whole strip, and the reading is then not the tighter one.
   A pair of exact facets (`BoolMesh.Exact`) counts nothing: each is its own true
   piece, so neither moves and no point of one meets the other on its way.
+- **Corner bounds.** A facet's `δ` is the largest vertex bound of its three corners. Where its true piece is the
+  triangle on its corners' true points, the point with weights `λ` on the held corners moves to the point with the same
+  weights on the true ones, at most `Σλ β` away. Such a facet counts only the points within the other facet's `δ` plus
+  its own `Σλ β`, never more than with `δ`. This holds for a facet on a planar face that is clear of every chord of the
+  face's curved trims (`topo.PlanarRecord`), of an operand whose rims are settled (`Payload.RimsSettled`, or one that
+  is no faceted mesh), with no surface patch raising a bound. An edge shared with a facet off a planar face may stand
+  for an arc, so both its ends keep the larger of their two bounds (`meshbool` `cornerDrop`, `Shifted.CornerA` and
+  `CornerB`). A shifted call and one beside a coplanar contact read no corner bounds.
 - **Weights.** A caller that reads another integral over the skin than its area gives each facet a weight
   (`Shifted.WeightA`, `WeightB`). A facet of weight zero counts nothing and still moves the boundary of its solid. The
   parts are parts of the held facets, so a weight proves nothing about the area of a true face. The partial cap chamfer

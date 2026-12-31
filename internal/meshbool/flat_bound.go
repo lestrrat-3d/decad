@@ -39,6 +39,7 @@ func (bm *BoolMesh) RaiseFacets(least func(f int) float64) {
 	bm.FacetBound, bm.PlanarOwn = slices.Clone(bm.FacetBound), slices.Clone(bm.PlanarOwn)
 	for _, bounds := range [2][]float64{bm.FacetBound, bm.PlanarOwn} {
 		for f := range bounds {
+			bm.raised = bm.raised || least(f) > 0
 			bounds[f] = max(bounds[f], least(f))
 		}
 	}
