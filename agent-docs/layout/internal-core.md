@@ -44,7 +44,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `internal/boundarywalk/` | Bounded walks, coalescing, junctions, rim convexity, survey and modify loops over records. |
 | `internal/classbgeom/` | Class B: the entry over two payloads, stepped shaft crossing and coaxial-bore cuts, cuts and joins of bodies with loop bands, round-wall tools, corner Unions, a box standing out of a rod, gates B1-B8, through and flush reaches, sweep walk, result records. See general-boolean §3 B, §5. |
 | `internal/crossbore/` | Recognizes the perpendicular cylinder Cut, admits the bore-mouth chamfer, builds the held mesh, proves its cells and computes boundary, volume and area bounds. See cross-cylinder-bore-chamfer design. |
-| `internal/chamferarea/` | States the closed-form area of a flat-sided prism whose corners a revolved cone ring was cut from. See evaluator design §9. |
+| `internal/chamferarea/` | States the closed-form area of a flat-sided prism whose corners a revolved cone ring was cut from, and of a Union of coaxial rounded prisms. See evaluator design §9. |
 | `internal/brepgeom/` / `internal/stackedbrep/` | BRep geometry, topology and shared endpoint matching. See general-boolean §4–§5. |
 | `internal/brepwallmesh/` | Chords BRep swept walls, also round thin planar loops, and checks their clearance. See general-boolean §4.4 and tessellation §5. |
 | `internal/brepbandmesh/` | Meshes a brep body: walls, planar faces, closure audits and the occupied-volume sum. Chords, places and emits route L and shell bands, and states their motion, volume terms and admission. Emits a bevelled box's flat patches. See general-boolean §4.4, modify-general DG3/DG4, §4.3a, §4.3d. |
