@@ -355,7 +355,7 @@ Internal packages:
 - `planarsweep/`: Prepared sweep body paths
 - `revolveangle/`: Exact angle denotations and certified sweep extremes
 - `revolveaxis/`: Axis frames
-- `revolvebore/`: Operand gates for an axial prism bore through a Revolve
+- `revolvebore/`: Gates and axial maps for a prism bore through a Revolve
 - `revolveboretess/`: Cap rim extraction and exact held-plane checks for Revolve bore meshes
 - `revolvecontactmemo/`: Exact keys and bounded document-owned certificates for completed Revolve facet-contact audits
 - `revolveinset/`: The records of a straight prism or a turned body with turned holes

@@ -29,6 +29,9 @@ type Candidate struct {
 	// Through is set for a bore off the axis (PrepareThrough). Tool and OriginalTool are then one record, in its own
 	// frame, cut to the two flat faces; Meridian holds those faces alone.
 	Through *Through
+	// Pocket is set for a blind pocket along the axis (PreparePocket). Tool and OriginalTool are then one record, the part
+	// of the prism from the floor to the end it enters; Meridian and Caps are unset.
+	Pocket *Pocket
 }
 
 // wallLoop is the loop index the bore's faces are named with: the first one past the meridian's own loops.

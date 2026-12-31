@@ -129,6 +129,16 @@ func (q *FaceQuery) Or(preds ...FacePredicate) *FaceQuery {
 // nil body has no topology to select from and is ErrDegenerate; zero matches
 // is ErrCardinality when asserted, else ErrNoMatch (core §12 precedence).
 func (q *EdgeQuery) SelectEdges(body *Body) ([]*Edge, error) {
+	if q != nil {
+		if found, ok := pocketEdges(q, body); ok {
+			return found, nil
+		}
+	}
+	return q.selectEdgesOn(body)
+}
+
+// selectEdgesOn resolves the query against the body's own topology.
+func (q *EdgeQuery) selectEdgesOn(body *Body) ([]*Edge, error) {
 	if q == nil {
 		return nil, errNilSelector
 	}
@@ -194,6 +204,16 @@ func (q *EdgeQuery) enrich(body *Body, matched int, err error) error {
 // nil body has no topology to select from and is ErrDegenerate; zero matches
 // is ErrCardinality when asserted, else ErrNoMatch (core §12 precedence).
 func (q *FaceQuery) SelectFaces(body *Body) ([]*Face, error) {
+	if q != nil {
+		if found, ok := pocketFaces(q, body); ok {
+			return found, nil
+		}
+	}
+	return q.selectFacesOn(body)
+}
+
+// selectFacesOn resolves the query against the body's own topology.
+func (q *FaceQuery) selectFacesOn(body *Body) ([]*Face, error) {
 	if q == nil {
 		return nil, errNilSelector
 	}

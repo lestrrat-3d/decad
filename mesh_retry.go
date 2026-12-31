@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/brepbandmesh"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -38,6 +39,8 @@ type facesRun struct {
 	// today notes that the run read a body whose Booleans read its mesh. The command answered on that mesh before
 	// the body was a record, so its refusal stands.
 	today atomic.Bool
+	// pocket notes that the run read the mesh of a blind pocket record, whose refusals are then the ones to report.
+	pocket atomic.Bool
 	// picked holds, per operand with a faces mesh, the shape the run read for it: that mesh, or the body itself
 	// where its build was refused. spareIn alone writes it.
 	picked sync.Map
@@ -63,7 +66,7 @@ func askMeshes(ctx context.Context, bodies ...*Body) error {
 		if b == nil || b.spare == nil {
 			continue
 		}
-		if b.cut == nil {
+		if b.cut == nil && !cutshape.Pocket(ownNode(b)) {
 			return nil
 		}
 		asks = true
@@ -135,6 +138,12 @@ func runOnShapes[T any](ctx context.Context, run func(context.Context) (T, error
 			return third, nil
 		}
 	}
+	// The record of a blind pocket stands for a mesh result, and the mesh run alone says why a command declines it: a
+	// blend's refusal names what each selected edge's class lacks, and a selection names what it
+	// missed (agent-docs/coplanar-contact-design.md §29.15).
+	if image.pocket.Load() {
+		return again, againErr
+	}
 	return out, err
 }
 
@@ -179,6 +188,9 @@ func (b *Body) spareIn(ctx context.Context) (*Body, error) {
 	r, ok := ctx.Value(facesRunKey{}).(*facesRun)
 	if ok && b.spare.booleans {
 		r.today.Store(true)
+	}
+	if ok && cutshape.Pocket(ownNode(b)) {
+		r.pocket.Store(true)
 	}
 	if ok && b.faces != nil {
 		if r.read {

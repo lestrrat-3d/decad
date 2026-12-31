@@ -32,7 +32,7 @@ var recordFields = map[reflect.Type]string{
 	reflect.TypeFor[cavityrecord.Payload]():  "Outer Void Xform Clearance now",
 	reflect.TypeFor[revolvebore.Payload]():   "Candidate Boss MeshChord placement",
 	reflect.TypeFor[revolvebore.Boss]():      "Tool Original High Reversed Origins",
-	reflect.TypeFor[revolvebore.Candidate](): "Revolve Tool OriginalTool ToolReversed Meridian Caps TargetOrigins ToolOrigins Through",
+	reflect.TypeFor[revolvebore.Candidate](): "Revolve Tool OriginalTool ToolReversed Meridian Caps TargetOrigins ToolOrigins Through Pocket",
 	reflect.TypeFor[revolveinset.Payload]():  "Inset Names made",
 	reflect.TypeFor[revolveseat.Inset]():     "Prism Host Voids Bosses",
 	reflect.TypeFor[revolveseat.Host]():      "Turned Faces",

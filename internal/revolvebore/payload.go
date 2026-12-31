@@ -49,7 +49,7 @@ func (p Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform
 	if err != nil {
 		return nil, err
 	}
-	if p.Candidate.Through != nil {
+	if p.Candidate.Through != nil || p.Candidate.Pocket != nil {
 		// Both records keep one placement, so the bore stays where the meridian has it.
 		p.placement = base
 		p.Candidate.Revolve.Xform, p.Candidate.Tool.Xform, p.Candidate.OriginalTool.Xform = composed, composed, composed
@@ -92,6 +92,9 @@ func (p Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform
 func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	if !p.placement.set {
 		p.placement = p.base()
+	}
+	if p.Candidate.Pocket != nil {
+		return buildPocket(ctx, env, p)
 	}
 	body, err := revolveplan.Build(ctx, env, p.Candidate.Revolve, freeform.NewFreeformWork())
 	if err != nil {

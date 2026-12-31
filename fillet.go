@@ -297,6 +297,9 @@ func fillet(ctx context.Context, b *Body, sel EdgeSelector, r units.Value, o mod
 	if out, err := blendTurned(ctx, OperationFillet, b, q, nil, shape, "fillet", corner); out != nil || err != nil {
 		return out, err
 	}
+	if err := askPocketBlend(ctx, b); err != nil {
+		return nil, err
+	}
 	if !o.TangentChain {
 		if err := askMatchedMeshBlend(ctx, b, q); err != nil {
 			return nil, err
