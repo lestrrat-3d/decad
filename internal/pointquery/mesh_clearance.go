@@ -279,8 +279,9 @@ func trianglesBeyond(va, vb *[3]r3.Vec, bestUpper float64) bool {
 // otherwise some witness farther than bestUpper or none. va and vb are the float corners s and t lift.
 //
 // It evaluates the fifteen candidates in ascending order of their float distance and skips one that a float axis
-// proves farther than bestUpper or than a candidate already evaluated. A skipped candidate neither improves nor
-// ties, and the least of the candidates under pairWitness.better does not depend on their order. A pair a float
+// proves farther than bestUpper or than a candidate already evaluated, and one whose feature boxes surfaceTieSkip
+// proves unable to beat the best candidate. A skipped candidate neither improves nor changes the witness, and the
+// least of the candidates under pairWitness.better does not depend on their order. A pair a float
 // axis proves disjoint has no common point, so it skips the intersection tests as disjoint boxes do.
 func trianglePairWithin(va, vb *[3]r3.Vec, s, t [3]ratVec, boxesDisjoint bool, bestUpper float64) (pairWitness, error) {
 	if !boxesDisjoint && !trianglesBeyond(va, vb, 0) {
@@ -290,9 +291,15 @@ func trianglePairWithin(va, vb *[3]r3.Vec, s, t [3]ratVec, boxesDisjoint bool, b
 	}
 	candidates := nearestCandidates(va, vb)
 	var best pairWitness
+	var ties surfaceTieSkip
 	for i := range candidates {
 		c := &candidates[i]
 		if !math.IsInf(bestUpper, 1) && axisFloatSeparates(&c.va, &c.vb, c.axis, bestUpper) {
+			continue
+		}
+		alo, ahi := cornerBox(&c.va)
+		blo, bhi := cornerBox(&c.vb)
+		if ties.boxesDominated(&alo, &ahi, &blo, &bhi) {
 			continue
 		}
 		w, err := c.exact(s, t)
@@ -301,10 +308,24 @@ func trianglePairWithin(va, vb *[3]r3.Vec, s, t [3]ratVec, boxesDisjoint bool, b
 		}
 		if w.better(best) {
 			best = w
-			bestUpper = min(bestUpper, proofbound.RatFloatUp(w.distance))
+			upper := proofbound.RatFloatUp(w.distance)
+			bestUpper = min(bestUpper, upper)
+			ties.set(best, upper)
 		}
 	}
 	return best, nil
+}
+
+// cornerBox returns the box of a feature's float corners.
+func cornerBox(v *[3]r3.Vec) ([3]float64, [3]float64) {
+	lo, hi := vecArray(v[0]), vecArray(v[0])
+	for _, p := range v[1:] {
+		a := vecArray(p)
+		for k := range 3 {
+			lo[k], hi[k] = min(lo[k], a[k]), max(hi[k], a[k])
+		}
+	}
+	return lo, hi
 }
 
 // nearestCandidate is one of the fifteen feature pairs whose least distance is a disjoint triangle pair's distance:

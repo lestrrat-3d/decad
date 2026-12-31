@@ -409,7 +409,7 @@ func (s *surfaceTieSkip) boxesDominated(alo, ahi, blo, bhi *[3]float64) bool {
 	case 1:
 		return true
 	}
-	return s.tiesNotBefore(alo, blo, sq, sum)
+	return s.tiesNotBefore(alo, ahi, blo, bhi, sq, sum)
 }
 
 // cornerNotBefore is tiesNotBefore for a pair whose distance is already
@@ -419,22 +419,35 @@ func (s *surfaceTieSkip) cornerNotBefore(alo, ahi, blo, bhi *[3]float64) bool {
 		return false
 	}
 	sq, sum := boxGapSquares(alo, ahi, blo, bhi)
-	return s.tiesNotBefore(alo, blo, sq, sum)
+	return s.tiesNotBefore(alo, ahi, blo, bhi, sq, sum)
 }
 
 // tiesNotBefore reports whether no point pair drawn from the boxes at
 // exactly best's distance has a witness (A, B) lexicographically before
 // best's. sq holds the boxes' exact squared gap on each axis and sum their
-// total. Such a pair has (A_k − B_k)² ≤ best − (sum − sq_k), since its other
-// two axis separations are at least their box gaps. A negative residual means
-// no pair ties; otherwise A_k ≥ max(alo_k, blo_k − r_k) and
-// B_k ≥ max(blo_k, alo_k − r_k) for r_k at least the residual's square root,
-// and r_k is 0 when the residual is 0, as on two flush parallel faces. Every
-// coordinate of A and B is at least its corner, so a corner pair not before
-// best's witness rules out a smaller witness.
-func (s *surfaceTieSkip) tiesNotBefore(alo, blo *[3]float64, sq [3]proof.Dyadic, sum proof.Dyadic) bool {
+// total. Such a pair has (A_k − B_k)² ≤ best − (sum − sq_k), since its other two axis
+// separations are at least their box gaps. A negative residual means no pair
+// ties; otherwise A_k ≥ max(alo_k, blo_k − r_k) and B_k ≥ max(blo_k, alo_k − r_k)
+// for r_k at least the residual's square root, and r_k is 0 when the residual is
+// 0, as on two flush parallel faces. When sum is best's distance, r_k is the
+// gap on axis k itself, so the facing box face bounds that coordinate exactly.
+// Every coordinate of A and B is at least those corners, so a corner pair not
+// before best's witness rules out a smaller witness.
+func (s *surfaceTieSkip) tiesNotBefore(alo, ahi, blo, bhi *[3]float64, sq [3]proof.Dyadic, sum proof.Dyadic) bool {
+	exact := sum.Rat().Cmp(s.best.distance) == 0
 	var ca, cb [3]float64
 	for k := range 3 {
+		if exact {
+			switch {
+			case ahi[k] < blo[k]:
+				ca[k], cb[k] = ahi[k], blo[k]
+			case bhi[k] < alo[k]:
+				ca[k], cb[k] = alo[k], bhi[k]
+			default:
+				ca[k], cb[k] = max(alo[k], blo[k]), max(alo[k], blo[k])
+			}
+			continue
+		}
 		residual := new(big.Rat).Sub(s.best.distance, proof.DySubScalar(sum, sq[k]).Rat())
 		switch residual.Sign() {
 		case -1:

@@ -244,8 +244,9 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
   short-circuits to G8. Strict `>` pruning keeps every tying pair.
 - Two triangles with a positive box lower bound go through `trianglePairWithin` (`mesh_clearance.go`) in place of
   `simplexPairNearest`, with `bestUpper` as the cutoff. It orders the fifteen feature candidates by float distance
-  and skips one that a float axis proves farther than the cutoff or than a candidate already evaluated, so ties are
-  evaluated exactly and the witness is the one `simplexPairNearest` gives. An empty or farther witness leaves `best`
+  and skips one that a float axis proves farther than the cutoff or than a candidate already evaluated, or whose two
+  feature boxes the tie skip below rejects against the best candidate, so the witness is the one
+  `simplexPairNearest` gives. An empty or farther witness leaves `best`
   unchanged. The pair still counts toward G9. Pairs with overlapping boxes, pairs with a point or segment, and
   `SurfaceFartherThan` call `simplexPairNearest`.
 - A leaf pair first drops every slot of one leaf whose `boxPairLower` to the other leaf's box exceeds `bestUpper`.
@@ -259,7 +260,9 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
   squared box gap (`boxGapSquares`) exceeds `best.distance`, or equals it and no pair it holds at exactly
   `best.distance` can have a witness lexicographically before `(best.a, best.b)` (`tiesNotBefore`). For such a
   pair, `(A_k − B_k)² ≤ best.distance − Σ_{j≠k} gap_j²`, since its other two axis separations are at least their
-  box gaps. A negative residual means no pair ties. Otherwise `A_k ≥ max(alo_k, blo_k − r_k)` and
+  box gaps. When the
+  squared box gap equals `best.distance`, `r_k` is the gap on axis `k`, so the facing box face bounds the coordinate
+  exactly and no root is taken. A negative residual means no pair ties. Otherwise `A_k ≥ max(alo_k, blo_k − r_k)` and
   `B_k ≥ max(blo_k, alo_k − r_k)` with `r_k` the residual's square root rounded up, and `r_k = 0` when the residual
   is exactly 0, as on two flush parallel faces: a long triangle whose own box starts left of the witness is still
   ruled out by the facing box's corner. A corner pair not before `best`'s witness leaves G6's witness and the
@@ -387,6 +390,7 @@ and record the result per guard in the PR description.
 | `TestRe6018fb25a58f9db` (8) | the nonfinite-axis skip (expect a panic at large scales); strict `>` in the filter replaced by `>=`. |
 | `TestRdf61fb472bc03732` (K4 tie skip) | a corner-order tie-break among equal heap `lower` values (expect the one-pair cap to fail). |
 | `TestRf973400224c56c7a` (K4 tie skip) | the slot-pair tie skip; the axis-filter tie skip; the facing corner `max(alo_k, blo_k)` at zero residual; the room `r_k` at positive residual; the corner rule in the box skip; the corner rule in the axis-filter tie skip. The sweeps above catch the exact box-gap compare and `r_k` replaced by 0. The node-pair tie skip and the strictly-farther shortcut save work, not pair tests, so no pair cap sees them. The negative-residual return keeps a negative residual out of the square root; with both skips running, no pair reaches it. |
+| `TestR491ff8943b1aa217` (K4 tie skip) | the facing box face at an exact box gap; the candidate tie skip in `trianglePairWithin`. |
 
 | Gallery test (`internal/meshgap`) | decad-test destination | Adaptation |
 |---|---|---|
