@@ -89,7 +89,7 @@ type recordPairing struct {
 func pairPayload(ctx context.Context, pl *Payload, work0, work1 *freeform.FreeformWork, placement bool) (recordPairing, error) {
 	pl.RaiseReconstructionLimit(work0, work1)
 
-	offsets, walks0, walks1, target, err := loftmesh.ValidateLoftRecords(pl.Profile0, pl.Profile1, pl.Plane0, pl.Plane1, pl.Alignment, pl.RecordArea, work0, work1)
+	offsets, walks0, walks1, target, err := loftmesh.ValidateLoftRecords(pl.Profile0, pl.Profile1, pl.Plane0, pl.Plane1, pl.Alignment, pl.RecordArea, work0, work1, ctx.Err)
 	if err != nil {
 		return recordPairing{}, err
 	}

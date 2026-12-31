@@ -151,19 +151,22 @@ func identicalPair(seg0, seg1 sectionrecord.CurveSegment, w0, w1 survey2d.Segmen
 // aheadLengths computes, on several goroutines, the arc-length brackets of the
 // free-form segments ValidateRecordWalks is about to walk. Its walks are thrown
 // away: a walk fills freeform's process-wide bracket cache, so the walk made in
-// record order reads the bracket there. Each runs on a copy of a counter, so
+// record order reads the bracket there; that cache locks itself and keys each
+// bracket on the exact controls. Each runs on a copy of a counter, so
 // ValidateRecordWalks charges and refuses as it does without this.
 type aheadLengths struct {
 	segments []sectionrecord.CurveSegment // the segments to walk, in walk order
 	workers  int
-	at       int // how many of segments the caller has reached
-	walked   int // how many of segments a batch has covered
+	at       int          // how many of segments the caller has reached
+	walked   int          // how many of segments a batch has covered
+	poll     func() error // reports a cancelled build; nil when it cannot be
+	stopped  bool         // poll has failed, so no further batch starts
 }
 
 // newAheadLengths collects the free-form segments that ValidateRecordWalks
 // resolves, in its order: each of loops0, then its partner in loops1 unless the
 // first walk serves it. It returns nil when there is nothing to gain.
-func newAheadLengths(loops0, loops1 []sectionrecord.LoopRecord, offsets []int, work0, work1 *freeform.FreeformWork) *aheadLengths {
+func newAheadLengths(loops0, loops1 []sectionrecord.LoopRecord, offsets []int, work0, work1 *freeform.FreeformWork, poll func() error) *aheadLengths {
 	if work0 == nil || work1 == nil || work0 == work1 {
 		return nil
 	}
@@ -184,12 +187,13 @@ func newAheadLengths(loops0, loops1 []sectionrecord.LoopRecord, offsets []int, w
 	if workers < 2 {
 		return nil
 	}
-	return &aheadLengths{segments: segments, workers: workers}
+	return &aheadLengths{segments: segments, workers: workers, poll: poll}
 }
 
 // reach is called before the walk of seg on work. At the first segment of a
 // batch it walks the batch, at most one segment per worker, so a refused loft
-// costs at most one batch of extra walks.
+// costs at most one batch of extra walks. It starts no walk once poll has
+// failed.
 func (a *aheadLengths) reach(seg sectionrecord.CurveSegment, work *freeform.FreeformWork) {
 	if a == nil || !splinebezier.IsFreeformSegment(seg) {
 		return
@@ -200,12 +204,15 @@ func (a *aheadLengths) reach(seg sectionrecord.CurveSegment, work *freeform.Free
 	}
 	batch := a.segments[a.walked:min(a.walked+a.workers, len(a.segments))]
 	a.walked += len(batch)
+	if !a.stopped && a.poll != nil {
+		a.stopped = a.poll() != nil
+	}
 	// The caller walks a single segment just as fast.
-	if len(batch) < 2 {
+	if a.stopped || len(batch) < 2 {
 		return
 	}
 	start := *work
-	_, _ = orderedwork.Each(len(batch), a.workers, 1, nil, func(n int) error {
+	_, _ = orderedwork.Each(len(batch), a.workers, 1, a.poll, func(n int) error {
 		trial := start
 		// A refusal is met again, and reported, by the walk in record order.
 		_, _ = boundarywalk.WalkOf(batch[n], &trial)

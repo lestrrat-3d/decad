@@ -753,7 +753,8 @@ wastes at most that one batch. No batch starts once the build is cancelled.
 `ValidateRecordWalks` computes the free-form segments' arc-length brackets the
 same way before it walks them in record order (`aheadLengths`): those walks
 run on copies of the counters and only fill `freeform`'s bracket cache. Neither
-step starts a goroutine under two workers.
+step starts a goroutine under two workers, and neither starts a batch once the
+build is cancelled.
 The generator refuses S15 when its proven lower bound on cells exceeds its
 allowance; a circular pair refuses when its settled count does. S14 still
 refuses a non-finite sagitta, speed or matched-departure bound, and S16 waits

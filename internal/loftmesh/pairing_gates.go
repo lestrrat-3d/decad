@@ -26,7 +26,9 @@ import (
 // counters before area integration; this gate preserves them. Placement and
 // other re-evaluations arrive with fresh counters and raise here. The raise
 // covers the walks' length brackets and the station walk that follows.
-func ValidateLoftRecords(p0, p1 momentinput.Profile, pl0, pl1 sectionrecord.PlaneRecord, alignment []int, recordArea [2]float64, work0, work1 *freeform.FreeformWork) ([]int, [][]survey2d.SegmentWalk, [][]survey2d.SegmentWalk, float64, error) {
+//
+// poll is ValidateRecordWalks'.
+func ValidateLoftRecords(p0, p1 momentinput.Profile, pl0, pl1 sectionrecord.PlaneRecord, alignment []int, recordArea [2]float64, work0, work1 *freeform.FreeformWork, poll func() error) ([]int, [][]survey2d.SegmentWalk, [][]survey2d.SegmentWalk, float64, error) {
 	p := uint64(len(p0.Outer.Segments))
 	for _, hole := range p0.Holes {
 		p += uint64(len(hole.Segments))
@@ -36,7 +38,7 @@ func ValidateLoftRecords(p0, p1 momentinput.Profile, pl0, pl1 sectionrecord.Plan
 			work.RaiseLimit(StationWorkLimit(work.Spent, p))
 		}
 	}
-	offsets, walks0, walks1, err := ValidateRecordWalks(p0, p1, pl0, pl1, alignment, work0, work1)
+	offsets, walks0, walks1, err := ValidateRecordWalks(p0, p1, pl0, pl1, alignment, work0, work1, poll)
 	if err != nil {
 		return nil, nil, nil, 0, err
 	}
@@ -56,6 +58,10 @@ func ValidateLoftRecords(p0, p1 momentinput.Profile, pl0, pl1 sectionrecord.Plan
 // recorded segment order — NOT rotated by the alignment offset, which stays
 // applied at PairRecords' own point of use, exactly as it is here for S3's
 // own check.
+//
+// poll, when non-nil, reports a cancelled build. It only stops the walks made
+// ahead (aheadLengths): the walks in record order, and so the answer, never
+// depend on it.
 //
 // Each segment is walked exactly ONCE, at the SAME point in the SAME
 // interleaved per-segment order this gate has always used — walk p0's
@@ -78,7 +84,7 @@ func ValidateLoftRecords(p0, p1 momentinput.Profile, pl0, pl1 sectionrecord.Plan
 // pair refuses with SameKindGate's sentinel. Testing after BOTH sides are
 // resolved preserves PRECEDENCE: the first (i, j) whose
 // pair fails is still the first refusal reported, in walk order.
-func ValidateRecordWalks(p0, p1 momentinput.Profile, pl0, pl1 sectionrecord.PlaneRecord, alignment []int, work0, work1 *freeform.FreeformWork) ([]int, [][]survey2d.SegmentWalk, [][]survey2d.SegmentWalk, error) {
+func ValidateRecordWalks(p0, p1 momentinput.Profile, pl0, pl1 sectionrecord.PlaneRecord, alignment []int, work0, work1 *freeform.FreeformWork, poll func() error) ([]int, [][]survey2d.SegmentWalk, [][]survey2d.SegmentWalk, error) {
 	if len(p0.Holes) != len(p1.Holes) {
 		return nil, nil, nil, fmt.Errorf(`%w: the two profiles have %d and %d holes; a loft has no positional pairing for a hole-count mismatch`,
 			decaderr.ErrUnsupported, len(p0.Holes), len(p1.Holes))
@@ -112,7 +118,7 @@ func ValidateRecordWalks(p0, p1 momentinput.Profile, pl0, pl1 sectionrecord.Plan
 
 	walks0 := make([][]survey2d.SegmentWalk, loopCount)
 	walks1 := make([][]survey2d.SegmentWalk, loopCount)
-	ahead := newAheadLengths(loops0, loops1, offsets, work0, work1)
+	ahead := newAheadLengths(loops0, loops1, offsets, work0, work1, poll)
 	for i := range loops0 {
 		n := len(loops0[i].Segments)
 		off := offsets[i]
