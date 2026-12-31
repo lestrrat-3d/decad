@@ -1010,6 +1010,12 @@ func (w *work) checkBaseClear(fl faceLoops, li int, path []int, entries []chainE
 			if k == li && (closed || skip[a] || skip[b]) {
 				continue
 			}
+			// A gap is never negative, so with margin + allow at least tP no
+			// segment can consume the face. fits keeps the first refusal it
+			// cannot decide, so once it holds one the scan can change nothing.
+			if w.unclear != nil && margin+allow >= tP {
+				return nil
+			}
 			gap := math.Inf(1)
 			for j := range nseg {
 				c, d := path[j], path[(j+1)%len(path)]
