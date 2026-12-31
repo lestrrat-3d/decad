@@ -532,6 +532,9 @@ func topologyMesh(r *reader, t Topology) (Mesh, error) {
 	}
 	chains := make([][]int, len(t.Edges))
 	for k, edge := range t.Edges {
+		if r.seams[edge.Entity] {
+			continue
+		}
 		s, ok := r.samples[edge.Entity]
 		if !ok {
 			return Mesh{}, fmt.Errorf("%w: edge #%d was not sampled", ErrMalformed, edge.Entity)

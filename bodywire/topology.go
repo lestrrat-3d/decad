@@ -185,7 +185,8 @@ func (t *Tessellation) Mesh() *decad.MeshBody { return t.mesh }
 // TriangleFaces is parallel to Mesh().Triangles(); nil when the body has no faces.
 func (t *Tessellation) TriangleFaces() []*Face { return slices.Clone(t.triangleFaces) }
 
-// EdgeVertices lists Mesh().Vertices() indices along e from start to end; nil for an edge of another body.
+// EdgeVertices lists Mesh().Vertices() indices along e from start to end. It is nil for an edge of another body, and
+// for the seam of a sphere cap, an edge that a face walks out and back and that bounds nothing.
 func (t *Tessellation) EdgeVertices(e *Edge) []int {
 	if e == nil || t.edgeVertices == nil || e.body != t.body {
 		return nil

@@ -14,10 +14,12 @@ import (
 // carries its circle and its signed sweep about circle.f.z in the walk direction;
 // a line has a nil circle and no sweep.
 type walkedEdge struct {
-	id     int
-	points []r3.Vec
-	circle *circleGeom
-	sweep  float64
+	id int
+	// from and to are the VERTEX_POINTs the walk begins and ends at, 0 where the edge names none.
+	from, to int
+	points   []r3.Vec
+	circle   *circleGeom
+	sweep    float64
 }
 
 // loopEdges reads a FACE_OUTER_BOUND or FACE_BOUND whose loop is an EDGE_LOOP into
@@ -63,6 +65,7 @@ func (r *reader) loopEdges(boundValue stepread.Value) ([]walkedEdge, error) {
 			return nil, err
 		}
 		w := walkedEdge{id: edge.ID, points: s.points, circle: s.circle, sweep: s.sweep}
+		w.from, w.to = edgeVertices(edge)
 		if orientation, _ := oe.Params[4].(stepread.Enum); orientation == "F" {
 			w = w.reversed()
 		}
@@ -77,9 +80,16 @@ func (r *reader) loopEdges(boundValue stepread.Value) ([]walkedEdge, error) {
 	return out, nil
 }
 
+// edgeVertices is the entity ids of an EDGE_CURVE's start and end vertex.
+func edgeVertices(edge stepread.Entity) (int, int) {
+	from, _ := edge.Params[1].(stepread.Ref)
+	to, _ := edge.Params[2].(stepread.Ref)
+	return int(from), int(to)
+}
+
 // reversed is the edge walked the other way.
 func (e walkedEdge) reversed() walkedEdge {
 	points := slices.Clone(e.points)
 	slices.Reverse(points)
-	return walkedEdge{id: e.id, points: points, circle: e.circle, sweep: -e.sweep}
+	return walkedEdge{id: e.id, from: e.to, to: e.from, points: points, circle: e.circle, sweep: -e.sweep}
 }

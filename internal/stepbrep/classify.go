@@ -230,6 +230,7 @@ func (r *reader) edgeEnds(edge stepread.Entity) (walkedEdge, error) {
 		return walkedEdge{}, err
 	}
 	w := walkedEdge{id: edge.ID, points: []r3.Vec{start, end}}
+	w.from, w.to = edgeVertices(edge)
 	curve, err := edgeCurve(r.m, edge.Params[3])
 	if err != nil {
 		return walkedEdge{}, err
@@ -479,12 +480,40 @@ func (c *classifier) sphere(f, surface stepread.Entity, class FaceClass, walked 
 			return class, nil
 		}
 	}
+	capped, err := c.sphereCap(f, class, edges, radius)
+	if err == nil {
+		return capped, nil
+	}
+	// A seam walked out and back is left out of a loop refused as written (cutSeam).
+	at, rest, ok := cutSeam(ws, radius)
+	if !ok {
+		return FaceClass{}, err
+	}
+	rim := make([]classifyEdge, len(rest))
+	for i, k := range rest {
+		rim[i] = edges[k]
+	}
+	capped, rimErr := c.sphereCap(f, class, rim, radius)
+	if rimErr != nil {
+		return FaceClass{}, err
+	}
+	circle := rim[0].walked.circle
+	if !seamEntersCap(ws[at], circle.f.o, circle.f.z.Scale(float64(capped.CapSign)), radius) {
+		return FaceClass{}, err
+	}
+	return capped, nil
+}
+
+// sphereCap classifies a sphere face whose edges are arcs of one circle that together go once round it.
+func (c *classifier) sphereCap(f stepread.Entity, class FaceClass, edges []classifyEdge, radius float64) (FaceClass, error) {
 	eps := 1e-7 * math.Max(1, radius)
-	for _, e := range ws {
-		if e.circle == nil {
+	first := edges[0].walked.circle
+	for _, e := range edges {
+		w := e.walked
+		if w.circle == nil {
 			return FaceClass{}, fmt.Errorf("%w: face #%d is a sphere cap bounded by a line, which is not measured", decaderr.ErrUnsupported, f.ID)
 		}
-		if e.circle.f.o.Sub(ws[0].circle.f.o).Len() > eps || math.Abs(e.circle.radius-ws[0].circle.radius) > eps {
+		if w.circle.f.o.Sub(first.f.o).Len() > eps || math.Abs(w.circle.radius-first.radius) > eps {
 			return FaceClass{}, fmt.Errorf("%w: the edges of face #%d do not lie on one circle", decaderr.ErrUnsupported, f.ID)
 		}
 	}

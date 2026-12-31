@@ -66,6 +66,9 @@ type reader struct {
 	faces  int
 	// sense is the face-sense sum, one for every face to reuse its storage.
 	sense proof.DyAcc
+	// seams holds the EDGE_CURVEs left out of a sphere cap's rim (seamlessRing).
+	// They bound nothing, so the mesh holds no chain of vertices along them.
+	seams map[int]bool
 	// angleUnit is planeAngleUnit's size in radians, zero until a cone is read.
 	angleUnit float64
 }
