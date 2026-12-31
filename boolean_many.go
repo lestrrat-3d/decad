@@ -113,6 +113,9 @@ func unionManyBodies(ctx context.Context, d *Document, ref producerID, operands 
 		if partial {
 			body.keepChainMesh(ctx, d, ref, operands)
 			body.spare.finer = finer
+			// Later Booleans and copies of a record of groups read that mesh, so they answer as they did before the
+			// groups joined exactly.
+			body.spare.booleans = body.apartSolids()
 		}
 		return body, span, ctx.Err()
 	}
