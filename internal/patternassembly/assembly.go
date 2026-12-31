@@ -293,8 +293,8 @@ func Group(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (st
 }
 
 // ParallelGroup is Group for a circular pattern that misses KeepsFrame only
-// because Axis, though exactly parallel to the placed sweep, is not
-// bit-identical to the rounded normal. It answers for a prism or a prism group
+// because Axis is not bit-identical to the rounded normal, though the in-plane
+// turn is exactly the world turn (patternrecord.Spec.TurnsExactly). It answers for a prism or a prism group
 // alone. A miss, or a proof that is unsupported here, leaves the pattern to
 // placed copies, so no other result changes.
 func ParallelGroup(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (stackedrecord.Payload, bool, error) {
@@ -302,7 +302,7 @@ func ParallelGroup(ctx context.Context, rp patternrecord.Spec, payload topo.Payl
 		return stackedrecord.Payload{}, false, nil
 	}
 	frame, xform, regions, ok := frameOf(payload)
-	if !ok || !rp.Circular || !patternrecord.AlongSweep(rp.Axis, frame, xform) {
+	if !ok || !rp.TurnsExactly(frame, xform) {
 		return stackedrecord.Payload{}, false, nil
 	}
 	if ok, err := keepableSegments(proofbound.NewWorkBudget(ctx), regions); err != nil || !ok {

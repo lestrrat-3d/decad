@@ -480,8 +480,13 @@ that applies:
    identity. A frame normal is unit only to rounding, so `Axis` can miss §4.3's
    bit-identical test and still have the sweep's direction.
    `patternassembly.ParallelGroup` takes such a prism or prism group here when
-   `Axis` is exactly parallel to the exact sweep `R·N` (zero exact cross
-   product, either sense, any length). Its misses, `PatternCopies` and every
+   the in-plane turn is exactly the world turn. `patternrecord.Spec.TurnsExactly`
+   decides that with exact arithmetic on the placed axes: `Axis` is parallel to
+   the sweep `R·N` (either sense, any length); `R·U` and `R·V` are perpendicular
+   to it and to each other, and equally long; and the placed origin lies on the
+   pattern's axis line, or `R·U` has length 1. A parallel axis alone is not
+   enough, because a held basis is orthonormal only to rounding and a turn in it
+   can then miss the world turn by an uncharged amount. Its misses, `PatternCopies` and every
    multi-slab stack keep placed copies: moving the record would widen the bounds
    of separate copies and of some overlapping rings.
 2. **Proven pairwise disjoint, any other receiver**: `ErrUnsupported` in this

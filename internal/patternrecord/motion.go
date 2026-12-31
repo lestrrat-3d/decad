@@ -29,16 +29,42 @@ func Perpendicular(dir, normal r3.Vec) bool {
 	return ratVecDot(ratVecOf(dir), ratVecOf(normal)).Sign() == 0
 }
 
-// AlongSweep reports that axis is exactly parallel to the placed sweep of
-// frame, in either sense and at any length.
-func AlongSweep(axis r3.Vec, frame r3.Frame, xform r3.Transform) bool {
-	return proofarith.DvIsZero(proofarith.DvCross(proofarith.DyVec(axis), placedSweep(frame, xform)))
+// TurnsExactly reports that a circular pattern's in-plane turn of the held
+// section is, after placement, exactly the world turn about Axis. It decides
+// four facts with exact arithmetic on the placed axes U and V, the placed sweep
+// N and the vector C from the placed origin to Center:
+//
+//   - Axis is parallel to N, in either sense and at any length, so the turn
+//     fixes the sweep.
+//   - U and V are perpendicular to N, so the turn keeps the section plane.
+//   - U and V are perpendicular to each other and equally long, so the local
+//     turn and the world turn are the same map at any common length.
+//   - C is parallel to Axis, or U and V have length 1, so the local centre
+//     CircularMotion reads as (C·U, C·V) lies on the axis.
+//
+// A frame is orthonormal only to rounding, so none of these follows from the
+// others. The held coordinates' rounding stays CircularMotion's charge.
+func (rp Spec) TurnsExactly(frame r3.Frame, xform r3.Transform) bool {
+	axis := proofarith.DyVec(rp.Axis)
+	if !rp.Circular || !proofarith.DvIsZero(proofarith.DvCross(axis, placedDir(frame.N(), xform))) {
+		return false
+	}
+	u, v := placedDir(frame.U(), xform), placedDir(frame.V(), xform)
+	if !proofarith.DvDot(u, axis).IsZero() || !proofarith.DvDot(v, axis).IsZero() || !proofarith.DvDot(u, v).IsZero() {
+		return false
+	}
+	square := proofarith.DvDot(u, u)
+	if proofarith.DyCmp(square, proofarith.DvDot(v, v)) != 0 {
+		return false
+	}
+	rel := proofarith.DvSub(proofarith.DyVec(rp.Center), proofarith.DvTransform(xform, proofarith.DyVec(frame.Origin())))
+	return proofarith.DyCmp(square, proofarith.DyInt(1)) == 0 || proofarith.DvIsZero(proofarith.DvCross(rel, axis))
 }
 
-// placedSweep is the exact image of the held frame normal under the placement's
+// placedDir is the exact image of a held direction under the placement's
 // linear part.
-func placedSweep(frame r3.Frame, xform r3.Transform) proofarith.DyV3 {
-	return proofarith.DvSub(proofarith.DvTransform(xform, proofarith.DyVec(frame.N())),
+func placedDir(dir r3.Vec, xform r3.Transform) proofarith.DyV3 {
+	return proofarith.DvSub(proofarith.DvTransform(xform, proofarith.DyVec(dir)),
 		proofarith.DyVec(xform.Translation()))
 }
 
@@ -158,7 +184,7 @@ func (rp Spec) CircularMotion(frame r3.Frame, xform r3.Transform, i int) PointMo
 	rel := ratVec{new(big.Rat).Sub(c[0], o[0]), new(big.Rat).Sub(c[1], o[1]), new(big.Rat).Sub(c[2], o[2])}
 	cu, cv := ratVecDot(rel, u), ratVecDot(rel, v)
 	sense := int64(1)
-	if proofarith.DvDot(proofarith.DyVec(rp.Axis), placedSweep(frame, xform)).Sign() < 0 {
+	if proofarith.DvDot(proofarith.DyVec(rp.Axis), placedDir(frame.N(), xform)).Sign() < 0 {
 		sense = -sense
 	}
 	if xform.IsReflection() {

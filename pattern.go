@@ -304,8 +304,8 @@ func composePatternMotion(source, motion r3.Transform) (r3.Transform, error) {
 // retires b (agent-docs/mirror-pattern-design.md §4.3, §6.1). Its gates are
 // PatternCopies'. The instances combine by the first rule that applies:
 //
-//  1. A straight prism or a prism group on the frame-keeping arm, or turned
-//     about an axis exactly parallel to its sweep at any length, whose
+//  1. A straight prism or a prism group on the frame-keeping arm, or whose
+//     turn in its own section plane is exactly the pattern's turn, whose
 //     instances sketch proves pairwise disjoint becomes one prism group: a
 //     one-slab stacked prism holding every instance's regions on the
 //     receiver's frame and interval. No boolean runs. Instances that touch
