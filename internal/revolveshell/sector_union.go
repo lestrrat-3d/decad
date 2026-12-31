@@ -73,7 +73,8 @@ func sectorUnionManyAt(ctx context.Context, env topo.Env,
 				}
 				sources = append(sources, placed)
 			}
-			if _, err := sectorGroups(cert, sources); err != nil {
+			grouping, err := sectorGroups(cert, sources)
+			if err != nil {
 				return nil, true, err
 			}
 			ceiling = min(ceiling, SectorJoinDefaultCeiling)
@@ -81,7 +82,7 @@ func sectorUnionManyAt(ctx context.Context, env topo.Env,
 				return nil, true, fmt.Errorf("%w: sector join ceiling %g mm admits no mesh",
 					decaderr.ErrUnsupported, ceiling)
 			}
-			body, err := buildSectorsJoin(ctx, env, cert, sources, ceiling)
+			body, err := buildSectorsJoin(ctx, env, cert, sources, grouping, ceiling)
 			return body, true, err
 		}
 	}
@@ -186,12 +187,12 @@ func NextSectorUnion(ctx context.Context, op meshbool.OperationKind,
 	sectors = append(sectors, record.First)
 	sectors = append(sectors, record.Placed...)
 	sectors = append(sectors, p)
-	if !RevolveSectorSourcesSeparate(sectors, axis) {
-		if _, err := sectorGroups(record.Certificate, sectors); err != nil {
-			return nil, false, nil //nolint:nilerr // The mesh Boolean may still join a set this route declines.
-		}
+	// A nil grouping leaves the error of a separate set to the join below.
+	grouping, err := sectorGroups(record.Certificate, sectors)
+	if err != nil && !RevolveSectorSourcesSeparate(sectors, axis) {
+		return nil, false, nil //nolint:nilerr // The mesh Boolean may still join a set this route declines.
 	}
 	body, err := buildSectorsJoin(ctx, env,
-		record.Certificate, sectors, RecordCeiling(record))
+		record.Certificate, sectors, grouping, RecordCeiling(record))
 	return declineCharged(ctx, ChargedJoin(record))(body, true, err)
 }
