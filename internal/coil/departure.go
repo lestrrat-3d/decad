@@ -13,7 +13,10 @@ import (
 // unreduced and reduced or rounded once at its end.
 type fraction struct{ num, den *big.Int }
 
-func fractionOf(x *big.Rat) fraction { return fraction{x.Num(), x.Denom()} }
+// fractionOf copies x's two integers, so a fraction never aliases a rational.
+func fractionOf(x *big.Rat) fraction {
+	return fraction{new(big.Int).Set(x.Num()), new(big.Int).Set(x.Denom())}
+}
 
 func (a fraction) mul(b fraction) fraction {
 	return fraction{new(big.Int).Mul(a.num, b.num), new(big.Int).Mul(a.den, b.den)}
