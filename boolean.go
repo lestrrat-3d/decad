@@ -799,7 +799,8 @@ func booleanApart(ctx context.Context, op meshbool.OperationKind, x, y *Body, re
 	if cfg != (booleanConfig{}) || !x.apartSolids() && !y.apartSolids() || !d.defersBoolean(ctx) {
 		return nil, nil //nolint:nilnil // the caller takes the ordinary route
 	}
-	if x.cut != nil && x.cut.exact || y.cut != nil && y.cut.exact || x.meshRead() || y.meshRead() { // they read the cuts
+	if x.cut != nil && x.cut.exact || y.cut != nil && y.cut.exact || x.meshRead() || y.meshRead() || // they read the cuts
+		x.spare != nil && x.spare.booleans || y.spare != nil && y.spare.booleans { // and they read the meshes
 		return nil, nil //nolint:nilnil // as above
 	}
 	evalCtx, err := d.evalContext(ctx)

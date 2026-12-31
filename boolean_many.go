@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -86,6 +87,16 @@ func commitUnionMany(ctx context.Context, d *Document, operands []*Body, body *B
 // identities it used. It commits nothing and checks no cancellation after the
 // last route, so the caller does.
 func unionManyBodies(ctx context.Context, d *Document, ref producerID, operands []*Body) (*Body, producerID, error) {
+	// The routes pick by what the operands are, so a record of groups is read as its mesh before any route, as a
+	// pair Boolean reads it (readClipped). The caller still commits the bodies it was given.
+	operands = slices.Clone(operands)
+	for i := range operands {
+		if operands[i].spare != nil && operands[i].spare.booleans {
+			if err := readClipped(ctx, &operands[i]); err != nil {
+				return nil, 0, err
+			}
+		}
+	}
 	body, span, err := unionManyRoutes(ctx, d, ref, operands)
 	if err == nil || !errors.Is(err, ErrUnsupported) {
 		return body, span, err
@@ -113,6 +124,9 @@ func unionManyBodies(ctx context.Context, d *Document, ref producerID, operands 
 		if partial {
 			body.keepChainMesh(ctx, d, ref, operands)
 			body.spare.finer = finer
+			// Later Booleans and copies of a record of groups read that mesh, so they answer as they did before the
+			// groups joined exactly.
+			body.spare.booleans = body.apartSolids()
 		}
 		return body, span, ctx.Err()
 	}

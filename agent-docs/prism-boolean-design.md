@@ -1105,21 +1105,28 @@ output may be analytic or faceted according to the pair evaluator; every pair
 must pass its existing boundary and occupied-volume proof.
 
 Where a pair of the left-to-right fold first needs a mesh, warns or refuses,
-and the one stack (stacked §2.2) misses too, the fold is tried once more in
-another order: each step takes the first remaining operand whose held box meets
-the held box of an operand already joined. The accepted input class is the
-fold's own, prisms and straight-source Lofts, and the order depends only on
-their held boxes. The retry is kept only where every pair is exact, warns
-nothing and keeps no mesh beside its record (no `Partial`, `BlendOnMesh` or
-`MitreOnMesh`); it writes to its own copies of those flags, so an abandoned
-retry changes nothing. The bodies otherwise join as given. It does not run
-where that order is the given one, where some operand's box meets no other's in
-turn, or for more than 64 operands, which bounds the order search to under
-44,000 box comparisons, and the search polls the context at every step. Union
-is associative and commutative on regularized sets, so both orders denote one
-set. So `Union(A, B, C)` with A apart from B and C meeting both builds what
-`Union(A, C, B)` builds, names and edge readings included. A miss costs at most
-n-1 pair attempts beyond the fold.
+and the one stack (stacked §2.2) misses too, the fold is tried once more over
+groups: the operands whose held boxes are linked by meeting make one group, and
+within a group each step takes the first remaining operand whose held box meets
+the held box of one already in it. Each group joins left to right, and two or
+more joined groups become one record of solids that are apart (Part L). The
+accepted input class is the fold's own, prisms and straight-source Lofts, and
+the groups depend only on their held boxes. The retry is kept only where every
+pair is exact, warns nothing and keeps no mesh beside its record (no `Partial`,
+`BlendOnMesh` or `MitreOnMesh`) and the record proves the groups apart; it
+writes to its own copies of those flags, so an abandoned retry changes nothing.
+A record of groups keeps the recipe of the ordinary result beside it. Every
+later Boolean and copy reads that mesh, as does any other operation that refuses
+the record (Part G §3 "Operations that cannot read the record"), and the
+recipe's own build makes no groups. Readings of the body itself stay the
+record's. The bodies otherwise join as given. It does not run where there is one group in
+the given order, where displaced round prisms make more than one group (Part G
+§3 may build them in one stack), or for more than 64 operands, which bounds the
+grouping to under 44,000 box comparisons, and the search polls the context at
+every step. Union is associative and commutative on regularized sets, so every
+such grouping denotes one set. So `Union(A, B, C)` with A apart from B and C
+meeting both builds what `Union(A, C, B)` builds, names and edge readings
+included. A miss costs at most n-1 pair attempts beyond the fold.
 
 ### 4.8 Joining in halves
 
