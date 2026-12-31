@@ -53,7 +53,7 @@ func (r *reader) loopEdges(boundValue stepread.Value) ([]walkedEdge, error) {
 		if err != nil {
 			return nil, err
 		}
-		if oe.Name != "ORIENTED_EDGE" || len(oe.Params) < 5 {
+		if oe.Name != entityOrientedEdge || len(oe.Params) < 5 {
 			return nil, fmt.Errorf("%w: #%d is not an ORIENTED_EDGE", ErrMalformed, oe.ID)
 		}
 		edge, err := r.entity(oe.Params[3], "edge")
@@ -84,7 +84,8 @@ func (r *reader) loopEdges(boundValue stepread.Value) ([]walkedEdge, error) {
 }
 
 // loopCloses refuses an EDGE_LOOP whose oriented edges do not each end where the next one starts, the last where the
-// first one does: the same VERTEX_POINT, or one at exactly the same coordinates. A reader that took the edges one by
+// first one does: the same VERTEX_POINT, or one at exactly the same coordinates, compared in the file's own unit, since
+// the conversion to millimetres can round two coordinates into one. A reader that took the edges one by
 // one would close such a gap with a chord the file does not state, or count the loop as going all the way round. A
 // FACE_BOUND's orientation walks the whole loop backwards and moves no join, so it is not read here.
 func (r *reader) loopCloses(loop int, refs stepread.List) error {
@@ -94,7 +95,7 @@ func (r *reader) loopCloses(loop int, refs stepread.List) error {
 		if err != nil {
 			return err
 		}
-		if oe.Name != "ORIENTED_EDGE" || len(oe.Params) < 5 {
+		if oe.Name != entityOrientedEdge || len(oe.Params) < 5 {
 			return fmt.Errorf("%w: #%d is not an ORIENTED_EDGE", ErrMalformed, oe.ID)
 		}
 		edge, err := r.entity(oe.Params[3], "edge")
@@ -116,11 +117,11 @@ func (r *reader) loopCloses(loop int, refs stepread.List) error {
 				continue
 			}
 		}
-		p, err := r.vertexPosition(to)
+		p, err := r.vertexInFileUnits(to)
 		if err != nil {
 			return err
 		}
-		q, err := r.vertexPosition(from)
+		q, err := r.vertexInFileUnits(from)
 		if err != nil {
 			return err
 		}

@@ -556,6 +556,11 @@ func (r *reader) entity(v stepread.Value, name string) (stepread.Entity, error) 
 
 // point is a position in millimetres.
 func (r *reader) point(v stepread.Value) (r3.Vec, error) {
+	return r.pointAt(v, r.scale)
+}
+
+// pointAt is the CARTESIAN_POINT v with its coordinates multiplied by scale.
+func (r *reader) pointAt(v stepread.Value, scale float64) (r3.Vec, error) {
 	e, err := r.entity(v, "point")
 	if err != nil {
 		return r3.Vec{}, err
@@ -563,7 +568,7 @@ func (r *reader) point(v stepread.Value) (r3.Vec, error) {
 	if e.Name != "CARTESIAN_POINT" || len(e.Params) < 2 {
 		return r3.Vec{}, fmt.Errorf("%w: #%d is not a CARTESIAN_POINT", ErrMalformed, e.ID)
 	}
-	return r.coords(e.Params[1], e.ID, r.scale)
+	return r.coords(e.Params[1], e.ID, scale)
 }
 
 func (r *reader) coords(v stepread.Value, id int, scale float64) (r3.Vec, error) {
@@ -695,7 +700,7 @@ func (r *reader) orientedEdgePoints(v stepread.Value) ([]r3.Vec, error) {
 	if err != nil {
 		return nil, err
 	}
-	if oe.Name != "ORIENTED_EDGE" || len(oe.Params) < 5 {
+	if oe.Name != entityOrientedEdge || len(oe.Params) < 5 {
 		return nil, fmt.Errorf("%w: #%d is not an ORIENTED_EDGE", ErrMalformed, oe.ID)
 	}
 	edge, err := r.entity(oe.Params[3], "edge")

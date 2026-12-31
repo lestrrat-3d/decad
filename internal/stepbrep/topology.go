@@ -12,13 +12,14 @@ import (
 
 // Entity names the topology walk and Classify compare against.
 const (
-	entityCircle      = "CIRCLE"
-	entityClosedShell = "CLOSED_SHELL"
-	entityEdgeLoop    = "EDGE_LOOP"
-	entityFaceBound   = "FACE_BOUND"
-	entityVertexPoint = "VERTEX_POINT"
-	entityPolyLoop    = "POLY_LOOP"
-	entityVertexLoop  = "VERTEX_LOOP"
+	entityCircle       = "CIRCLE"
+	entityClosedShell  = "CLOSED_SHELL"
+	entityEdgeLoop     = "EDGE_LOOP"
+	entityFaceBound    = "FACE_BOUND"
+	entityVertexPoint  = "VERTEX_POINT"
+	entityPolyLoop     = "POLY_LOOP"
+	entityVertexLoop   = "VERTEX_LOOP"
+	entityOrientedEdge = "ORIENTED_EDGE"
 
 	entityCylindricalSurface = "CYLINDRICAL_SURFACE"
 	entityConicalSurface     = "CONICAL_SURFACE"
@@ -375,7 +376,7 @@ func (w *topologyWalk) orientedEdge(v stepread.Value) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if oe.Name != "ORIENTED_EDGE" || len(oe.Params) < 5 {
+	if oe.Name != entityOrientedEdge || len(oe.Params) < 5 {
 		return 0, fmt.Errorf("%w: #%d is not an ORIENTED_EDGE", ErrMalformed, oe.ID)
 	}
 	edge, err := w.entity(oe.Params[3], "edge")
