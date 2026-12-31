@@ -219,11 +219,25 @@ func (d *Document) Verify(ctx context.Context, opts ...VerifyOption) (*Report, e
 // verifyHooks are the services Verify takes from the document: the verified
 // mesher, the public Booleans' operand mesher, operation history and handle allocator.
 func verifyHooks(ctx context.Context, d *Document) verifyrun.Hooks {
-	hooks := verifyrun.Hooks{Mesher: verifyPairMesher{}, Draft: verifyAllMesher{}, Operand: pairMeshes{}, Alloc: handleAlloc{}, History: historyProducers{d}}
+	hooks := verifyrun.Hooks{Mesher: verifyPairMesher{}, Draft: verifyAllMesher{}, Operand: pairMeshes{}, Alloc: handleAlloc{}, History: historyProducers{d},
+		PairShape: pairShape}
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
 		hooks.History = foldHistoryProducers{journal}
 	}
 	return hooks
+}
+
+// pairShape is the node Verify's pair work reads of node: the kept mesh of a body whose Booleans read it.
+func pairShape(ctx context.Context, node *topo.Body) (*topo.Body, error) {
+	body := shapeHandle(node)
+	if body == nil || body.spare == nil || !body.spare.booleans {
+		return node, nil
+	}
+	mesh, err := body.shapeOf(ctx, body.spare)
+	if err != nil {
+		return nil, err
+	}
+	return ownNode(mesh), nil
 }
 
 // verifyPairMesher can also borrow a rounded slot's ordinary Cut. It needs
@@ -254,4 +268,5 @@ func (verifyPairMesher) ReadOnCut(node *topo.Body) bool {
 }
 
 // verifyLift maps the node form of a verification report to the root handles.
-var verifyLift = report.RefLift[*topo.Body, *topo.Face, *Body, *Face]{Body: bodyHandle, Face: faceHandle}
+var verifyLift = report.RefLift[*topo.Body, *topo.Face, *Body, *Face]{
+	Body: func(n *topo.Body) *Body { return bodyHandle(n).public() }, Face: faceHandle}

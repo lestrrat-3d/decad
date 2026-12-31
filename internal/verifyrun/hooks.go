@@ -4,6 +4,8 @@
 package verifyrun
 
 import (
+	"context"
+
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -26,6 +28,8 @@ type Hooks struct {
 	Alloc topo.Alloc
 	// History optionally supplies the producer of a Cut result.
 	History boolchain.Source
+	// PairShape, when not nil, is the shape of a body that the pair work reads in place of the node.
+	PairShape func(context.Context, *topo.Body) (*topo.Body, error)
 }
 
 // The verification records of the public report package, with topology nodes

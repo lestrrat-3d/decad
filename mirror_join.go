@@ -75,6 +75,9 @@ func (b *Body) mirroredJoin(ctx context.Context, plane MirrorPlane) (*Body, erro
 	if err := d.requireLive(b); err != nil {
 		return nil, err
 	}
+	if err := askBooleans(ctx, b); err != nil {
+		return nil, err
+	}
 	if err := readOperands(ctx, &b); err != nil {
 		return nil, err
 	}

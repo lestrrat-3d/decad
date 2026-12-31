@@ -1650,9 +1650,10 @@ an ambient assembly context (§4). The zero `Transform{}` is invalid
 (`Transform.IsValid`) and is `ErrDegenerate` (§12). `Transform` checks `ctx` through any
 faceted-payload rebuild and returns its error without changing the document.
 
-`ScaledAt` returns a solid prism or BRep with a curve as a record of the same
-kind where every number of the image is exact, with analytic faces and no mesh
-(evaluator design "Exact record"). The rest of this paragraph states the faceted
+`ScaledAt` returns a solid Revolve, or a solid prism or BRep with a curve, as a
+record of the same kind where every number of the image is exact, with analytic
+faces (evaluator design "Exact record"; "Kept mesh" states which operations
+still read the mesh of the image). The rest of this paragraph states the faceted
 image that every other source takes.
 
 `ScaledAt` retires an authenticated point-loft planar Split slab, a

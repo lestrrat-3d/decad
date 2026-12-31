@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -108,7 +109,11 @@ func Run(ctx context.Context, h Hooks, bodies []*topo.Body, cfg verifyConfig) (*
 	// The pairs box separation does not finish are proven on a bounded
 	// worker pool and folded back in pair order.
 	skip := newPairSkips(cfg.SkippedPairs)
-	jobs, err := verifyPairJobs(ctx, pairBodies, cfg, skip)
+	pairBodies, jobSkip, err := pairShapes(ctx, h, pairBodies, cfg)
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := verifyPairJobs(ctx, pairBodies, cfg, jobSkip)
 	if err != nil {
 		return nil, err
 	}
@@ -149,6 +154,38 @@ func Run(ctx context.Context, h Hooks, bodies []*topo.Body, cfg verifyConfig) (*
 	report.Status = AggregateStatus(report, undecided)
 	return publishReport(req, report.Bodies, report.Interferences, report.Clearances, report.Diagnostics,
 		skip.inOrder(bodies), report.Status, report.Touches), nil
+}
+
+// pairShapes gives each body the shape the pair work reads of it, and the skipped pairs stated over those shapes.
+func pairShapes(ctx context.Context, h Hooks, bodies []*BodyReport, cfg verifyConfig) ([]*BodyReport, pairSkips, error) {
+	if h.PairShape == nil || len(bodies) < 2 {
+		return bodies, newPairSkips(cfg.SkippedPairs), nil
+	}
+	out := make([]*BodyReport, len(bodies))
+	shapes := map[*topo.Body]*topo.Body{}
+	for i, br := range bodies {
+		node, err := h.PairShape(ctx, br.Body)
+		if err != nil {
+			return nil, pairSkips{}, err
+		}
+		out[i] = br
+		if node != br.Body {
+			shapes[br.Body] = node
+			copied := *br
+			copied.Body = node
+			out[i] = &copied
+		}
+	}
+	skipped := slices.Clone(cfg.SkippedPairs)
+	for i := range skipped {
+		if node, ok := shapes[skipped[i].A]; ok {
+			skipped[i].A = node
+		}
+		if node, ok := shapes[skipped[i].B]; ok {
+			skipped[i].B = node
+		}
+	}
+	return out, newPairSkips(skipped), nil
 }
 
 // answerHeldChecks runs the unrun held checks (topo.HeldCheck) of bodies on a
