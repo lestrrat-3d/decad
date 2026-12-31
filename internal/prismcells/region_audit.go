@@ -93,15 +93,26 @@ func (arr *Arrangement) Stable(budget *proofbound.WorkBudget, floor float64) (bo
 		}
 		return auditPair{i: i, j: j, shared: shared}, true
 	}
-	ahead, err := auditAhead(budget, len(edges), pairAt, check)
-	if err != nil {
-		return false, err
-	}
+	// Where the checks may run at once, the candidates are read in windows:
+	// auditAhead checks one window's pairs, then the loop below steps through
+	// that window before the next one is read.
+	parallel := budget.ErrFn != nil && runtime.GOMAXPROCS(0) > 1
+	var ahead []auditResult
+	left, next := 0, 0
 	// The verdict and every budget step are taken here, in pair order, on the
 	// calling goroutine, with or without results computed ahead.
-	next := 0
 	for i := range edges {
 		for j := i + 1; j < len(edges); j++ {
+			if parallel {
+				if left == 0 {
+					var err error
+					if left, ahead, err = auditAhead(budget, len(edges), i, j, pairAt, check); err != nil {
+						return false, err
+					}
+					next = 0
+				}
+				left--
+			}
 			if err := budget.Step(); err != nil {
 				return false, err
 			}
@@ -129,8 +140,14 @@ func (arr *Arrangement) Stable(budget *proofbound.WorkBudget, floor float64) (bo
 	return true, nil
 }
 
-// auditParallelMin is the fewest pairs Stable checks on several goroutines.
-const auditParallelMin = 8
+const (
+	// auditParallelMin is the fewest pairs a window checks on several goroutines.
+	auditParallelMin = 8
+	// auditWindowPairs and auditWindowCandidates end a window: they bound the
+	// pairs and results held, and the work done before its first budget step.
+	auditWindowPairs      = 64
+	auditWindowCandidates = 16 * proofbound.WorkPollInterval
+)
 
 type auditPair struct {
 	i, j   int
@@ -144,31 +161,38 @@ type auditResult struct{ ok, stepped bool }
 // errAuditMiss stops auditAhead's loop at the first pair that misses.
 var errAuditMiss = errors.New("prismcells: stability miss")
 
-// auditAhead runs check over the pairs that need one, on several goroutines.
-// The result holds, in pair order, every pair up to the first miss. It takes no
-// budget step: each check polls budget.Err, one goroutine at a time, when it
-// starts and where it would step. It answers nil where the pairs are to be
-// checked one at a time: too few of them, one processor, or a budget with no
-// poll.
-func auditAhead(budget *proofbound.WorkBudget, edges int, pairAt func(i, j int) (auditPair, bool),
-	check func(p auditPair, budget *proofbound.WorkBudget) (bool, error)) ([]auditResult, error) {
-	if budget.ErrFn == nil || runtime.GOMAXPROCS(0) < 2 {
-		return nil, nil
-	}
-	if err := budget.Err(); err != nil {
-		return nil, err
-	}
-	var pairs []auditPair
-	for i := range edges {
-		for j := i + 1; j < edges; j++ {
-			if p, needed := pairAt(i, j); needed {
-				pairs = append(pairs, p)
+// auditAhead reads the window of candidate pairs that starts at (i, j) and
+// runs check over those that need one, on several goroutines. It answers the
+// window's length in candidates and, in pair order, the result of every pair up
+// to the first miss. The results are nil where the window's pairs are too few,
+// for the caller to check them as it steps. It takes no budget step: it polls
+// budget.Err every proofbound.WorkPollInterval candidates it reads, and each
+// check polls it, one goroutine at a time, when it starts and where it would
+// step.
+func auditAhead(budget *proofbound.WorkBudget, edges, i, j int, pairAt func(i, j int) (auditPair, bool),
+	check func(p auditPair, budget *proofbound.WorkBudget) (bool, error)) (int, []auditResult, error) {
+	pairs := make([]auditPair, 0, auditWindowPairs)
+	read := 0
+	for i < edges && read < auditWindowCandidates && len(pairs) < auditWindowPairs {
+		if j >= edges {
+			i++
+			j = i + 1
+			continue
+		}
+		if read%proofbound.WorkPollInterval == 0 {
+			if err := budget.Err(); err != nil {
+				return 0, nil, err
 			}
 		}
+		if p, needed := pairAt(i, j); needed {
+			pairs = append(pairs, p)
+		}
+		read++
+		j++
 	}
 	workers := orderedwork.EachWorkers(len(pairs), auditParallelMin)
 	if workers < 2 {
-		return nil, nil
+		return read, nil, nil
 	}
 	var mu sync.Mutex
 	poll := func() error {
@@ -196,9 +220,9 @@ func auditAhead(budget *proofbound.WorkBudget, edges int, pairAt func(i, j int) 
 		return nil
 	})
 	if err != nil && !errors.Is(err, errAuditMiss) {
-		return nil, err
+		return 0, nil, err
 	}
-	return results, nil
+	return read, results, nil
 }
 
 // gapAbove reports G > F for two walks with allowances ca and cb:
