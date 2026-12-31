@@ -3137,7 +3137,7 @@ func BoundedFloatError(bs BoundedScalar, held float64) float64 {
 // (translate false) — the shape extrude.go's prism box and revolve.go's
 // revolve box each lift a boundary or sweep extreme through, reading the
 // frame and placement as an exact leaf. It is prismrecord.Payload.PointRound's own
-// rational chain (extrude.go), reduced to the single coefficient a
+// exact chain (extrude.go), reduced to the single coefficient a
 // directional reading needs rather than a whole placed point, and read
 // through a caller-supplied g rather than fixed to a Vec's three components.
 //
@@ -3151,31 +3151,24 @@ func BoundedFloatError(bs BoundedScalar, held float64) float64 {
 // +Inf — an absent bound must never read as a small one
 // (CutDisplacementAllow's own rule).
 func ExactIsometryDotRound(xform r3.Transform, pt, g r3.Vec, translate bool, held float64) float64 {
-	ratOfVec := func(v r3.Vec) [3]*big.Rat {
-		return [3]*big.Rat{proofarith.FloatRat(v.X), proofarith.FloatRat(v.Y), proofarith.FloatRat(v.Z)}
-	}
-	anyNil := func(r [3]*big.Rat) bool { return r[0] == nil || r[1] == nil || r[2] == nil }
-	ptR, gR := ratOfVec(pt), ratOfVec(g)
 	basis := xform.Basis()
-	exR, eyR, ezR := ratOfVec(basis.EX), ratOfVec(basis.EY), ratOfVec(basis.EZ)
-	if anyNil(ptR) || anyNil(gR) || anyNil(exR) || anyNil(eyR) || anyNil(ezR) {
-		return math.Inf(1)
-	}
-	placed := [3]*big.Rat{}
-	for i := range placed {
-		placed[i] = RatAdd(RatMul(exR[i], ptR[0]), RatMul(eyR[i], ptR[1]), RatMul(ezR[i], ptR[2]))
-	}
-	if translate {
-		trR := ratOfVec(xform.Translation())
-		if anyNil(trR) {
+	// A transform that is not finite has no exact value, so the error is unbounded.
+	for _, v := range [5]r3.Vec{pt, g, basis.EX, basis.EY, basis.EZ} {
+		if !FiniteVec(v) {
 			return math.Inf(1)
 		}
-		for i := range placed {
-			placed[i] = RatAdd(placed[i], trR[i])
-		}
 	}
-	exact := RatAdd(RatMul(placed[0], gR[0]), RatMul(placed[1], gR[1]), RatMul(placed[2], gR[2]))
-	return proofarith.RationalFloatError(exact, held)
+	p := proofarith.DyVec(pt)
+	placed := proofarith.DvAdd(proofarith.DvScale(proofarith.DyVec(basis.EX), p[0]),
+		proofarith.DvAdd(proofarith.DvScale(proofarith.DyVec(basis.EY), p[1]), proofarith.DvScale(proofarith.DyVec(basis.EZ), p[2])))
+	if translate {
+		tr := xform.Translation()
+		if !FiniteVec(tr) {
+			return math.Inf(1)
+		}
+		placed = proofarith.DvAdd(placed, proofarith.DyVec(tr))
+	}
+	return proofarith.DyRoundedFloatError(proofarith.DvDot(placed, proofarith.DyVec(g)), held)
 }
 
 // ExactFrameLocalRound proves, over the rationals, the rounding ONE plane-local
