@@ -24,13 +24,18 @@ import (
 // so they enclose both the ideal fillet and the built cut. A reading is
 // published only where it has the smaller bound and agrees with out's held
 // mesh reading. The held readings stay: later operations start from them.
+// A section an earlier blend rewrote or rounded publishes nothing: its recorded
+// corners are not proven to be the ones it denotes.
 func ReadFillet(out *topo.Body, pp prismrecord.Payload, edge *topo.Edge, radius float64, tool prismrecord.Payload) {
+	if pp.BlendKind != "" || pp.Rounded != nil || pp.Carriers != nil || prismrecord.HasInset(pp) {
+		return
+	}
 	vertices, match, level, ok := matchEdge(pp, edge)
 	if !ok || match < 0 {
 		return
 	}
 	m, err := slantend.MapOf(pp.Frame, pp.Xform)
-	if err != nil {
+	if err != nil || !nearlyRigid(m) {
 		return
 	}
 	volume, area, ok := filletSection(vertices, match, pp.Z0, pp.Z1, radius)
@@ -156,6 +161,28 @@ func filletSection(vertices []sectionrecord.Point2, match int, z0, z1, radius fl
 	return volume, area, true
 }
 
+// nearlyRigid reports that every entry of LᵀL is within 1/1024 of the
+// identity's, so a section length or area is its world one to within one part
+// in a hundred, which cutterCharge's constants cover.
+func nearlyRigid(m slantend.Map) bool {
+	limit := big.NewRat(1, 1024)
+	for i := range 3 {
+		for j := range 3 {
+			dot := new(big.Rat)
+			for k := range 3 {
+				dot.Add(dot, new(big.Rat).Mul(m.L[k][i], m.L[k][j]))
+			}
+			if i == j {
+				dot.Sub(dot, big.NewRat(1, 1))
+			}
+			if dot.Abs(dot).Cmp(limit) > 0 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // cutterCharge bounds how far the volume and area of the cut by the built
 // cutter can lie from those of the ideal fillet. placed is the cutter's own
 // map, reaching span both ways along its sweep. It answers false where the
@@ -163,11 +190,8 @@ func filletSection(vertices []sectionrecord.Point2, match int, z0, z1, radius fl
 //
 // The built cutter is the image of the ideal one under an affine map that moves
 // no point of the box [−r, r]² × [−span, span] by more than d, the largest gap
-// at its corners. So the two cuts differ only within d of the cylinder strip.
-// With l the longest run of the strip along the edge, their volumes differ by
-// at most (4rd + 4d²)·l. A face the strip is tangent to can gain or lose a
-// width of sqrt(2rd) + d on each side, which the area charge covers along with
-// the strip's own stretch and the end walls.
+// at its corners. The constants are derived in agent-docs/modify-design.md
+// §4.3e.
 func cutterCharge(m, placed slantend.Map, vertices []sectionrecord.Point2, match int, top bool,
 	level, radius, span float64) (volume, area float64, ok bool) {
 	a, b := vertices[match], vertices[(match+1)%len(vertices)]

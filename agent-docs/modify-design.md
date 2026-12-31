@@ -4932,13 +4932,36 @@ moment `M = r³(5/6 − π/4)` in `u`. With `S` the section's area, `P` its peri
     area   = 2S + P·H − (L·r − k·r²/2) − L·r + L·π·r/2 − k·r²(π/2 − 1) − (√(1 + ka²) + √(1 + kb²))·A
 
 The box is the prism's, published only where every one of its six world extremes is met by a corner the fillet keeps.
-The cutter's frame is built from a rounded midpoint and rounded face normals, so the built cut is not exactly this
-solid. The built cutter is an affine image of the ideal one; `d`, the largest gap between their corners over the box
-`[−r, r]² × [−span, span]`, is computed from the two exact maps. The cuts differ only within `d` of the cylinder strip,
-whose run along the edge is at most `l = L + 16r`. Volume is widened by `(4rd + 4d²)·(l + 2d)` and area by
-`l·(16·√(rd) + 32d) + 256·(rd + d²)`; the `√(rd)` term covers the faces the strip is tangent to. The widened readings
-enclose both solids. Nothing is published where `d` exceeds `r/64`. The box needs no charge: both solids lie in the
-prism and keep the corners that reach its extremes.
+Nothing is published for a section an earlier blend rewrote or rounded (`BlendKind`, `Rounded`, `Carriers`, an inset):
+its recorded corners are not proven to be the ones it denotes.
+
+**Cutter placement.** The cutter's frame is built from a rounded midpoint and rounded face normals, so the built cut is
+not exactly this solid. Let `T` be the ideal cutter and `F` the affine map onto the built one, `F(p) = p + g(p)`.
+`d`, the largest `|g|` at the eight corners of the box `[−r, r]² × [−span, span]`, is computed from the two exact maps
+and bounds `|g|` over the box. Volume is widened by `(4rd + 4d²)·(l + 2d)` and area by
+`l·(16·√(rd) + 32d) + 256·(rd + d²)`, with `l = L + 16r`, so the readings enclose both solids. Nothing is published
+where `d > r/64`, or where an entry of the prism map's `LᵀL` is more than 1/1024 from the identity's.
+
+Derivation, in section coordinates, where the maps' departure from rigid (under one part in a hundred) is inside the
+margins. `P` is the prism, `∂T`'s arc is the quarter strip, of cross-section length `πr/2`, and `ρ = πr/2`.
+
+- A point of `P` in one of `T`, `F(T)` and not the other lies on `F_t(∂T)` for some `F_t = id + t·g`, so it is within
+  `d` of `∂T`. The strip's run along the edge is at most `L + 8r < l`, since each end wall's cotangent is under 4.
+- Volume: the points within `d` of the arc have cross-section area at most `2dρ + πd² ≤ 4(rd + d²)`.
+- Cap and side face, to which the arc is tangent: a point at `u` on the face is within `d` of the arc's circle only
+  where `|u − r| ≤ √(2rd + d²) < √(3rd)`. Both faces together change by at most `4·√(3rd)·l < 7·√(rd)·l`.
+- End walls: each is a plane across the cutter's sweep at a slope of cotangent under 4, so it changes by at most
+  `√17` times the cross-section bound, `2·√17·π·(rd + d²) < 26·(rd + d²)` for both.
+- Cylinder strip: the built one is `F(∂T ∩ F⁻¹P)`. `g` is affine with `|g| ≤ d` over the box and `span ≥ r`, so its
+  linear part has norm at most `√3·d/r`, and `F` changes an area by a factor within `1 ± 5d/r`, at most `8d·l` here.
+  `∂T ∩ F⁻¹P` differs from `∂T ∩ P` only within `d` of `∂P`: within `d` of the cap or side face the arc has
+  `r(1 − cos θ) ≤ d`, so length at most `(π/2)·√(rd)`, together `π·√(rd)·l`; within `d` of an end wall it has width at
+  most `√17·d` along the sweep, `2·√17·ρ·d < 13rd` for both.
+- The cutter's flat sides lie outside `P` and enter `F⁻¹P` over at most `d` of cross-section each, `2d·l`.
+
+The sum, `l·(10.2·√(rd) + 10d) + 39·(rd + d²)`, is under the stated area charge after the factors `(1 + 5d/r)` and
+the map's one part in a hundred. The box needs no charge: both solids lie in the prism and keep the corners that reach
+its extremes.
 
 Each reading is published only where it has a smaller bound than the held mesh reading and agrees with it. No root
 adapter is added: `Body.Volume` and `Body.Bounds` read `topo.Body`'s published readings.
