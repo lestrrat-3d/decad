@@ -1071,8 +1071,9 @@ that facet above `δ(t) + δ_o`, first by a float separating axis with its round
 touches it or stands too near, refuses the split. A candidate split is emitted only when every far piece it makes is
 proven. Otherwise the next candidate is tried: the clearance margin takes the values 1, 8, 64 and 512
 (`spreadMargins`), so there are at most four candidates. A piece with no passing candidate stays whole. The test is
-reject-only: on a facet no axis separates, a float distance at or below the clearance refuses without the exact
-proof, and only an axis gap or the exact distance admits.
+reject-only: a float distance at or below the clearance refuses without the exact proof, and only an axis gap or the
+exact distance admits. On a facet an axis separates, only the float distance's six corner-to-plane feet can read that
+low, so only those are read.
 
 Which pieces never pass:
 

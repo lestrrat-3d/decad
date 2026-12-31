@@ -308,14 +308,21 @@ func farPiecesClear(ctx context.Context, pieces [3]KeptFacet, far [3]bool, other
 			// the boxes keep stand well clear, and an axis proves that far
 			// cheaper than a float distance measures it.
 			// The float corners of the piece sit within round of its exact ones.
-			if triGapAbove(fl, TriCorners(other, i), clearance+round*(1+0x1p-20)) {
+			//
+			// A float distance at or under the clearance still refuses. It only
+			// ever refuses, so a pair it misreads (the float distance of a
+			// crossing pair is no distance) goes on to the proof, which refuses
+			// a crossing pair itself. An axis bounds that distance's segment
+			// candidates but not its float feet, which can land outside their
+			// facet and pass the edge tests, so feetExceed reads them.
+			tb := TriCorners(other, i)
+			if triGapAbove(fl, tb, clearance+round*(1+0x1p-20)) {
+				if !feetExceed(fl, tb, triNormal(fl), triNormal(tb), clearance) {
+					return false, nil
+				}
 				continue
 			}
-			// A float distance at or under the clearance refuses without the exact
-			// proof. It only ever refuses, so a pair it misreads (the float distance
-			// of a crossing pair is no distance) goes on to the proof, which refuses
-			// a crossing pair itself.
-			if TriTriDistance(fl, TriCorners(other, i)) <= clearance {
+			if TriTriDistance(fl, tb) <= clearance {
 				return false, nil
 			}
 			if charge != nil {
