@@ -86,6 +86,8 @@ type Evaluation struct {
 	// box is the hull of the two operands' boxes, the box of a Union, or nil. TightenMass states it where its bound
 	// is tighter.
 	box *measurement.Box
+	// touching reads the area of a Union with a coplanar contact, or is nil. TightenMass runs it last.
+	touching touchingArea
 	// OperandAGroups is the number of leading Payload.Groups that came from the first operand's faces; the
 	// groups after them came from the second operand's.
 	OperandAGroups   int
@@ -1464,8 +1466,12 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// volume error covers its shift. One whose sources an earlier shift moved
 	// does not state the true operand's volume. Whether an operand's surface check has refused is not asked
 	// (Body.Unproven): that would depend on who has read the operand before. Only this attempt's own whole read counts.
-	located := replay == nil && fixed == nil && !(earlier.Distance > 0) && coneMove == nil && coplanarKeys == nil && !movesOperand(meshes) &&
+	ownOperands := replay == nil && fixed == nil && !(earlier.Distance > 0) && coneMove == nil && !movesOperand(meshes) &&
 		capFace == nil && coneFace == nil && (hasShifts || mbDecide == mb) && !insetRim && !bmA.UnprovenCorner && !a.AssumesCorner() && !b.AssumesCorner() && !surfaces.whole
+	located := ownOperands && coplanarKeys == nil
+	// A Union with a coplanar contact is still the exact Union of the held meshes, so its area reads from the
+	// operands (evaluator §9 "Coplanar contact"). Its volume and its area slack do not.
+	touching := ownOperands && coplanarKeys != nil && op == meshbool.OpUnion && !hasShifts
 	var pair locatedPair
 	if located {
 		pair, err = locatePair(proofbound.NewWorkBudget(ctx), ma, mb)
@@ -1599,7 +1605,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	defer payload.Settled.Release()
 	var area *measurement.Measurement
-	if located && !hasShifts && len(bmA.Tris) == len(ma.Triangles) && len(bmB.Tris) == len(mb.Triangles) {
+	var touched touchingArea
+	whole := len(bmA.Tris) == len(ma.Triangles) && len(bmB.Tris) == len(mb.Triangles)
+	if located && !hasShifts && whole {
 		read, unclear, ok, err := pairArea(ctx, op, a, b, ma, mb, bmA, bmB, stitched)
 		if err != nil {
 			return Evaluation{}, err
@@ -1611,6 +1619,13 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		// The mesh's own bound moves the edges it holds. The true bodies can meet where it holds none, but only in
 		// the close parts. Copies and later Booleans read the record, not the body's stated area.
 		payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)
+	} else if touching && whole {
+		touched = func(ctx context.Context, limit float64) (measurement.Measurement, bool, error) {
+			if !retainedPlaneSlabDisabled(ctx) {
+				bmA.SheetOf, bmB.SheetOf = sheets(a, ma, walls[0]), sheets(b, mb, walls[1])
+			}
+			return unionAreaWithin(ctx, a, b, ma, mb, bmA, bmB, stitched, limit)
+		}
 	} else if hasShifts {
 		// The result holds the Boolean with the shifted second mesh. Where two walls lie on one another the shift
 		// leaves it strips that the Boolean of the operands themselves lacks, or takes some away. No reading is
@@ -1621,7 +1636,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)
 	}
-	ev := Evaluation{area: area, Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
+	ev := Evaluation{area: area, touching: touched, Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
 	ev.bare = bareGroups(payload, tagged)
 	if located && !hasShifts && op == meshbool.OpUnion && len(ma.Triangles) > 0 && len(mb.Triangles) > 0 {
 		ev.box = unionBox(a.Bounds, b.Bounds)

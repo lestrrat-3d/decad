@@ -61,6 +61,11 @@ type Shifted struct {
 	Op          OperationKind
 	MovedPlanes bool
 	Unmoved     func(facet int) (SourcePlane, bool)
+	// SheetsAtRest reads two flat sheets of which Op keeps one (keepsOneSheet) although neither mesh was shifted. Both
+	// meshes then name their sheets from their own records, and a pair of which Op keeps both or none counts in full.
+	SheetsAtRest bool
+	// Limit, when positive, stops the call once the area passes it. The result is then only known to be over Limit.
+	Limit float64
 	// WeightA and WeightB, when set, scale the area each facet of the first and the second mesh counts with. A facet of
 	// weight zero counts nothing and still bounds its solid. The part that counts is a part of the held facet, so a weight
 	// proves nothing about the area of the true one. A weighted call reads no besideWall: its exact test takes most
@@ -98,7 +103,8 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 		widest = max(widest, b)
 	}
 	scan := newFacetCoverScan(index)
-	sheetsA, sheetsB := newSheetReader(bmA, false), newSheetReader(bmB, true)
+	sheetsA, sheetsB := newSheetReader(bmA, false), newSheetReader(bmB, shift > 0)
+	oneSheet := by.SheetsAtRest || shift > 0 && by.MovedPlanes
 	regions := make([]*closeRegion, len(bmB.Tris))
 	closeB := make([]float64, len(bmB.Tris))
 	total := 0.0
@@ -172,7 +178,7 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 			if partA == 0 && partB == 0 {
 				continue
 			}
-			if shift > 0 && by.MovedPlanes {
+			if oneSheet {
 				if tilt, one := keepsOneSheet(sheetsA, i, sheetsB, j, by); one {
 					partA = min(partA, proofbound.AbsSumUpper(sheetsB.edgeParts(j, &ta, reach), proofbound.ProductUpper(tilt, partA)))
 					partB = min(partB, proofbound.AbsSumUpper(sheetsA.edgeParts(i, &regionB.tri, reach), proofbound.ProductUpper(tilt, partB)))
@@ -192,6 +198,9 @@ func CloseAreaShifted(ctx context.Context, bmA, bmB *BoolMesh, boundA, boundB []
 			closeB[j] = proofbound.AbsSumUpper(closeB[j], partB)
 		}
 		total = proofbound.AbsSumUpper(total, weigh(by.WeightA, i, min(closeA, polygonAreaUpper(ta[:]))))
+		if by.Limit > 0 && total > by.Limit {
+			return total, nil
+		}
 	}
 	for j, c := range closeB {
 		if c > 0 {

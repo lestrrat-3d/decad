@@ -18,13 +18,24 @@ func (ev *Evaluation) TightenMass(ctx context.Context, body *topo.Body) error {
 	if ev.box != nil && ev.box.Bound.Base() < body.Bounds.Bound.Base() {
 		body.Bounds = *ev.box
 	}
-	if ev.mass == nil {
-		return nil
-	}
 	if ev.area != nil {
 		if err := heldmass.TighterArea(body, *ev.area); err != nil {
 			return err
 		}
+	}
+	if ev.touching != nil {
+		area, ok, err := ev.touching(ctx, body.Area.Bound.Base())
+		if err != nil {
+			return err
+		}
+		if ok {
+			if err := heldmass.TighterArea(body, area); err != nil {
+				return err
+			}
+		}
+	}
+	if ev.mass == nil {
+		return nil
 	}
 	reading, err := ev.mass(ctx)
 	if err != nil || reading == nil {
@@ -34,7 +45,11 @@ func (ev *Evaluation) TightenMass(ctx context.Context, body *topo.Body) error {
 }
 
 // DropMass forgets the operands' readings, for a caller that changes ev's mesh.
-func (ev *Evaluation) DropMass() { ev.mass, ev.area, ev.box = nil, nil, nil }
+func (ev *Evaluation) DropMass() { ev.mass, ev.area, ev.box, ev.touching = nil, nil, nil, nil }
+
+// touchingArea is the area reading of a Union with a coplanar contact (evaluator §9 "Coplanar contact"), made once
+// the result's own area bound is known. ok is false where the reading's bound would reach limit.
+type touchingArea func(ctx context.Context, limit float64) (measurement.Measurement, bool, error)
 
 // pairArea reads the area of a Cut or a Union from its operands' stated ones
 // (heldmass.BooleanArea), and that of an Intersect from the held result
@@ -60,6 +75,28 @@ func pairArea(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, m
 		return heldmass.CommonArea(budget, areaOperand(a, ma, bmA, boxA), areaOperand(b, mb, bmB, boxB), held, round, near)
 	}
 	return heldmass.BooleanArea(budget, op == meshbool.OpUnion, areaOperand(a, ma, bmA, boxA), areaOperand(b, mb, bmB, boxB), held, round, near)
+}
+
+// unionAreaWithin is pairArea of a Union with a coplanar contact whose bound stays under limit. No mesh is shifted,
+// and the close parts read two sheets of which the Union keeps one as they lie (meshbool.Shifted.SheetsAtRest).
+func unionAreaWithin(ctx context.Context, a, b *topo.Body, ma, mb *topo.Mesh, bmA, bmB *meshbool.BoolMesh,
+	stitched *meshbool.StitchedMesh, limit float64) (measurement.Measurement, bool, error) {
+	budget := proofbound.NewWorkBudget(ctx)
+	boxA, err := heldBox(budget, ma)
+	if err != nil {
+		return measurement.Measurement{}, false, err
+	}
+	boxB, err := heldBox(budget, mb)
+	if err != nil {
+		return measurement.Measurement{}, false, err
+	}
+	near := func(boundA, boundB []float64, room float64) (float64, error) {
+		return meshbool.CloseAreaShifted(ctx, bmA, bmB, boundA, boundB,
+			meshbool.Shifted{Op: meshbool.OpUnion, SheetsAtRest: true, Limit: room})
+	}
+	round := proofbound.AbsSumUpper(stitched.RoundingAreaBound(), stitched.MoveArea)
+	held := heldmass.Held{Verts: stitched.Verts, Tris: stitched.Tris}
+	return heldmass.UnionAreaWithin(budget, areaOperand(a, ma, bmA, boxA), areaOperand(b, mb, bmB, boxB), held, round, limit, near)
 }
 
 // closeParts bounds the area of the facets of bmA and bmB whose side of the other true body the held meshes do not

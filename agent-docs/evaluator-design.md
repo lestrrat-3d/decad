@@ -2419,8 +2419,9 @@ drilled into a flat face of an exact plate then charges the rim of the hole, and
 not the chording of the plate's own round edges.
 
 Write `P` for the part of the first operand's boundary inside the second, and `Q`
-for the part of the second's inside the first. The pair has no coplanar contact,
-so `P` and `Q` are the two operands' patches and share only the rim.
+for the part of the second's inside the first. With no coplanar contact `P` and
+`Q` are the two operands' patches and share only the rim. "Coplanar contact"
+below covers a `Union` that has one.
 
 - **Sum.** The boundary of a `Cut` is the target's less `P` plus `Q`. That of a
   `Union` is both operands' less `P` and `Q`. The held meshes obey the same sums,
@@ -2486,6 +2487,32 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   exactly parallel planes and held corners that lie in them. A sheet goes on
   across an edge to a facet of the same face or one whose named plane is its
   own; at every other edge it ends and the edge part counts.
+- **Coplanar contact.** A `Union` whose pair has a coplanar contact reads its area the same way (`Cut` and
+  `Intersect` make no such reading). The contact adds nothing to the four steps above, for these reasons.
+  - *Sums.* Every coplanar pair the mesh pass admits is an exact pair, a flush pair or a separated cap pair
+    (coplanar-contact §3.1, §19), and the held result is the exact `Union` of the held meshes there: over each covered
+    region one copy is kept where the two face the same way and none where they face opposite ways (§3.4). `held_res`
+    is therefore `held_a + held_b` less the held area the `Union` removes, and `a + b + held_res − held_a − held_b`
+    is the two stated areas less that area. Over a region the two operands share, that area is one copy or both, as it
+    is for the true `Union`.
+  - *Unclear parts.* A point of an operand's boundary is kept, dropped or kept once according to where it lies against
+    the other body: inside, outside, or on its boundary facing the same or the opposite way. Move both held boundaries
+    to the true ones. That place changes only if the point is, at some time of the move, on the other boundary or
+    leaves it, and it then starts within `δ(i) + δ(j)` of a facet `j` of the other operand. `meshbool.CloseArea` counts
+    every such part, a coincident one at distance zero included. Two exact facets move neither, so their place cannot
+    change.
+  - *Same-facing sheets.* Counting a flush strip in full would charge the whole strip. Two flat sheets of which the
+    `Union` keeps exactly one over the ground both cover, whichever is in front (`keepsOneSheet`), keep that area
+    through the move, so such a pair counts only the parts near an edge where a sheet ends (`edgeParts`), as under a
+    shift below. No mesh is shifted here, so each sheet is named from its own operand's record
+    (`meshbool.Shifted.SheetsAtRest`). Every other pair, opposite-facing sheets among them, counts in full.
+  - *Error of a face, rounding.* Both are read as for any other pair.
+  - A separated cap pair's caps face opposite ways, so it counts in full.
+  - The reading replaces the body's area only where it is tighter (`heldmass.TighterArea`). It is made once the body
+    states its own bound (`heldmass.UnionAreaWithin`): `CloseArea` counts the unclear parts only up to what that bound
+    leaves beside the other terms (`meshbool.Shifted.Limit`), is not called where nothing is left, and a count past it
+    states no reading. The unclear parts are not added to the payload's `AreaSlack` here, and the volume is not read
+    from the operands.
 - **Error of a face.** What remains is the difference between the true and the
   held area of the faces of `P` and `Q`. Faceted-vertex-bounds §4.2 bounds it by
   the area the face's boundary sweeps when it moves, plus the chord deficit of
@@ -2521,7 +2548,7 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   break through it while the held one does not. The true result then lacks a
   strip of the face and a strip of the tool's wall, and no held edge shows it.
   So all the unclear parts are added to the payload's `AreaSlack`, for a `Cut`,
-  a `Union` and an `Intersect`. The body, each of its faces, a copy and a later
+  a `Union` and an `Intersect` with no coplanar contact. The body, each of its faces, a copy and a later
   Boolean read that slack. The parts beside a held crossing are added too: a
   crossing does not show that the facets hide no second opening near it.
 - **Pairs proven apart.** A pair of facets charges nothing where their source

@@ -1,6 +1,9 @@
 package heldmass
 
 import (
+	"math"
+	"slices"
+
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -54,7 +57,22 @@ type CloseArea func(boundA, boundB []float64) (float64, error)
 // round bounds the area the result's rounding dropped or changed. ok is false
 // when no finite reading follows. unclear is what near found.
 func BooleanArea(budget *proofbound.WorkBudget, union bool, a, b AreaOperand, result Held, round float64, near CloseArea) (_ measurement.Measurement, unclear float64, ok bool, _ error) {
-	return booleanArea(budget, union, false, a, b, result, round, near)
+	return booleanArea(budget, union, false, a, b, result, round, math.Inf(1), unlimited(near))
+}
+
+// CloseAreaWithin is CloseArea that may stop once the area passes room, and then returns any value over room.
+type CloseAreaWithin func(boundA, boundB []float64, room float64) (float64, error)
+
+// UnionAreaWithin is BooleanArea of a Union for a caller that takes no reading whose bound reaches limit. ok is false
+// for such a reading, and near is not called where the other terms already reach limit.
+func UnionAreaWithin(budget *proofbound.WorkBudget, a, b AreaOperand, result Held, round, limit float64,
+	near CloseAreaWithin) (_ measurement.Measurement, ok bool, _ error) {
+	area, _, ok, err := booleanArea(budget, true, false, a, b, result, round, limit, near)
+	return area, ok, err
+}
+
+func unlimited(near CloseArea) CloseAreaWithin {
+	return func(boundA, boundB []float64, _ float64) (float64, error) { return near(boundA, boundB) }
 }
 
 // CommonArea reads the area of the true common part of a and b from the held
@@ -62,10 +80,11 @@ func BooleanArea(budget *proofbound.WorkBudget, union bool, a, b AreaOperand, re
 // true area is the held one changed by what parts the true P and Q from the
 // held ones. No operand's stated area or held area enters.
 func CommonArea(budget *proofbound.WorkBudget, a, b AreaOperand, result Held, round float64, near CloseArea) (_ measurement.Measurement, unclear float64, ok bool, _ error) {
-	return booleanArea(budget, false, true, a, b, result, round, near)
+	return booleanArea(budget, false, true, a, b, result, round, math.Inf(1), unlimited(near))
 }
 
-func booleanArea(budget *proofbound.WorkBudget, union, common bool, a, b AreaOperand, result Held, round float64, near CloseArea) (_ measurement.Measurement, unclear float64, ok bool, _ error) {
+func booleanArea(budget *proofbound.WorkBudget, union, common bool, a, b AreaOperand, result Held, round, limit float64,
+	near CloseAreaWithin) (_ measurement.Measurement, unclear float64, ok bool, _ error) {
 	if err := budget.SpendWork(uint64(len(result.Tris))); err != nil {
 		return measurement.Measurement{}, 0, false, err
 	}
@@ -98,7 +117,18 @@ func booleanArea(budget *proofbound.WorkBudget, union, common bool, a, b AreaOpe
 			terms = append(terms, heldSlop)
 		}
 	}
-	unclear, err := near(bounds[0], bounds[1])
+	// room is what limit leaves the close parts beside the terms already known.
+	room := limit
+	if !math.IsInf(limit, 1) {
+		known := proofbound.AbsSumUpper(append(slices.Clone(terms), proofbound.ProductUpper(2, swept))...)
+		if union {
+			known = proofbound.AbsSumUpper(known, b.Stated.Bound.Base())
+		}
+		if room = limit - known; !(room > 0) {
+			return measurement.Measurement{}, 0, false, nil
+		}
+	}
+	unclear, err := near(bounds[0], bounds[1], room)
 	if err != nil {
 		return measurement.Measurement{}, 0, false, err
 	}
@@ -113,7 +143,7 @@ func booleanArea(budget *proofbound.WorkBudget, union, common bool, a, b AreaOpe
 	}
 	terms = append(terms, unclear, proofbound.ProductUpper(2, swept), proofbound.SumSlop(4, scale))
 	bound := proofbound.AbsSumUpper(terms...)
-	if proofbound.IsNonFinite(value) || proofbound.IsNonFinite(bound) || !(value-bound > 0) {
+	if proofbound.IsNonFinite(value) || proofbound.IsNonFinite(bound) || !(value-bound > 0) || unclear > room {
 		return measurement.Measurement{}, unclear, false, nil
 	}
 	return measurement.Measurement{Value: units.SquareMillimeters(value), Exactness: measurement.ExactnessOf(bound),
