@@ -1132,7 +1132,7 @@ ordinary Union with its own proofs.
 
 | Case | Rule |
 |---|---|
-| Exact bodies | The halves run first, in the order given, through `booleandispatch.Analytic` alone. A pair that needs a mesh, refuses, or warns ends the attempt before any mesh is built, and the bodies join left to right. A set that joins exactly in its own order therefore never becomes a mesh. |
+| Exact bodies | The halves run first, in the order given, through `booleandispatch.Analytic` alone. A pair that needs a mesh, refuses, or warns ends the attempt before any mesh is built, and the bodies join left to right. A set that joins exactly in its own order therefore never becomes a mesh. An attempt that ends early may already have joined the first two or three bodies one at a time. The left-to-right join makes those same calls under the same producer identities, so it takes their results and does not build them again. |
 | Holed operands | A join of a holed result reads the prisms it was built from (§4.1), which the chain's intermediates do not keep, since every pair would build from all of them again. Where an operand is a prism with a hole, the chain carries them aside and lends them to a left-to-right pair that would otherwise need a mesh. |
 | Mesh result | Once a left-to-right result is a mesh, it and the bodies still to join are sorted by box center along the axis the centers spread over most, and joined in halves through `booleandispatch.Body`. Sorting puts neighbours together, so fewer pairs join bodies that do not meet. It chooses only the order. A refused pair ends the attempt, and the left-to-right join continues from where it was. |
 | Refusal | The left-to-right join alone states a refusal. An evaluator failure and cancellation surface from either. |
