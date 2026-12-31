@@ -2655,6 +2655,37 @@ not meet, the mesh's reading stays and no record is kept: the reading never refu
 it was read for, so a copy or a placed image ignores it. A placement keeps the area itself (`heldmass.MappedArea`).
 The body still publishes what its open surface checks add to any stated area (`topo.Body.PublishedArea`).
 
+### Area of coaxial rounded prisms
+
+A bead around a rounded plate, or a rib around a rounded post, is a `Union` whose true area has a closed form in the two
+source records. `chamferarea.ApplyUnion` states it. Only the body's area changes.
+
+**Input class.** Every test is exact on the recorded floats, with no tolerance. Anything else keeps the mesh's reading.
+
+- Each operand is a solid prism that no transform or operation rounded, as for a chamfered prism above, with no hole. Its
+  whole outline may be chamfered at either end (`capblend.Payload.PlainChamfer`), with exact setbacks.
+- An outline is whole arcs and whole lines in turn, at least three of each. Each arc turns left by less than a half turn.
+  Each line is square to the radius at both its ends and equals the step between the two arcs' centres. The next arc then
+  starts at the same offset from its centre as the last one ended, so all arcs have one radius `r`, a rational. The outline
+  is the convex polygon of the centres, the core, grown by `r`.
+- Both frames have the same section axes, and both cores have the same corners in the same order.
+- The `Union` shifted and seated no operand, and no gap along the sweep parts the two.
+
+**Section.** A chamfer takes the outline in by an amount linear in the height, about the same centres. So an operand's
+section at height `z` is the core grown by a radius `r(z) > 0`, linear between a few heights. Of two such sections the one
+with the larger radius holds the other, so the section of the `Union` is the core grown by the larger radius.
+
+**Area.** Let `A` and `L` be the core's area and perimeter. The core grown by `r` has the area `A + L·r + π·r²` and the
+perimeter `L + 2π·r`.
+
+- A stretch over which the radius goes linearly from `r` to `q` while the height rises by `h` has the area
+  `(L + π·(r + q))·√(h² + (q − r)²)`: a flat strip along each side and a part of one cone or cylinder about each corner.
+- A step from `r` to `q` at one height is a flat ledge of the area `(L + π·(r + q))·|q − r|`, the same form with `h = 0`.
+- The two end faces are such steps from the radius 0, plus `A` each.
+
+The heights are those of both records, and those where the two radii cross. They are rationals, as `A` is. `L`, `π` and the
+roots are enclosed, so the sum is an interval that holds the true area. It is published as above, only where it is tighter.
+
 ### 9.1 A `Cut` that lost a point of its true boundary
 
 `facetedrecord.Payload.MeshBound` states that every point of the true boundary lies within it of a facet. A flat side of one

@@ -1,7 +1,8 @@
-// Package chamferarea states the area of a flat-sided prism whose corners a
-// revolved cone ring was cut from, as on a hex nut or a bolt head, in closed
-// form from the two source records (agent-docs/evaluator-design.md §9 "Area of
-// a chamfered prism"). Every admission test is exact on the recorded floats.
+// Package chamferarea states the area of two kinds of Boolean results in closed
+// form from the two source records: a flat-sided prism whose corners a revolved
+// cone ring was cut from (agent-docs/evaluator-design.md §9 "Area of a chamfered
+// prism"), and the Union of coaxial rounded prisms (§9 "Area of coaxial rounded
+// prisms"). Every admission test is exact on the recorded floats.
 package chamferarea
 
 import (
@@ -42,26 +43,27 @@ func Apply(ctx context.Context, a, b, body *topo.Body) error {
 	if !ok {
 		return nil
 	}
-	mid := new(big.Rat).Add(next.Area.Lo, next.Area.Hi)
-	value, _ := mid.Quo(mid, big.NewRat(2, 1)).Float64()
-	bound := proofbound.IntervalFloatError(next.Area, value)
-	if proofbound.IsNonFinite(value) || proofbound.IsNonFinite(bound) || !(value-bound > 0) {
-		return nil
-	}
 	fp, ok := body.Payload.(facetedrecord.Payload)
-	if !ok {
+	if !ok || !tighten(body, next.Area) {
 		return nil
-	}
-	err := heldmass.TighterArea(body, measurement.Measurement{Value: units.SquareMillimeters(value),
-		Exactness: measurement.ExactnessOf(bound), Bound: units.SquareMillimeters(bound)})
-	if err != nil {
-		// The two readings do not meet: keep the mesh's and do not refuse the Cut.
-		return nil //nolint:nilerr // this reading may only tighten
 	}
 	next.Owner = body
 	fp.ChamferArea = next
 	body.Payload = fp
 	return ctx.Err()
+}
+
+// tighten gives body area where it is tighter than body's own. It is false, and leaves body as it was, where area has no
+// finite reading or does not meet body's own: a closed form may only tighten.
+func tighten(body *topo.Body, area proofbound.RatInterval) bool {
+	mid := new(big.Rat).Add(area.Lo, area.Hi)
+	value, _ := mid.Quo(mid, big.NewRat(2, 1)).Float64()
+	bound := proofbound.IntervalFloatError(area, value)
+	if proofbound.IsNonFinite(value) || proofbound.IsNonFinite(bound) || !(value-bound > 0) {
+		return false
+	}
+	return heldmass.TighterArea(body, measurement.Measurement{Value: units.SquareMillimeters(value),
+		Exactness: measurement.ExactnessOf(bound), Bound: units.SquareMillimeters(bound)}) == nil
 }
 
 // targetOf is the record of a: a new one for an uncut prism, or the one an

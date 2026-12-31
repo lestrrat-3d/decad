@@ -33,10 +33,7 @@ type hole struct {
 // with a line-only outer loop and whole circles for holes.
 func sectionOf(p prismrecord.Payload) (section, bool) {
 	s := section{z0: p.DenotedZ0(), z1: p.DenotedZ1()}
-	if p.SurfaceResult || p.Xform != r3.Identity() || p.SectionDelta != 0 || p.Carriers != nil || p.ExactCarriers != nil ||
-		p.Rounded != nil || !signedAxes(p.Frame) || s.z0 == nil || s.z1 == nil || s.z0.Cmp(proof.FloatRat(p.Z0)) != 0 ||
-		s.z1.Cmp(proof.FloatRat(p.Z1)) != 0 || s.z1.Cmp(s.z0) <= 0 ||
-		len(p.Profile.Outer.Segments) > loopLimit || len(p.Profile.Holes) > loopLimit {
+	if !exactSweep(p) || len(p.Profile.Outer.Segments) > loopLimit || len(p.Profile.Holes) > loopLimit {
 		return s, false
 	}
 	var ok bool
@@ -64,6 +61,15 @@ func sectionOf(p prismrecord.Payload) (section, bool) {
 		s.holes = append(s.holes, hole{centre, radius})
 	}
 	return s, true
+}
+
+// exactSweep reports that p sweeps its recorded section between its recorded levels exactly: unmoved, with no
+// displacement, on a frame of signed coordinate axes.
+func exactSweep(p prismrecord.Payload) bool {
+	z0, z1 := p.DenotedZ0(), p.DenotedZ1()
+	return !p.SurfaceResult && p.Xform == r3.Identity() && p.SectionDelta == 0 && p.Carriers == nil && p.ExactCarriers == nil &&
+		p.Rounded == nil && signedAxes(p.Frame) && z0 != nil && z1 != nil && z0.Cmp(proof.FloatRat(p.Z0)) == 0 &&
+		z1.Cmp(proof.FloatRat(p.Z1)) == 0 && z1.Cmp(z0) > 0
 }
 
 // cornersOf is the corners a loop of whole line segments walks.
