@@ -74,11 +74,11 @@ func SplitNeedles(ctx context.Context, vertices []r3.Vec, triangles [][3]int, la
 		if _, thin := meshbool.NeedleEdge(vertices, right); thin {
 			continue
 		}
-		clear, err := splitClear(ctx, vertices, out, t, o, [3]int{u, w, apex}, far, left, right)
+		ok, err := splitClear(ctx, vertices, out, t, o, [3]int{u, w, apex}, far, left, right)
 		if err != nil {
 			return nil, nil, err
 		}
-		if !clear {
+		if !ok {
 			continue
 		}
 		for _, old := range [][3]int{tri, out[o]} {
