@@ -2447,3 +2447,53 @@ does not take, and both also after a rigid motion or a mirror.
 | `TestR5b1e0c7a9d2f4e31` | boxes taking each side of a torus, by a wall or a cap on the plane | half the volume, area and centroid on exact readings, two circle edges, a mesh no looser than 0.002978 mm, `Verify` Sound |
 | `TestR8c3d61f0b74a2e95` | a box off the plane or short along or across the axis | the mesh Boolean's bounded volume |
 | `TestR2e94af5c10d8b763` | the half torus, copied, moved and then cut | points on its surface, the section on the plane through the axis, the later Cut's volume |
+
+### 29.15 A blind pocket over a coaxial hole
+
+Input class (`revolvebore.PreparePocket`): a `Cut` of a solid full Revolve by a solid straight-sided prism, tried last
+before the mesh Boolean (`booleandispatch.BodyScaled`), where
+
+- the Revolve has an exact axis, no section displacement and a meridian of one loop; a junction blend and its rounding
+  (`BlendDelta`) are admitted,
+- neither operand has been moved, and the prism runs along the axis or against it,
+- the prism's section is one loop of whole lines, and the axis stands strictly on the same side of every edge line, so
+  every point nearer the axis than the nearest edge line lies inside the section,
+- the prism's two levels and the axis' place in its section are floats,
+- one line of the meridian runs along the axis at a positive radius less than the distance to the nearest edge line.
+  The prism's end, the floor, lies strictly inside that line's span, and the prism's other end lies at or past the
+  line's end, the mouth,
+- one line square to the axis stands at the mouth and runs from that radius to a radius greater than every corner's
+  distance, and
+- every other segment lies wholly below the floor, or wholly farther from the axis than every corner. An arc or circle
+  is read over its whole carrier circle.
+
+The comparisons are exact: squares of rationals for distances and radii, and floats as rationals for levels. Then a
+point between the floor and the mouth, within the section and outside the hole, is in the body: a ray from it along the
+axis toward the mouth meets the boundary at the end face alone. A point of the hole there is empty. So the `Cut` removes
+the section less the hole's disk, from floor to mouth, and nothing else. decad answers these distance questions from the
+record: no `sketch` region has to be built.
+
+The record is `revolvebore.Payload` with `Candidate.Pocket` set, and `Candidate.Tool` the prism from the floor to the
+mouth. The result is the Revolve with the hole's wall cut back to the floor, one wall per section edge, a floor face with
+the hole in it, and the section as a hole of the end face. Volume, centroid and inertia are the Revolve's less the
+prism's plus the round prism that the hole had emptied. The area is the faces' sum. A moved vertex charges the exact
+distance between the float it holds and the exact point. A fillet's two rims state the turn of their arc, as the mesh
+Boolean reads them; the Revolve's junction turn there is rounding alone.
+
+`revolveboretess.AssemblePocket` moves the hole's rim in the Revolve's mesh down to the floor, adds the prism's walls
+turned inward and triangulates the end and the floor. The result's region is the first mesh less the second, so both
+volume proofs hold for it together.
+
+**Kept mesh Boolean.** The result sets `hooks.Partial`, so the kept result is the one the mesh Boolean gives. A later
+Boolean reads it (`askMeshes`), because the record's own mesh proves a wider volume through a second operation. A
+`Verify` in which another body's box meets the part's box reads it too, because a pair read on the record's faces is many
+times slower than on the cut, and so do the wall, undercut and concave-radius surveys. A moved or copied body keeps the
+exact record. A later Boolean, chamfer or fillet builds the mesh Boolean itself, on its first read, so that step is
+slower than where the `Cut` had built it; the build and the step together are faster.
+
+| Test | Fixture | Asserts |
+|---|---|---|
+| `TestRef0fb0f6c02a872f` | a square pocket in a stud with a drill-point hole, drawn on the floor or the end face, off the axis, past the end and flush with it | exact volume, area and centroid, ten faces, a point located before `Verify`, meshes at 0.1 and 0.01 mm, a turned copy, `Verify` Sound |
+| `TestR2ed91290ecaced4a` | a hexagonal socket in a bolt with a filleted underhead, then a ring around it | one cone face, concave fillet rims, the volume, and `Verify` Sound with the ring |
+| `TestR9d6ea6b6d4d22106` | tools narrower than the hole, across its wall, past the outer wall and ending inside | the true volume within its bound |
+| `TestRe40c81e07165598d` | a cross hole cut after the pocket | the volume the hole removes without the pocket, `Verify` Sound |

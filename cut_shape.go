@@ -586,7 +586,8 @@ func (b *Body) verifyCut() *cutShape {
 	case draftrecord.Payload:
 		return b.spare
 	case revolvebore.Payload:
-		if p.Boss != nil || p.Candidate.Through != nil { // the wall and clearance surveys do not read a post on a bored Revolve or a bore off the axis
+		// The wall and clearance surveys do not read a post on a bored Revolve, a bore off the axis or a blind pocket.
+		if p.Boss != nil || p.Candidate.Through != nil || p.Candidate.Pocket != nil {
 			return b.spare
 		}
 	case cavityrecord.Payload: // no survey reads a turned solid with a cavity
@@ -617,6 +618,19 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 	read := map[*topo.Body]*topo.Body{}
 	for i, n := range live {
 		b := bodyHandle(n)
+		if b.spare != nil && n == bodyIdentityNode(b) && cutshape.CrowdedPocket(n, live) {
+			o, err := b.shapeOf(ctx, b.spare)
+			if err != nil {
+				return nil, err
+			}
+			if o != b {
+				if len(read) == 0 {
+					live = slices.Clone(live)
+				}
+				read[n], live[i] = ownNode(o), ownNode(o)
+			}
+			continue
+		}
 		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxBite() && !b.meshRead() {
 			continue
 		}
@@ -660,7 +674,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 				return true
 			}
 			p, ok := ownNode(bodyHandle(n)).ReadPayload().(revolvebore.Payload)
-			return ok && (p.Boss != nil || p.Candidate.Through != nil)
+			return ok && (p.Boss != nil || p.Candidate.Through != nil || p.Candidate.Pocket != nil)
 		},
 		Kept: func(n *topo.Body) bool {
 			b := bodyHandle(n)

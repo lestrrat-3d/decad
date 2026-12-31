@@ -330,6 +330,27 @@ func cavityCut(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks) 
 	return body, true, ctx.Err()
 }
 
+// blindPocket cuts a straight-sided pocket over a coaxial hole into a turned part (agent-docs/coplanar-contact-design.md
+// §29.15). The record refuses some operations that the ordinary result takes, so a hit sets hooks.Partial.
+func blindPocket(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || hooks.MatchingFaces || hooks.Partial == nil {
+		return nil, false, nil
+	}
+	candidate, ok, err := revolvebore.PreparePocket(ctx, a, b)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	body, err := revolvebore.Build(ctx, env, revolvebore.Payload{Candidate: candidate})
+	if err != nil {
+		if errors.Is(err, decaderr.ErrUnsupported) { // the mesh path takes what the record cannot build
+			return nil, false, ctx.Err()
+		}
+		return nil, false, err
+	}
+	*hooks.Partial = true
+	return body, true, ctx.Err()
+}
+
 // boredBoss stands a round post on a bored Revolve (agent-docs/coplanar-contact-design.md §29.11). The record refuses
 // some operations that the ordinary result takes, so a hit sets hooks.Partial and hooks.FinerMesh. A refusal of the
 // build is a miss, which leaves the pair to the mesh path.
@@ -1240,6 +1261,11 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 
 	// Every route above keeps what this record would refuse, so it takes only a pair they all miss.
 	if op == meshbool.OpCut {
+		if body, ok, err := blindPocket(ctx, env, a, b, hooks); err != nil {
+			return nil, err
+		} else if ok {
+			return body, nil
+		}
 		if body, ok, err := throughBore(ctx, env, a, b, hooks); err != nil {
 			return nil, err
 		} else if ok {

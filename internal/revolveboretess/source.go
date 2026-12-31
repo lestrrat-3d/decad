@@ -69,6 +69,9 @@ func BuildSources(ctx context.Context, body *topo.Body, payload revolvebore.Payl
 	if err != nil {
 		return result, err
 	}
+	if c.Pocket != nil { // AssemblePocket reads its rims off the two meshes
+		return result, nil
+	}
 	hostFaces, toolFaces := topobuild.FacesByRole(host), topobuild.FacesByRole(tool)
 	result.HostCaps = [2]*topo.Face{hostFaces[fmt.Sprintf("side(0,%d)", c.Meridian.LowCapSegment)],
 		hostFaces[fmt.Sprintf("side(0,%d)", c.Meridian.HighCapSegment)]}

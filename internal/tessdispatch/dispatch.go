@@ -96,6 +96,9 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 			if err != nil {
 				return nil, err
 			}
+			if p.Candidate.Pocket != nil {
+				return revolveboretess.AssemblePocket(ctx, b, p, sources, verify >= Boundary)
+			}
 			return revolveboretess.Assemble(ctx, b, p, sources, verify >= Boundary)
 		}
 		if p.Candidate.Through != nil {

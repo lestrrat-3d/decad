@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/brepbandmesh"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -63,7 +64,7 @@ func askMeshes(ctx context.Context, bodies ...*Body) error {
 		if b == nil || b.spare == nil {
 			continue
 		}
-		if b.cut == nil {
+		if b.cut == nil && !cutshape.Pocket(ownNode(b)) {
 			return nil
 		}
 		asks = true
