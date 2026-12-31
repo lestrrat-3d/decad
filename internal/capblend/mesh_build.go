@@ -63,12 +63,6 @@ func tessellateMesh(ctx context.Context, b *topo.Body, cbp Payload, chord float6
 				decaderr.ErrUnsupported, units.Millimeters(maxDelta), units.Millimeters(maxDelta))
 		}
 	}
-	ldAt := func(li int) float64 {
-		if loopDelta == nil {
-			return 0
-		}
-		return loopDelta[li]
-	}
 	if b == nil {
 		return nil, nil, fmt.Errorf("%w: cap-blend mesh body is nil", decaderr.ErrDegenerate)
 	}
@@ -101,19 +95,58 @@ func tessellateMesh(ctx context.Context, b *topo.Body, cbp Payload, chord float6
 		return nil, nil, err
 	}
 
-	pl := cbp.PrismLike(0, 0)
 	work := freeform.NewFreeformWork()
 	budget := proofbound.NewWorkBudget(ctx)
 	loops := cbp.Loops()
 	lms := make([]LoopMesh, len(loops))
 	for li, loop := range loops {
-		lm, err := ChordLoop(ctx, budget, cbp, li, loop, chord, work)
+		lm, err := countLoop(ctx, budget, cbp, li, loop, chord, nil, work)
 		if err != nil {
 			return nil, nil, err
 		}
 		lms[li] = lm
 	}
+	faces := meshFaces{ofRole: faceOfRole, geom: geomOfRole, capStart: capStart, capEnd: capEnd}
 
+	// Trimmed wall strips (strips.go) are a trial off the caller's work budget:
+	// whatever it meets, down to the last audit, the index-paired loops above
+	// still hold and have paid for no more than themselves. Their samples wait,
+	// since the strips take others.
+	free := proofbound.WithWork(ctx, nil)
+	if strips, ok := stripLoops(free, cbp, lms, chord); ok {
+		trial := new(topo.Mesh)
+		out, motion, err := assembleMesh(free, proofbound.NewWorkBudget(free), cbp, strips, faces, proveVolume, trial, loopDelta)
+		if err == nil {
+			*mesh = *trial
+			return out, motion, nil
+		}
+	}
+	for li := range lms {
+		if err := emitSamples(ctx, budget, cbp, &lms[li]); err != nil {
+			return nil, nil, err
+		}
+	}
+	return assembleMesh(ctx, budget, cbp, lms, faces, proveVolume, mesh, loopDelta)
+}
+
+// meshFaces resolves the faces a mesh names and the patches they were built from.
+type meshFaces struct {
+	ofRole           func(string) (*topo.Face, error)
+	geom             map[string]capband.Patch
+	capStart, capEnd *topo.Face
+}
+
+// assembleMesh builds and audits the mesh of the chorded loops lms.
+func assembleMesh(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, lms []LoopMesh, faces meshFaces,
+	proveVolume bool, mesh *topo.Mesh, loopDelta []float64) ([]LoopMesh, []float64, error) {
+	pl := cbp.PrismLike(0, 0)
+	maxDelta := maxOf(loopDelta)
+	ldAt := func(li int) float64 {
+		if loopDelta == nil {
+			return 0
+		}
+		return loopDelta[li]
+	}
 	if proveVolume {
 		for li := range lms {
 			if err := CapMotion(ctx, budget, cbp, &lms[li]); err != nil {
@@ -152,7 +185,7 @@ func tessellateMesh(ctx context.Context, b *topo.Body, cbp Payload, chord float6
 				if err := budget.Step(); err != nil {
 					return nil, nil, err
 				}
-				face, err := faceOfRole(fmt.Sprintf("side(%d,%d)", lm.LoopIndex, w.Segs[0]))
+				face, err := faces.ofRole(fmt.Sprintf("side(%d,%d)", lm.LoopIndex, w.Segs[0]))
 				if err != nil {
 					return nil, nil, err
 				}
@@ -176,12 +209,12 @@ func tessellateMesh(ctx context.Context, b *topo.Body, cbp Payload, chord float6
 	for li := range lms {
 		lm := &lms[li]
 		if lm.OnStart {
-			if err := EmitBand(budget, mesh, cbp, lm, true, faceOfRole, geomOfRole, bump, nil); err != nil {
+			if err := EmitBand(budget, mesh, cbp, lm, true, faces.ofRole, faces.geom, bump, nil); err != nil {
 				return nil, nil, err
 			}
 		}
 		if lm.OnEnd {
-			if err := EmitBand(budget, mesh, cbp, lm, false, faceOfRole, geomOfRole, bump, nil); err != nil {
+			if err := EmitBand(budget, mesh, cbp, lm, false, faces.ofRole, faces.geom, bump, nil); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -190,10 +223,10 @@ func tessellateMesh(ctx context.Context, b *topo.Body, cbp Payload, chord float6
 	// Cap faces. Each is bounded, per loop, by that loop's contour ring where it
 	// is chamfered on this cap and by its original ring where it is not — the
 	// mixed profile capblend.Build builds the same two faces from.
-	if err := emitCap(ctx, mesh, cbp, lms, true, capStart, bump, maxDelta); err != nil {
+	if err := emitCap(ctx, mesh, cbp, lms, true, faces.capStart, bump, maxDelta); err != nil {
 		return nil, nil, err
 	}
-	if err := emitCap(ctx, mesh, cbp, lms, false, capEnd, bump, maxDelta); err != nil {
+	if err := emitCap(ctx, mesh, cbp, lms, false, faces.capEnd, bump, maxDelta); err != nil {
 		return nil, nil, err
 	}
 

@@ -90,6 +90,52 @@ func (bc *Band) filletInput() brepfilletmesh.Input {
 // (agent-docs/modify-design.md Part L §7.1). A boss shell appends one band for each
 // boss after the record's own bands, and a pocket shell appends one.
 func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topology, chord float64) ([]Band, map[int]tessellation.ChordSamples[*topo.Face], error) {
+	return chordBands(ctx, bp, btopo, chord, false)
+}
+
+// stripBands chords the record again with capblend.StripLoop's strips on its
+// whole-loop chamfer bands. It answers false, and the caller's bands stand, when
+// no band takes strips, when the bands then disagree on a shared wall, or when a
+// band could charge more than it does in bands.
+func stripBands(ctx context.Context, in meshInput, bands []Band) ([]Band, map[int]tessellation.ChordSamples[*topo.Face], bool) {
+	whole := func(bi int) bool {
+		b := &bands[bi]
+		return bi < len(in.bp.LoopBands) && b.fillet == nil && b.partial == nil && b.network == nil
+	}
+	wanted := false
+	for bi := range bands {
+		wanted = wanted || whole(bi) && capblend.WantsStrips(bands[bi].cbp, &bands[bi].lm, in.budget)
+	}
+	if !wanted {
+		return nil, nil, false
+	}
+	strips, imposed, err := chordBands(ctx, in.bp, in.btopo, in.budget, true)
+	if err != nil || len(strips) != len(bands) {
+		return nil, nil, false
+	}
+	changed := false
+	for bi := range bands {
+		if !whole(bi) {
+			continue
+		}
+		b, lm := &bands[bi], &strips[bi].lm
+		switch {
+		case lm.HasStrips():
+			// The band may share a wall whose count another band raised, so it is
+			// held to b again rather than to the loop it was tried on.
+			if !capblend.StripsTighter(b.cbp, &b.lm, lm) {
+				return nil, nil, false
+			}
+			changed = true
+		case !slices.Equal(b.lm.Count, lm.Count):
+			return nil, nil, false // more index-paired cells can cost more area slack
+		}
+	}
+	return strips, imposed, changed
+}
+
+// chordBands is Chord, with trimmed wall strips where strips is set.
+func chordBands(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topology, chord float64, strips bool) ([]Band, map[int]tessellation.ChordSamples[*topo.Face], error) {
 	if len(bp.LoopBands) == 0 && bp.BossShell == nil && bp.PocketShell == nil {
 		return nil, nil, nil
 	}
@@ -117,7 +163,7 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 		_, ok := junctionBand[bi]
 		return ok || bp.LoopBands[bi].Walks != nil
 	}
-	full, err := chordFullBands(ctx, budget, work, bp, btopo, openAt, isNetwork, chord)
+	full, err := chordFullBands(ctx, budget, work, bp, btopo, openAt, isNetwork, chord, strips)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -462,8 +508,18 @@ func filletAcrossOf(budget *proofbound.WorkBudget, work *freeform.FreeformWork, 
 // counts. The wall then takes the larger count, and a band that asked for less is chorded again with it. A wall's count
 // changes no other wall of the band, so once is enough (agent-docs/modify-design.md Part L §7.1).
 func chordFullBands(ctx context.Context, budget *proofbound.WorkBudget, work *freeform.FreeformWork, bp breprecord.Payload, btopo *breprecord.Topology,
-	openAt map[brepgeom.EdgeKey]int, isNetwork func(int) bool, chord float64) (map[int]fullBand, error) {
+	openAt map[brepgeom.EdgeKey]int, isNetwork func(int) bool, chord float64, strips bool) (map[int]fullBand, error) {
 	full := map[int]fullBand{}
+	chordBand := func(b breprecord.LoopBand, rings int, least []int) (capblend.LoopMesh, error) {
+		cbp := b.TessView(bp.Faces[b.Face], bp.Xform)
+		lm, err := chordFullBand(ctx, budget, work, bp, b, cbp, chord, rings, least)
+		if err == nil && strips {
+			if fine, ok := capblend.StripLoop(ctx, cbp, &lm, chord); ok {
+				return fine, nil
+			}
+		}
+		return lm, err
+	}
 	most := map[int]int{} // the largest count asked of each wall face
 	for bi, b := range bp.LoopBands {
 		if b.Selected != nil || isNetwork(bi) {
@@ -474,7 +530,7 @@ func chordFullBands(ctx context.Context, budget *proofbound.WorkBudget, work *fr
 		if err != nil {
 			return nil, err
 		}
-		lm, err := chordFullBand(ctx, budget, work, bp, b, b.TessView(f, bp.Xform), chord, across.rings, nil)
+		lm, err := chordBand(b, across.rings, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -508,7 +564,7 @@ func chordFullBands(ctx context.Context, budget *proofbound.WorkBudget, work *fr
 			continue
 		}
 		var err error
-		if band.lm, err = chordFullBand(ctx, budget, work, bp, b, b.TessView(bp.Faces[b.Face], bp.Xform), chord, band.across.rings, least); err != nil {
+		if band.lm, err = chordBand(b, band.across.rings, least); err != nil {
 			return nil, err
 		}
 		full[bi] = band

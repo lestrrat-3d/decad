@@ -621,8 +621,22 @@ band along the cone's own generators at the side stations' azimuths instead. The
 **Where it applies.** A plain cap-loop chamfer (not a draft, fillet or loft band), at a corner that is neither an arc nor
 G1, with at least one circular wall, whose two circular walls have their cap windows inside their side windows, and
 whose index-paired departure `locusGap + capRadius·inset` exceeds the chord. Both walls at such a corner emit strips.
-Every other wall keeps the cells above. If any step below fails, or passes the work limit, the whole loop keeps the
-index-paired band and its terms.
+Every other wall keeps the cells above.
+
+**The strips are a trial.** The index-paired loops are chorded first, on the caller's work budget. The strips, and the
+whole mesh over them, are then built off that budget. The index-paired mesh is built instead if
+
+- a step below cannot be resolved;
+- a strip wall's face bound is not smaller than the index-paired band's, or the loop's area slack is not
+  (`capblend.StripsTighter`). The index-paired side is read from below, in closed form: the face at its sagitta, skew gap
+  and corner gap, and the slack at that departure over three ring-to-ring edges a cell, each at least `hypot(dc, ds)`;
+- two bands of a Boolean result then disagree on the chord count of a wall they share, or a band without strips would
+  take more chords; or
+- any later check of the mesh refuses, such as the clearance between a cap's loops or its triangulation.
+
+So a body meshes with strips wherever it meshes without them at the same chord, and never for more of the caller's work.
+A cap loop that only the strips' ring clears meshes at the requested chord, where the index-paired mesh asks for a finer
+one.
 
 **Vertices.** A generator inside the cap window ends at a cap station on its own azimuth. A generator that meets the
 corner's seam first ends at a seam point: the miter foot of `capband.OffsetJoins` at offset `t`, at height `t/dc` of the
@@ -630,6 +644,13 @@ band, within `capband.LoopContourDelta` at `t`. Offsets that differ only by roun
 until each piece's chord gap is at most a quarter of the chord. A straight wall at such a corner is its own plane,
 triangulated between its side segment, cap segment and seam chain. Strip walls take side chord counts for three quarters
 of the chord.
+
+**The cap ring.** Its stations are the corner feet and the generators' ends. A generator within 1/64 of a side step of a
+foot ends at the foot, so a cap chord can span more than a side step, and a side step can span more than a chord of the
+index-paired ring. A gap longer than one `(n+1)`-th of the cap window, `n` the index-paired count, is cut into equal
+chords. With `x` the longest chord made and `W` the window, the ring's sagitta and omitted area are read at
+`m = ⌊W/x⌋ > n` equal chords: the sagitta rises with the chord, and `(x − sin x)/x` rises with `x`, so uneven chords omit
+no more than `m` equal ones over the same window. Both terms are smaller than the index-paired ring's.
 
 **Departure.** Every corner of a strip triangle on a circular wall lies on the wall's cone within its own bound. A point
 of the triangle at height fraction `u` is a weighted mean of points of the radius-`r(u)` circle whose azimuths span at
@@ -649,7 +670,7 @@ a parameter width `w` leaves such a curve by at most `w²/8 · sup|M''|`, and `y
 
 **Occupied volume.** A strip band meets a non-G1 miter, so its loop is never admitted below and no `volSymDiff` is read.
 The motion proof takes `2·capRadius + 2·radiusBound + station bound` for a strip wall's cap stations, which holds for
-any two points of the cap circle.
+any two points of the cap circle, whichever station the sample is matched with.
 
 ### Occupied volume — `volSymDiff` for an admitted band
 

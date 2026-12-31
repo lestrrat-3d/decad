@@ -8,12 +8,14 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/capband"
 	"github.com/lestrrat-3d/decad/internal/capcontour"
+	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
+	"github.com/lestrrat-3d/r3"
 )
 
 // This file is agent-docs/tessellation-reach-design.md §7's "Trimmed wall
@@ -111,9 +113,9 @@ func planStrips(lm *LoopMesh, chord float64) stripPlan {
 
 // stripLeast is the chord count each strip wall needs so that its sagitta and
 // its seam's chord gap, a quarter of the chord, stay within the chord together.
-func stripLeast(lm *LoopMesh, plan stripPlan, chord float64, least []int) ([]int, error) {
-	out := make([]int, len(lm.Walks))
-	copy(out, least)
+// No wall takes fewer chords than lm has.
+func stripLeast(lm *LoopMesh, plan stripPlan, chord float64) ([]int, error) {
+	out := slices.Clone(lm.Count)
 	for i, w := range lm.Walks {
 		if !plan.strip[i] || !w.IsCircular() {
 			continue
@@ -128,6 +130,147 @@ func stripLeast(lm *LoopMesh, plan stripPlan, chord float64, least []int) ([]int
 		}
 	}
 	return out, nil
+}
+
+// WantsStrips reports whether a sharp corner of the plain cap-loop chamfer cbp
+// trims a circular wall of lm so far that its band should take strips. A draft,
+// fillet or loft-source band keeps its own cells.
+func WantsStrips(cbp Payload, lm *LoopMesh, chord float64) bool {
+	return !cbp.Draft && !cbp.Fillet && cbp.LoftSource == nil && slices.Contains(planStrips(lm, chord).strip, true)
+}
+
+// HasStrips reports whether lm's band is cut along its walls' generators.
+func (lm *LoopMesh) HasStrips() bool { return lm.strips != nil }
+
+// StripLoop is lm, a loop ChordLoop chorded, with strips where WantsStrips asks
+// for them. It does not change lm or read its samples, and answers false when lm
+// must stand: no wall takes strips, a step cannot be resolved, or StripsTighter
+// refuses. ctx must carry no work budget (proofbound.WithWork), since lm holds
+// whatever this trial comes to.
+func StripLoop(ctx context.Context, cbp Payload, lm *LoopMesh, chord float64) (LoopMesh, bool) {
+	if !WantsStrips(cbp, lm, chord) {
+		return LoopMesh{}, false
+	}
+	plan := planStrips(lm, chord)
+	least, err := stripLeast(lm, plan, chord)
+	if err != nil {
+		return LoopMesh{}, false
+	}
+	fine := *lm
+	fine.Count, fine.SideSag, fine.CapSag = least, slices.Clone(lm.SideSag), slices.Clone(lm.CapSag)
+	for i, w := range lm.Walks {
+		if w.IsCircular() {
+			fine.SideSag[i] = tessellation.ChordSagitta(w.Radius, math.Abs(w.Th1-w.Th0), least[i])
+			fine.CapSag[i] = tessellation.ChordSagitta(lm.CapRadius[i], math.Abs(lm.CapTh1[i]-lm.CapTh0[i]), least[i])
+		}
+	}
+	budget := proofbound.NewWorkBudget(ctx)
+	if emitSamples(ctx, budget, cbp, &fine) != nil || !buildStrips(ctx, budget, cbp, &fine, plan, chord, lm.Count) ||
+		!StripsTighter(cbp, lm, &fine) {
+		return LoopMesh{}, false
+	}
+	return fine, true
+}
+
+// StripsTighter reports whether the band of fine, a loop with strips, charges
+// every strip wall's face a smaller bound than the index-paired band of lm does,
+// and both caps' bands together a smaller area slack. It reads what
+// tessellation.EmitCapBlendBand charges: for lm from below, without its samples
+// and leaving out the cells' twist, and for fine from above.
+func StripsTighter(cbp Payload, lm, fine *LoopMesh) bool {
+	// The vertices' placement rounding is left out on both sides. The margin
+	// covers it.
+	const margin = 1 - 1e-6
+	n := len(lm.Walks)
+	dc := cbp.LoopOffset(lm.LoopIndex)
+	var was, now float64
+	for i, w := range lm.Walks {
+		if fine.strips[i] == nil {
+			continue // its cells and terms are lm's
+		}
+		next := (i + 1) % n
+		locus := math.Max(lm.LocusGap[i], lm.LocusGap[next])
+		before := locus
+		after := proofbound.AbsSumUpper(fine.stripSag[i], math.Max(fine.LocusGap[i], fine.LocusGap[next]))
+		if w.IsCircular() {
+			skew := math.Max(math.Abs(windowInset(w, lm.Joins[i], false)), math.Abs(windowInset(w, lm.Joins[next], true)))
+			before += math.Max(lm.SideSag[i], lm.CapSag[i]) + lm.CapRadius[i]*skew
+			after = proofbound.AbsSumUpper(after, proofbound.ProductUpper(0x1p-50, w.Radius+dc))
+		}
+		held := 0.0
+		for _, tri := range fine.strips[i] {
+			for _, r := range tri {
+				switch r.ring {
+				case ringSide:
+					held = math.Max(held, proofbound.WalkEndBoundAllow(fine.SideBound[r.i]))
+				case ringCap:
+					held = math.Max(held, proofbound.WalkEndBoundAllow(fine.CapBound[r.i]))
+				default:
+					held = math.Max(held, fine.SeamBound[r.i])
+				}
+			}
+		}
+		if !(proofbound.AbsSumUpper(after, held) <= before*margin) {
+			return false
+		}
+		for _, on := range []struct {
+			capped bool
+			ds     float64
+		}{{lm.OnStart, cbp.Start.Ds}, {lm.OnEnd, cbp.End.Ds}} {
+			if !on.capped {
+				continue
+			}
+			// The two rings lie dc apart in the plane and ds along the sweep, so
+			// each cell's three edges between them are at least that long. A patch
+			// with no corner gap may be charged by its inscribed cells instead.
+			if locus > 0 {
+				was += 3 * float64(lm.Count[i]) * before * math.Hypot(dc, on.ds)
+			}
+			for _, tri := range fine.strips[i] {
+				var v [3]r3.Vec
+				for k, r := range tri {
+					p, s := fine.stripPoint(r)
+					v[k] = r3.NewVec(p.U, p.V, s*on.ds)
+				}
+				now = proofbound.AbsSumUpper(now, proofbound.PerturbedTriangleAreaAllow(v[0], v[1], v[2], after))
+			}
+		}
+	}
+	return now <= was*margin
+}
+
+// stripPoint is one strip corner's plane point and its offset over dc.
+func (lm *LoopMesh) stripPoint(r stripRef) (sectionrecord.Point2, float64) {
+	switch r.ring {
+	case ringSide:
+		return lm.SidePts[r.i], 0
+	case ringCap:
+		return lm.CapPts[r.i], 1
+	}
+	return lm.SeamPts[r.i], lm.SeamS[r.i]
+}
+
+// stripLoops is lms with strips on every loop that takes them. It answers false
+// when no loop does.
+func stripLoops(ctx context.Context, cbp Payload, lms []LoopMesh, chord float64) ([]LoopMesh, bool) {
+	out, changed := slices.Clone(lms), false
+	for i := range lms {
+		if fine, ok := StripLoop(ctx, cbp, &lms[i], chord); ok {
+			out[i], changed = fine, true
+		}
+	}
+	if !changed {
+		return nil, false
+	}
+	budget := proofbound.NewWorkBudget(ctx)
+	for i := range out {
+		if !out[i].HasStrips() {
+			if emitSamples(ctx, budget, cbp, &out[i]) != nil {
+				return nil, false
+			}
+		}
+	}
+	return out, true
 }
 
 // maxSeamPieces bounds how finely one generator step of a seam is cut.
@@ -171,6 +314,8 @@ func seamOffset(w, o survey2d.SideWalk, th float64) float64 {
 type wallGens struct {
 	// capFirst and capLast are the wall's first and last cap samples.
 	capFirst, capLast stripRef
+	// capCount is the wall's number of cap samples, capFirst included.
+	capCount int
 	// caps holds the cap sample of every generator that reaches the cap, and
 	// startT and endT the seam offset of every generator that meets a seam.
 	caps         map[int]int
@@ -182,7 +327,8 @@ type wallGens struct {
 // strip wall's triangles in the end cap's winding. It answers false when
 // anything it needs cannot be resolved or a triangle does not face out of its
 // patch; the caller then keeps the index-paired band, which holds at any chord.
-func buildStrips(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, lm *LoopMesh, plan stripPlan, chord float64) bool {
+// paired is that band's chord counts: every cap chord here is shorter than its.
+func buildStrips(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, lm *LoopMesh, plan stripPlan, chord float64, paired []int) bool {
 	n := len(lm.Walks)
 	dc := cbp.LoopOffset(lm.LoopIndex)
 	sideIndex := func(i, k int) stripRef {
@@ -193,12 +339,13 @@ func buildStrips(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload
 	}
 
 	// The cap ring, walk by walk: a strip wall keeps its foot and takes the
-	// side azimuths strictly inside its cap window.
+	// side azimuths strictly inside its cap window. A side step can be longer
+	// than a chord of the index-paired ring, so a longer gap is cut again.
 	var pts []sectionrecord.Point2
 	var bounds []proofbound.WalkEndBound
 	wallStart, arcStart := make([]int, n), make([]int, n)
 	gens := make([]wallGens, n)
-	capCount := slices.Clone(lm.Count)
+	capCount, capChords, capSag := slices.Clone(lm.Count), slices.Clone(lm.Count), slices.Clone(lm.CapSag)
 	for i, w := range lm.Walks {
 		arcStart[i] = -1
 		wallStart[i] = len(pts)
@@ -219,21 +366,38 @@ func buildStrips(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload
 			last := float64(lm.Count[i]) - windowInset(w, lm.Joins[(i+1)%n], true)/step
 			pts = append(pts, lm.CapPts[old])
 			bounds = append(bounds, lm.CapBound[old])
+			window := math.Abs(lm.CapTh1[i] - lm.CapTh0[i])
+			ring := capRing{from: first * step, at: first * step, most: window / float64(paired[i]+1) * (1 - 0x1p-20)}
+			station := func(turn float64) {
+				th := w.Th0 + math.Copysign(turn, sweep)
+				p := sectionrecord.Point2{U: w.CU + lm.CapRadius[i]*math.Cos(th), V: w.CV + lm.CapRadius[i]*math.Sin(th)}
+				pts = append(pts, p)
+				bounds = append(bounds, tessellation.CapStationBound(w.CU, w.CV, lm.CapRadius[i], th, p.U, p.V))
+			}
 			for k := 1; k < lm.Count[i]; k++ {
 				th := w.Th0 + sweep*float64(k)/float64(lm.Count[i])
 				switch x := float64(k); {
 				case x > first+1.0/64 && x < last-1.0/64:
-					p := sectionrecord.Point2{U: w.CU + lm.CapRadius[i]*math.Cos(th), V: w.CV + lm.CapRadius[i]*math.Sin(th)}
+					if !ring.advance(x*step, station) {
+						return false
+					}
 					g.caps[k] = len(pts)
-					pts = append(pts, p)
-					bounds = append(bounds, tessellation.CapStationBound(w.CU, w.CV, lm.CapRadius[i], th, p.U, p.V))
+					station(x * step)
 				case x < first-1.0/64 && plan.flagged[i]:
 					g.startT[k] = seamOffset(w, lm.Walks[(i+n-1)%n], th)
 				case x > last+1.0/64 && plan.flagged[(i+1)%n]:
 					g.endT[k] = seamOffset(w, lm.Walks[(i+1)%n], th)
 				}
 			}
+			if !ring.advance(last*step, station) {
+				return false
+			}
+			if capChords[i] = ring.chords(window); capChords[i] <= paired[i] {
+				return false
+			}
+			capSag[i] = tessellation.ChordSagitta(lm.CapRadius[i], window, capChords[i])
 			capCount[i] = len(pts) - wallStart[i]
+			g.capCount = capCount[i]
 		}
 		j := (i + 1) % n
 		if lm.CapArcStart[j] < 0 {
@@ -377,16 +541,54 @@ func buildStrips(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload
 	lm.SeamPts, lm.SeamS, lm.SeamBound = seamPts, seamS, seamBound
 	lm.strips, lm.stripSag = tris, sag
 	lm.LocusGap = gap
-	for i, w := range lm.Walks {
-		if !plan.strip[i] || !w.IsCircular() {
-			continue
+	lm.CapSag, lm.CapChords = capSag, capChords
+	return true
+}
+
+// capRing follows one strip wall's cap ring by its turn from the wall's start.
+type capRing struct {
+	from, at float64 // the ring's first turn and its last so far
+	most     float64 // the longest chord wanted
+	longest  float64 // the longest chord made
+}
+
+// advance ends a chord at turn to, after cutting the gap before it into equal
+// chords no longer than most. station adds each cut's sample. It answers false
+// when the ring would turn back or take too many samples.
+func (r *capRing) advance(to float64, station func(float64)) bool {
+	gap := to - r.at
+	pieces := math.Ceil(gap / r.most)
+	if !(gap > 0) || !(pieces <= freeform.MaxChordsPerWalk) {
+		return false
+	}
+	at := r.at
+	for m := 1; m <= int(pieces); m++ {
+		next := to
+		if m < int(pieces) {
+			next = at + gap*float64(m)/pieces
+			station(next)
 		}
-		// Every cap chord now spans at most one side step, so the cap ring's
-		// sagitta and segment area are read at the side window and count.
-		lm.CapTh0[i], lm.CapTh1[i] = w.Th0, w.Th1
-		lm.CapSag[i] = tessellation.ChordSagitta(lm.CapRadius[i], math.Abs(w.Th1-w.Th0), lm.Count[i])
+		r.longest, r.at = math.Max(r.longest, next-r.at), next
 	}
 	return true
+}
+
+// chords is the largest number of equal chords over window that are each at
+// least as long as the ring's longest. The longest chord takes 2⁻⁴⁵ for the
+// rounding of its turns, and the ring must span the window to that much.
+func (r *capRing) chords(window float64) int {
+	const round = 0x1p-45
+	if !(math.Abs(r.at-r.from-window) <= round) {
+		return 0
+	}
+	n := math.Floor(window / (r.longest + round))
+	if !(n >= 1 && n <= freeform.MaxChordsPerWalk) {
+		return 0
+	}
+	if n*(r.longest+round) > window {
+		n--
+	}
+	return int(n)
 }
 
 type stripBuilder struct {
@@ -450,19 +652,18 @@ func (b stripBuilder) circle(i int, g wallGens, start, end *seam, side func(int,
 		}
 	}
 	foot := len(chain)
-	chain = append(chain, g.capFirst)
-	for k := 1; k < count; k++ {
-		if j, ok := g.caps[k]; ok {
-			at[k] = len(chain)
-			chain = append(chain, stripRef{ringCap, j})
-		}
+	for j := range g.capCount {
+		chain = append(chain, stripRef{ringCap, g.capFirst.i + j})
+	}
+	for k, j := range g.caps {
+		at[k] = foot + j - g.capFirst.i
 	}
 	last := len(chain)
 	chain = append(chain, g.capLast)
 	endAt := map[float64]int{}
 	if end != nil {
-		for k := len(end.t) - 1; k >= 0; k-- {
-			endAt[end.t[k]] = len(chain)
+		for k, t := range slices.Backward(end.t) {
+			endAt[t] = len(chain)
 			chain = append(chain, stripRef{ringSeam, end.refs[k]})
 		}
 		chain = append(chain, side(i, count))

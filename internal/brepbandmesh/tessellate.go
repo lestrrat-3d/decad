@@ -84,7 +84,6 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		}
 		return face, nil
 	}
-	faceOf := func(fi int) (*topo.Face, error) { return faceOfRole(bp.Faces[fi].Role) }
 
 	// Equal rims read equal circle stations, so one body's bands and walls
 	// share one set of them.
@@ -93,6 +92,36 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	if err != nil {
 		return nil, err
 	}
+	in := meshInput{bp: bp, btopo: btopo, faceOfRole: faceOfRole, chord: chord, budget: budget,
+		stretch: stretch, volume: volume, verifyAll: verifyAll}
+	// Trimmed wall strips are a trial off the caller's work budget, as
+	// capblend.TessellateMesh's are: whatever it meets, the bands above hold.
+	free := proofbound.WithWork(ctx, nil)
+	if strips, walls, ok := stripBands(free, in, bands); ok {
+		if mesh, err := assemble(free, in, strips, walls); err == nil {
+			return mesh, nil
+		}
+	}
+	return assemble(ctx, in, bands, imposed)
+}
+
+// meshInput is what assemble needs beside the chorded bands. chord is the
+// caller's tolerance, and budget what the record's own displacement leaves of it.
+type meshInput struct {
+	bp              breprecord.Payload
+	btopo           *breprecord.Topology
+	faceOfRole      func(string) (*topo.Face, error)
+	chord, budget   float64
+	stretch, volume float64
+	verifyAll       bool
+}
+
+// assemble builds and audits the mesh over the chorded bands and the samples
+// they impose on their walls.
+func assemble(ctx context.Context, in meshInput, bands []Band, imposed map[int]tessellation.ChordSamples[*topo.Face]) (*topo.Mesh, error) {
+	bp, btopo, faceOfRole := in.bp, in.btopo, in.faceOfRole
+	chord, budget, stretch, volume, verifyAll := in.chord, in.budget, in.stretch, in.volume, in.verifyAll
+	faceOf := func(fi int) (*topo.Face, error) { return faceOfRole(bp.Faces[fi].Role) }
 
 	floors, err := brepwallmesh.CountFloors(bp, btopo, budget, func(face int) bool {
 		_, ok := imposed[face]

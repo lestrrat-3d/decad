@@ -21,6 +21,9 @@ type CapBlendLoopProof struct {
 	Count                     []int
 	SideSag, CapSag           []float64
 	CapRadius, CapTh0, CapTh1 []float64
+	// CapChords, when set, is each walk's number of equal chords over its cap
+	// window, none shorter than a chord of its cap ring, in place of Count.
+	CapChords                 []int
 	ArcCount                  []int
 	ArcSag, ArcTh0, ArcTh1    []float64
 	ZLo, ZHi                  proofbound.BoundedScalar
@@ -91,10 +94,16 @@ func CapBlendRingSegmentArea(lm CapBlendLoopProof, contour bool, d float64) floa
 			total = proofbound.AbsSumUpper(total, WalkSegmentArea(w.SegmentWalk, lm.Count[i]))
 			continue
 		}
+		// (x - sin x)/x rises with x, so uneven chords omit no more area
+		// than equal ones as long as the longest of them.
+		count := lm.Count[i]
+		if lm.CapChords != nil {
+			count = lm.CapChords[i]
+		}
 		total = proofbound.AbsSumUpper(total, WalkSegmentArea(survey2d.SegmentWalk{
 			Kind: survey2d.WalkCircular, Radius: lm.CapRadius[i],
 			Th0: lm.CapTh0[i], Th1: lm.CapTh1[i], Closed: w.Closed,
-		}, lm.Count[i]))
+		}, count))
 	}
 	if !contour {
 		return total
@@ -121,7 +130,9 @@ type CapBlendMotionInput struct {
 	Segments     []sectionrecord.CurveSegment
 	CapPts       []sectionrecord.Point2
 	CapWallStart []int
-	// CapCount, when set, is each walk's cap chord count in place of Count.
+	// CapCount, when set, is each walk's number of cap samples in place of
+	// Count. Such a sample is no numbered station, and its bound only covers
+	// the distance to some station of the walk.
 	CapCount     []int
 	Whole        bool
 	D, DDelta    float64
@@ -244,7 +255,7 @@ func CapBlendCapMotion(budget *proofbound.WorkBudget, in CapBlendMotionInput,
 				return nil, err
 			}
 			p := in.CapPts[base+k]
-			capMotion[base+k] = circular(i, stationBound(seg, k, in.Count[i], off, p.U, p.V))
+			capMotion[base+k] = circular(i, stationBound(seg, min(k, in.Count[i]), in.Count[i], off, p.U, p.V))
 		}
 	}
 	if in.Connectors {
