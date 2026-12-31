@@ -2442,8 +2442,8 @@ mass, contact, point distance, gaps and section outlines read the record's own m
 - A `Verify` reports from the record and still settles the second shape's checks, so those readers answer after it.
   It therefore costs what building and checking the second shape costs.
 - `Cut(ball, box)` pairs on the second shape where another body's box meets the ball's box, because a pair read on
-  its record is many times slower. `Cut(box, ball)` and `Intersect` pair on the second shape where clearances are
-  asked for and a second body is live.
+  its record is many times slower. `Cut(box, ball)` and `Intersect` always pair on the second shape, because the
+  record's mesh states an overlap with a wider bound. The readings of the body itself still come from the record.
 - Point location is exact for `Cut(ball, box)` from its record's signs, and for `Cut(box, ball)` and `Intersect`
   from their operands.
 - The wall and undercut surveys do not read the record, so they come from the second shape.

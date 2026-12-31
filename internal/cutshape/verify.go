@@ -23,6 +23,9 @@ type (
 type Shapes struct {
 	// Run verifies nodes, one shape of each live body.
 	Run func(ctx context.Context, nodes []*topo.Body, cfg verifyoption.Config) (*verifyrun.Report, error)
+	// Whole, when not nil, is the own shape of the body that n is a shape of. A run can name a pair by a shape that only its
+	// pair work reads (verifyrun.Hooks.PairShape).
+	Whole func(n *topo.Body) *topo.Body
 	// Kept reports whether n is the own shape of a body that also keeps a cut.
 	Kept func(n *topo.Body) bool
 	// Cut is the cut of the body whose own shape is n, or nil where the cut is refused.
@@ -207,8 +210,15 @@ func (r *reading) keep(found *verifyrun.Report, todo map[pairKey]bool) {
 	for i, n := range r.nodes {
 		place[n] = i
 	}
+	at := func(n *topo.Body) int {
+		i, ok := place[n]
+		if !ok && r.Whole != nil {
+			i = place[r.Whole(n)]
+		}
+		return i
+	}
 	answer := func(a, b *topo.Body) (*pairAnswer, report.DiagnosticPairOf[*topo.Body]) {
-		k := pairKey{place[a], place[b]}
+		k := pairKey{at(a), at(b)}
 		if todo != nil && !todo[k] {
 			return &pairAnswer{}, report.DiagnosticPairOf[*topo.Body]{} // it was not asked
 		}

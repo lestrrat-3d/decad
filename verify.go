@@ -227,9 +227,18 @@ func verifyHooks(ctx context.Context, d *Document) verifyrun.Hooks {
 	return hooks
 }
 
-// pairShape is the node Verify's pair work reads of node: the kept mesh of a body whose Booleans read it.
+// pairShape is the node Verify's pair work reads of node: the kept mesh of a body whose Booleans read it, and the cut of a
+// box less a ball or of their common part, whose own mesh states a wider overlap. verifyLive has built and checked that
+// cut, and leaves the pairs of a ball less an octant to its own rule (bitePaired).
 func pairShape(ctx context.Context, node *topo.Body) (*topo.Body, error) {
 	body := shapeHandle(node)
+	if body != nil && body.cut != nil && body.boxCarved() && !body.boxBite() {
+		o, err := body.operandIn(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return ownNode(o), nil
+	}
 	if body == nil || body.spare == nil || !body.spare.booleans {
 		return node, nil
 	}
