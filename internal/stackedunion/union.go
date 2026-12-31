@@ -66,9 +66,13 @@ func OperandFromPayload(payload topo.Payload) (Operand, bool) {
 			return Operand{}, false
 		}
 		first, last := p.Stack.Slabs[0], p.Stack.Slabs[len(p.Stack.Slabs)-1]
+		delta := p.Stack.Delta
+		if p.Stack.Verbatim {
+			delta = 0
+		}
 		return Operand{Proxy: prismrecord.Payload{
 			Profile: profileRecord{Outer: first.Regions[0].Outer},
-			Frame:   p.Faces[0].Frame, Xform: p.Xform, SectionDelta: p.Stack.Delta,
+			Frame:   p.Faces[0].Frame, Xform: p.Xform, SectionDelta: delta,
 			Z0: first.Z0, Z0Delta: first.Z0Delta, Z1: last.Z1, Z1Delta: last.Z1Delta,
 		}, Slabs: p.Stack.Slabs, Brep: true, recorded: p.Stack.ExactCircles}, true
 	default:
@@ -291,6 +295,20 @@ func (st *stackedUnionState) slabRegion(ctx context.Context, ia, ib int) (profil
 			return ra, true, nil
 		}
 	}
+	if st.reexpress.Identity {
+		// A section inscribed in its disc: the disc is the union, read from
+		// the records (readInscribed).
+		if _, ok, err := readInscribed(st.budget, ra, rb); err != nil || ok {
+			return ra, ok, err
+		}
+		if _, ok, err := readInscribed(st.budget, rb, ra); err != nil || ok {
+			return rb, ok, err
+		}
+	}
+	// No scene rebuilds a trimmed circular segment.
+	if trimmed, err := st.trimmedOperands(ra, rb); err != nil || trimmed {
+		return profileRecord{}, false, err
+	}
 	pa, pb := st.va.view(ra), st.vb.view(rb)
 	m, err := st.scene(ctx, stackedUnionRegionRef{slab: ia}, stackedUnionRegionRef{isB: true, slab: ib})
 	if err != nil {
@@ -399,6 +417,11 @@ func (st *stackedUnionState) interfaceOf(ctx context.Context, lower, upper profi
 			return stackedrecord.Interface{}, false, err
 		}
 		return stackedrecord.Interface{LowerExposed: none, UpperExposed: append([]profileRecord{}, none...)}, true, nil
+	}
+	// A step between a trimmed circular section and another is the brep
+	// build's: no scene rebuilds the trimmed segment.
+	if trimmed, err := st.trimmedOperands(lower, upper); err != nil || trimmed {
+		return stackedrecord.Interface{}, false, err
 	}
 	var m Nesting
 	aWider, circles := circlesApart(lower, upper)

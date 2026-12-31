@@ -89,8 +89,10 @@ func (sc *ubScene) key(ref ubRef) (prismcells.RegionKey, bool) {
 
 // ubBuild is one brep build over the stacked union's slabs.
 type ubBuild struct {
-	st  *stackedUnionState
-	cut bool
+	// steps holds the exposed regions drawInscribed read, by level.
+	steps map[int]ubStep
+	st    *stackedUnionState
+	cut   bool
 	// sideNotch relaxes the cut slab to general-boolean §3 A9's rules: one
 	// cell, no ring contact, any number of holes. A7 keeps one outer and one
 	// hole.
@@ -273,6 +275,13 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 				return brepPayload{}, err
 			}
 		}
+		b.slabs = append(b.slabs, regions)
+	}
+	drawn, err := b.drawInscribed()
+	if err != nil {
+		return brepPayload{}, err
+	}
+	for _, regions := range drawn {
 		var loops []ubLoop
 		for _, region := range regions {
 			for _, ring := range append([]loopRecord{region.Outer}, region.Holes...) {
@@ -283,10 +292,9 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 				loops = append(loops, loop)
 			}
 		}
-		b.slabs = append(b.slabs, regions)
 		b.geom.SlabLoops = append(b.geom.SlabLoops, loops)
 	}
-	for _, region := range b.slabs[0] {
+	for _, region := range drawn[0] {
 		outer, holes, err := b.regionLoops(region)
 		if err != nil {
 			return brepPayload{}, err
@@ -295,7 +303,7 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 			return brepPayload{}, err
 		}
 	}
-	for _, region := range b.slabs[n-1] {
+	for _, region := range drawn[n-1] {
 		outer, holes, err := b.regionLoops(region)
 		if err != nil {
 			return brepPayload{}, err
@@ -382,7 +390,7 @@ func (b *ubBuild) run(ctx context.Context) (brepPayload, error) {
 	if !b.cut {
 		// A1's union result keeps its slabs for a further co-directional
 		// Union (§4.1). The crossing Cut's holed slabs are not A1 operands.
-		stack := &brepStack{Delta: stackDelta, ExactCircles: exactCircles}
+		stack := &brepStack{Delta: stackDelta, ExactCircles: exactCircles, Verbatim: b.steps != nil && b.verbatimSlabs()}
 		for k, regions := range b.slabs {
 			lo, hi := b.levels[k], b.levels[k+1]
 			stack.Slabs = append(stack.Slabs, stackedrecord.Slab{Regions: regions,
@@ -514,6 +522,16 @@ func (b *ubBuild) scene(ctx context.Context, refsA, refsB []ubRef) (*ubScene, er
 	for _, ref := range refsB {
 		regionsB = append(regionsB, b.record(ref))
 	}
+	if !b.cut && b.many == nil {
+		// No scene rebuilds a trimmed circular segment.
+		trimmed, err := trimmedRegions(b.st.budget, slices.Concat(regionsA, regionsB)...)
+		if err != nil {
+			return nil, err
+		}
+		if trimmed {
+			return nil, errUBMiss
+		}
+	}
 	s, tags, delta, err := b.arrange(regionsA, regionsB)
 	if err != nil {
 		return nil, err
@@ -632,6 +650,19 @@ func (b *ubBuild) slabRegions(ctx context.Context, k int) ([]profileRecord, erro
 			out[i] = b.record(ref)
 		}
 		return out, nil
+	}
+	if !b.cut && b.many == nil && len(refsA) == 1 && len(refsB) == 1 {
+		// A section inscribed in its disc: the disc is the slab's region.
+		ra, rb := b.record(refsA[0]), b.record(refsB[0])
+		for _, pair := range [2][2]profileRecord{{ra, rb}, {rb, ra}} {
+			_, ok, err := readInscribed(b.st.budget, pair[0], pair[1])
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				return []profileRecord{pair[0]}, nil
+			}
+		}
 	}
 	sc, err := b.scene(ctx, refsA, refsB)
 	if err != nil {
@@ -880,6 +911,9 @@ func sameRegion(budget *proofbound.WorkBudget, a, b profileRecord) (bool, error)
 // outer and holes alike (sameRegion), enter once. Coaxial circles need no
 // scene (rings.go).
 func (b *ubBuild) interfaceFaces(ctx context.Context, k int) error {
+	if step, ok := b.steps[k]; ok {
+		return b.stepFaces(step, k)
+	}
 	sides, refsA, refsB, ok, err := b.interfaceRefs(k)
 	if err != nil || !ok {
 		return err

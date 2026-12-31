@@ -393,6 +393,11 @@ type Stack struct {
 	// (prismboolean.KeepStack). They are no A1 operand: such a body joins the next one
 	// through that route again, or from its remembered sources.
 	Joined bool
+	// Verbatim reports that every region of Slabs is an operand's own record
+	// of an undisplaced section, so a further Union reads it without Delta
+	// (stackedunion.OperandFromPayload), and so do the section and history
+	// readers of that operand's slabs. Every other reader keeps Delta.
+	Verbatim bool
 }
 
 // CutOperands are the exact prism records whose regularized Cut an eligible

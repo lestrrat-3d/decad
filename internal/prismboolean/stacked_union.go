@@ -112,12 +112,16 @@ func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool
 	}
 	// G1-G4 on the outer prisms; G4, G6 and the trimmed-circular refusal on
 	// every region, since a stacked operand's proxy names its first slab only.
+	// A trimmed circular region passes only where it is inscribed in a disc of
+	// the pair (stackedunion.Inscribed): no scene ever rebuilds it.
 	if _, _, ok, err := prismcells.AdmitPairBudget(budget, meshbool.OpUnion, va.Proxy, vb.Proxy); err != nil || !ok {
 		return miss, false, err
 	}
 	// A brep operand, or a slab holding several regions, is the brep build's
 	// alone: the stacked record states one region per slab.
 	brepOnly := va.Brep || vb.Brep
+	// inscribed marks a pair that holds a trimmed circular region inscribed in a disc.
+	inscribed := false
 	for _, op := range []stackedunion.Operand{va, vb} {
 		for _, slab := range op.Slabs {
 			if len(slab.Regions) == 0 {
@@ -137,11 +141,22 @@ func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool
 					return miss, false, err
 				}
 				trimmed, err := prismcells.ProfileHasTrimmedCircularSource(budget, region.Outer, region.Holes)
-				if err != nil || trimmed {
+				if err != nil {
 					return miss, false, err
 				}
+				if !trimmed {
+					continue
+				}
+				held, err := inscribedInPair(budget, va, vb, region)
+				if err != nil || !held {
+					return miss, false, err
+				}
+				inscribed = true
 			}
 		}
+	}
+	if inscribed && !plainSlabs(va, vb) {
+		return miss, false, nil
 	}
 	shift := prismplacement.ZShift(va.Proxy.PlacementOperand(), vb.Proxy.PlacementOperand())
 	levels, ok := stackedrecord.UnionLevels(va.Slabs, vb.Slabs, shift)
@@ -165,6 +180,39 @@ func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool
 
 	return stackedPair{budget: budget, va: va, vb: vb, reexpress: reexpress, levels: levels, shift: shift,
 		brepOnly: brepOnly}, true, nil
+}
+
+// inscribedInPair reports whether region lies inscribed in a disc of one of the
+// operands, both recorded in one frame and without section displacement.
+func inscribedInPair(budget *proofbound.WorkBudget, va, vb stackedunion.Operand, region momentinput.Profile) (bool, error) {
+	if va.Proxy.SectionDelta != 0 || vb.Proxy.SectionDelta != 0 {
+		return false, nil
+	}
+	for _, op := range []stackedunion.Operand{va, vb} {
+		for _, slab := range op.Slabs {
+			for _, disc := range slab.Regions {
+				held, err := stackedunion.Inscribed(budget, disc, region)
+				if err != nil || held {
+					return held, err
+				}
+			}
+		}
+	}
+	return false, nil
+}
+
+// plainSlabs reports whether every slab of both operands is one region without
+// holes. A pair with an inscribed region is admitted only so: the holed builds
+// arrange every region they read.
+func plainSlabs(va, vb stackedunion.Operand) bool {
+	for _, op := range []stackedunion.Operand{va, vb} {
+		for _, slab := range op.Slabs {
+			if len(slab.Regions) != 1 || len(slab.Regions[0].Holes) != 0 {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // TryFusedBoreUnion is the Union of two prisms that record one holed section

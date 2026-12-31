@@ -2336,6 +2336,28 @@ target. A stacked operand in a stacked union splits at every level of both.
 A stacked union whose only interface is a boss on a plate has `Volume` the
 exact rational sum `A_plate·h_plate + A_boss·h_boss`, `Exact` where both are.
 
+##### Grooved section on its disc
+
+`internal/stackedunion/inscribed.go` admits one trimmed circular section, which G1–G4 otherwise refuse
+(no scene rebuilds a trimmed segment): a hole-free region inscribed in a disc of the other operand, such as
+a shaft with axial grooves joined to the plain shaft. The proof reads the two records alone, in exact
+arithmetic:
+
+- the disc is one whole counter-clockwise circle without holes;
+- the section holds only lines and counter-clockwise arcs of that circle (same centre, same radius), and
+  the arcs with the gaps between them go exactly once round;
+- every point where one line of a gap meets the next lies strictly inside the circle.
+
+The disc is then the union of the two sections, and its material outside the section is one region per gap:
+the gap's arc and the section's lines walked back. The build draws the disc with the section's own ranges, so
+a shared wall is one segment on both sides, and adds the gap regions as the faces of that level. No
+arrangement runs on either section, and no coordinate moves.
+
+The pair is admitted when every slab of both operands is one region without holes. Its stack states
+`Verbatim` where every slab region is an operand's own record, and a further Union (a collar on the plain
+end) reads it without the stack's displacement. A scene that would still read a trimmed region is a miss.
+A grooved section beside a disc of any other circle takes the mesh path.
+
 ##### A1 as a brep — the flush or crossing interface
 
 `internal/stackedunion/brep.go` takes over when an interface's clean-nesting match
