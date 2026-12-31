@@ -47,7 +47,7 @@ func newEarGrid(corners []earVertex) *earGrid {
 	} else if width > 0 {
 		nx = cells
 	}
-	g := &earGrid{minU: low.U, minV: low.V, nx: nx, ny: max(1, cells/nx), corners: append([]earVertex(nil), corners...)}
+	g := earGrid{minU: low.U, minV: low.V, nx: nx, ny: max(1, cells/nx)}
 	if width > 0 {
 		g.scaleU = float64(g.nx) / width
 	}
@@ -57,18 +57,21 @@ func newEarGrid(corners []earVertex) *earGrid {
 	if math.IsInf(g.scaleU, 0) || math.IsInf(g.scaleV, 0) {
 		return nil
 	}
-	g.slots = make([]int32, len(corners))
+	// The cells are counted before anything else is allocated, so a crowded polygon pays for the counts alone.
 	g.start = make([]int32, g.nx*g.ny+1)
-	g.items = make([]int32, len(corners))
 	for _, v := range corners {
-		g.start[g.cell(v.point)+1]++
-	}
-	for c := 1; c < len(g.start); c++ {
+		c := g.cell(v.point) + 1
+		g.start[c]++
 		if int(g.start[c]) > len(corners)/4 {
 			return nil
 		}
+	}
+	for c := 1; c < len(g.start); c++ {
 		g.start[c] += g.start[c-1]
 	}
+	g.corners = append([]earVertex(nil), corners...)
+	g.slots = make([]int32, len(corners))
+	g.items = make([]int32, len(corners))
 	g.end = append([]int32(nil), g.start[:g.nx*g.ny]...)
 	for slot, v := range corners {
 		c := g.cell(v.point)
@@ -76,7 +79,8 @@ func newEarGrid(corners []earVertex) *earGrid {
 		g.items[g.end[c]] = int32(slot)
 		g.end[c]++
 	}
-	return g
+	grid := g
+	return &grid
 }
 
 // column and row never decrease as their coordinate grows, so a point of a box lies in a cell between the cells of the
