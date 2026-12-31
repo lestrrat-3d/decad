@@ -71,6 +71,13 @@ type cbFace struct {
 	delta    float64
 }
 
+// trimmedByOther reports whether an edge of f lies on the other operand.
+func trimmedByOther(f cbFace) bool {
+	return slices.ContainsFunc(f.carriers, func(loop []cbCarrier) bool {
+		return slices.ContainsFunc(loop, func(c cbCarrier) bool { return c.op != f.carrier.op })
+	})
+}
+
 // cbBuild is one crossing-reach attempt: the admitted pair, its frames, the
 // keyed crossing table, every canonical vertex found, and the faces.
 type cbBuild struct {
@@ -273,6 +280,11 @@ func (b *cbBuild) run(ctx context.Context) (breprecord.Payload, error) {
 	}
 	if err := BuildYCrossingFaces(ctx, x, y, b.e(), frames, hooks); err != nil {
 		return breprecord.Payload{}, err
+	}
+	// With no face trimmed, an Intersect is one whole operand, or nothing: the
+	// mesh path keeps that operand as it is recorded.
+	if b.intersect && !slices.ContainsFunc(b.faces, trimmedByOther) {
+		return breprecord.Payload{}, errCBMiss
 	}
 	points := make([][][3]float64, len(b.faces))
 	current := 0
