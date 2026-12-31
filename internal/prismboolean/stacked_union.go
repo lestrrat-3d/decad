@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -48,6 +49,9 @@ func TryStackedUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool
 	p, ok, err := admitStackedPair(ctx, a, b)
 	if !ok || err != nil {
 		return nil, false, err
+	}
+	if p.whole {
+		return onePrism(p), true, nil
 	}
 	if p.brepOnly {
 		// Holes that stay clear of the other operand pass through the stacked
@@ -95,6 +99,8 @@ type stackedPair struct {
 	shift     *big.Rat
 	// brepOnly reports a holed or many-region slab, or a brep operand.
 	brepOnly bool
+	// whole reports that every slab records one holed section.
+	whole bool
 }
 
 // admitStackedPair admits a pair for A1. ok=false is a miss.
@@ -117,6 +123,7 @@ func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool
 	// A brep operand, or a slab holding several regions, is the brep build's
 	// alone: the stacked record states one region per slab.
 	brepOnly := va.Brep || vb.Brep
+	holed := false
 	for _, op := range []stackedunion.Operand{va, vb} {
 		for _, slab := range op.Slabs {
 			if len(slab.Regions) == 0 {
@@ -126,11 +133,7 @@ func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool
 				brepOnly = true
 			}
 			for _, region := range slab.Regions {
-				if len(region.Holes) != 0 {
-					// A holed region is the brep build's alone, which admits it
-					// only under the shared-span gate.
-					brepOnly = true
-				}
+				holed = holed || len(region.Holes) != 0
 				analytic, err := prismcells.ProfileAnalytic(budget, region) // G4
 				if err != nil || !analytic {
 					return miss, false, err
@@ -162,8 +165,53 @@ func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool
 		return miss, false, err
 	}
 
+	// Holed regions are the brep build's alone, which admits them only under the
+	// shared-span gate, unless every slab records one section.
+	whole := false
+	if holed && !brepOnly && reexpress.Identity {
+		if whole, err = oneSection(budget, va, vb); err != nil {
+			return miss, false, err
+		}
+	}
+	brepOnly = brepOnly || holed && !whole
 	return stackedPair{budget: budget, va: va, vb: vb, reexpress: reexpress, levels: levels, shift: shift,
-		brepOnly: brepOnly}, true, nil
+		brepOnly: brepOnly, whole: whole}, true, nil
+}
+
+// onePrism is the union of slabs that all record one section and overlap or
+// touch: the prism over their whole interval. No level exposes any face, so no
+// stack is stated.
+func onePrism(p stackedPair) prismrecord.Payload {
+	out, lo, hi := p.va.Proxy, p.levels[0], p.levels[len(p.levels)-1]
+	out.Profile = p.va.Slabs[0].Regions[0]
+	out.SectionDelta = max(out.SectionDelta, p.vb.Proxy.SectionDelta)
+	out.Z0, out.Z0Delta, out.Z0Denoted = lo.Held, lo.Delta, lo.Denotation()
+	out.Z1, out.Z1Delta, out.Z1Denoted = hi.Held, hi.Delta, hi.Denotation()
+	out.Walks = nil
+	return out
+}
+
+// oneSection reports whether every slab of both operands records the same
+// region, outer loop and holes in the same order.
+func oneSection(budget *proofbound.WorkBudget, va, vb stackedunion.Operand) (bool, error) {
+	first := va.Slabs[0].Regions[0]
+	for _, slab := range append(append([]stackedrecord.Slab{}, va.Slabs...), vb.Slabs...) {
+		region := slab.Regions[0]
+		if len(region.Holes) != len(first.Holes) {
+			return false, nil
+		}
+		same, err := momentinput.ExactLoopEqual(budget, first.Outer, region.Outer)
+		if err != nil || !same {
+			return false, err
+		}
+		for i, hole := range region.Holes {
+			same, err = momentinput.ExactLoopEqual(budget, first.Holes[i], hole)
+			if err != nil || !same {
+				return false, err
+			}
+		}
+	}
+	return true, nil
 }
 
 // CupStack reads a cup as the stacked record it stores: a floor slab under the

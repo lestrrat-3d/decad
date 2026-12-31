@@ -269,6 +269,9 @@ func evaluateRetried(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 			return result, nil
 		}
 	}
+	if op == meshbool.OpUnion && capFace == nil && coneFace == nil {
+		meshes = seamStations(a, b, meshes)
+	}
 	twins := &operandTwins{}
 	ev, err := evaluate(ctx, op, a, b, meshes, chordScale, capFace, coneFace, twins, nil, nil, nil, nil, 0)
 	if _, coarse := errors.AsType[*meshbool.CoarseHeldContactError](err); coarse && op == meshbool.OpCut && ctx.Value(wholeCutKey{}) != nil {
