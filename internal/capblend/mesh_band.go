@@ -61,7 +61,7 @@ func EmitBand(budget *proofbound.WorkBudget, mesh *topo.Mesh, cbp Payload, lm *L
 		}
 		return f, tessellation.CapBlendBandPatch{
 			Circular: g.Circular, SideRadius: g.SideRadius, CapRadius: g.CapRadius,
-			Skew: PatchWindowSkew(g), AreaAllow: capband.DisplacementAreaAllow(g),
+			Skew: PatchWindowSkew(g), SkewArea: capband.SkewAreaAllow(g), AreaAllow: capband.DisplacementAreaAllow(g),
 			Area: f.Area, AreaBound: f.AreaBound,
 		}, nil
 	}
