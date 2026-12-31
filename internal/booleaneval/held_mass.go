@@ -15,6 +15,9 @@ import (
 // TightenMass gives body, built from ev, the volume and centroid the operands'
 // own readings give, and the area ev reads, where they are tighter than those of its mesh.
 func (ev *Evaluation) TightenMass(ctx context.Context, body *topo.Body) error {
+	if ev.box != nil && ev.box.Bound.Base() < body.Bounds.Bound.Base() {
+		body.Bounds = *ev.box
+	}
 	if ev.mass == nil {
 		return nil
 	}
@@ -31,7 +34,7 @@ func (ev *Evaluation) TightenMass(ctx context.Context, body *topo.Body) error {
 }
 
 // DropMass forgets the operands' readings, for a caller that changes ev's mesh.
-func (ev *Evaluation) DropMass() { ev.mass, ev.area = nil, nil }
+func (ev *Evaluation) DropMass() { ev.mass, ev.area, ev.box = nil, nil, nil }
 
 // pairArea reads the area of a Cut or a Union from its operands' stated ones
 // (heldmass.BooleanArea), and that of an Intersect from the held result
@@ -142,8 +145,11 @@ func locatePair(budget *proofbound.WorkBudget, ma, mb *topo.Mesh) (locatedPair, 
 	if err := budget.SpendWork(uint64(len(ea.Cells) + len(eb.Cells))); err != nil {
 		return locatedPair{}, err
 	}
-	out := locatedPair{rest: proofbound.AbsSumUpper(ea.Rest, eb.Rest), near: proofbound.AbsSumUpper(inA, inB)}
-	out.cells = append(append(make([]topo.ErrorCell, 0, len(ea.Cells)+len(eb.Cells)), ea.Cells...), eb.Cells...)
+	out := locatedPair{near: proofbound.AbsSumUpper(inA, inB)}
+	ca, restA := recorded(ea, ma, boxA)
+	cb, restB := recorded(eb, mb, boxB)
+	out.rest = proofbound.AbsSumUpper(restA, restB)
+	out.cells = append(append(make([]topo.ErrorCell, 0, len(ca)+len(cb)), ca...), cb...)
 	if out.cells, err = topo.MergeCells(budget, out.cells); err != nil {
 		return locatedPair{}, err
 	}
@@ -160,12 +166,26 @@ func heldBox(budget *proofbound.WorkBudget, m *topo.Mesh) (topo.Box, error) {
 	return topo.BoxOf(m.Vertices...).Grown(m.Bound), nil
 }
 
+// recorded is what a Boolean's result keeps of the error record e of its operand m: the record itself, or the one
+// cell of a mesh that states none where the cells serve only here (topo.LocatedError).
+func recorded(e *topo.LocatedError, m *topo.Mesh, box topo.Box) ([]topo.ErrorCell, float64) {
+	if e.Here {
+		e = wholeError(m, box)
+	}
+	return e.Cells, e.Rest
+}
+
 // locatedError is the error record of m, or its whole error in the one box of
 // the body when m states none.
 func locatedError(m *topo.Mesh, box topo.Box) *topo.LocatedError {
 	if e := m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff); e != nil {
 		return e
 	}
+	return wholeError(m, box)
+}
+
+// wholeError is m's whole volume error in box.
+func wholeError(m *topo.Mesh, box topo.Box) *topo.LocatedError {
 	var cells []topo.ErrorCell
 	if m.VolSymDiff > 0 {
 		cells = []topo.ErrorCell{{Box: box, Volume: m.VolSymDiff}}

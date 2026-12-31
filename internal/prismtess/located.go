@@ -63,3 +63,22 @@ func locatedError(budget *proofbound.WorkBudget, mesh *topo.Mesh, slivers, sagit
 	}
 	return topo.NewLocatedError(mesh.Vertices, mesh.Triangles, total, cells, rest), nil
 }
+
+// wallRuns states each circular chord's share of the mesh's area slack (topo.SlackRuns). The walls come first in the
+// mesh, two facets a sample in loop order, and sample j's two vertices are mesh vertices 2j and 2j+1. A chord's wall
+// and its arc's wall differ by the same area at every height, so a part between two levels owes that part's share.
+func wallRuns(walls [][]float64, loops [][]int) []topo.SlackRun {
+	var runs []topo.SlackRun
+	facet := 0
+	for li, idx := range loops {
+		for k, j := range idx {
+			if li < len(walls) && len(walls[li]) == len(idx) && walls[li][k] > 0 {
+				next := idx[(k+1)%len(idx)]
+				runs = append(runs, topo.SlackRun{First: facet, Size: 2, Count: 1, Each: walls[li][k], Along: true,
+					Low: [2]int{2 * j, 2 * next}, High: [2]int{2*j + 1, 2*next + 1}})
+			}
+			facet += 2
+		}
+	}
+	return runs
+}

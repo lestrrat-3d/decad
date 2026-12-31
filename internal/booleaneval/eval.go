@@ -83,6 +83,9 @@ type Evaluation struct {
 	// area is a reading of the surface area from a closed form or from the operands' stated areas, or nil.
 	// TightenMass uses it too.
 	area *measurement.Measurement
+	// box is the hull of the two operands' boxes, the box of a Union, or nil. TightenMass states it where its bound
+	// is tighter.
+	box *measurement.Box
 	// OperandAGroups is the number of leading Payload.Groups that came from the first operand's faces; the
 	// groups after them came from the second operand's.
 	OperandAGroups   int
@@ -1620,6 +1623,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	ev := Evaluation{area: area, Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
 	ev.bare = bareGroups(payload, tagged)
+	if located && !hasShifts && op == meshbool.OpUnion && len(ma.Triangles) > 0 && len(mb.Triangles) > 0 {
+		ev.box = unionBox(a.Bounds, b.Bounds)
+	}
 	if located {
 		held := heldmass.Held{Verts: payload.Verts, Tris: payload.Tris, Same: payload.Settled.SameOf(ma.Vertices, ma.Triangles)}
 		moved := payload.MeshBound

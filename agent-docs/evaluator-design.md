@@ -2374,11 +2374,13 @@ then costs the chording of the hole, and not that of every other round face.
   that no value satisfies are a refusal, because one of them is wrong. A gain
   below that keeps the mesh's value: readings may differ by both bounds, and the
   change from one body to the next would show the difference.
+- **Union box.** The box of a union of two non-empty solids is the hull of their boxes. A `Union` that reads its
+  operands' mass and shifts neither states that hull where its bound is smaller than the mesh box's.
 - **Later steps.** The result keeps both operands' cells, so the next cut reads
   its own region too. A placement and a uniform scale carry the source's volume
   and centroid through the exact map, and so does a copy that denotes an exact
   rotation or lift translation of its source (`facetedrecord.ExactCopyMass`). `Refine` keeps the same solid and mesh, so
-  its result takes the source's reading as it is. A placement carries the source's
+  its result takes the source's volume, centroid, area and box where they are tighter. A placement carries the source's
   surface area the same way (`heldmass.MappedArea`), which matters where a closed
   form gave it (prism-boolean Part T).
 
@@ -2501,7 +2503,8 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   part of its surface, so a patch owes at most the whole of it. Where the mesh
   says which facets hold which part of the slack (`topo.SlackRuns`, tessellation
   §10.2), a patch owes the whole less the shares of the groups with no facet
-  read. A facet of a
+  read, and less the part of an along-line share that lies outside the other
+  operand's grown box. A facet of a
   planar face owes none of it where the part read is clear of every chord of the
   face's curved trims by the planar record's reach: there the true face is the
   triangle on the true points of the facet's corners. Such a facet counts with

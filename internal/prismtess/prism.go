@@ -151,7 +151,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	// chording — watertightness by construction.
 	mesh := new(topo.Mesh)
 	var chorded []tessellation.PrismLoop[*topo.Face]
-	var slivers, sagittas [][]float64
+	var slivers, sagittas, walls [][]float64
 	var shapes []tessellation.LoopShape
 	var section *keptPrism // what this mesh leaves for the body under another placement
 	reused := false
@@ -163,7 +163,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 				return nil, err
 			}
 			if chorded, reused = k.chorded(byRole); reused {
-				section, slivers, sagittas, shapes = k, k.slivers, k.sagittas, slices.Clone(k.shapes)
+				section, slivers, sagittas, walls, shapes = k, k.slivers, k.sagittas, k.walls, slices.Clone(k.shapes)
 			}
 		}
 		if !reused {
@@ -239,6 +239,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 			obs.finish(ctx, cl)
 		}
 		slivers, sagittas = append(slivers, cl.SliverOf), append(sagittas, cl.SagOf)
+		walls = append(walls, cl.WallOf)
 		tol := limits.Chord(li, budget)
 		if countFloor != nil {
 			// The floor may already hold the loop finer than its tolerance.
@@ -254,7 +255,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		}
 	}
 	if section != nil && !reused {
-		section.slivers, section.sagittas, section.shapes = slivers, sagittas, slices.Clone(shapes)
+		section.slivers, section.sagittas, section.walls, section.shapes = slivers, sagittas, walls, slices.Clone(shapes)
 	}
 	var topology tessellation.PrismTopology[*topo.Face]
 	if replay != nil {
@@ -520,6 +521,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	mesh.SymDiffOK = true
 	if replay == nil {
 		reach := proofbound.AbsSumUpper(storeMax, pp.SectionDelta, pp.Z0Delta, pp.Z1Delta)
+		mesh.SetSlackRuns(wallRuns(walls, topology.LoopIdx))
 		mesh.Located, err = locatedError(vertexBudget, mesh, slivers, sagittas, topology.LoopIdx, height, reach, total, proofbound.AbsSumUpper(terms[1:]...))
 		if err != nil {
 			return nil, err

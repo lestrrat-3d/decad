@@ -88,10 +88,11 @@ func TiltedCut(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, 
 		return Evaluation{}, false, err
 	}
 	if held := locatedError(ma, box); held != nil {
-		if err := budget.SpendWork(uint64(len(held.Cells))); err != nil {
+		cells, rest := recorded(held, ma, box)
+		if err := budget.SpendWork(uint64(len(cells))); err != nil {
 			return Evaluation{}, false, err
 		}
-		payload.Located = topo.NewLocatedError(payload.Verts, payload.Tris, payload.VolSymDiff, held.Cells, proofbound.AbsSumUpper(held.Rest, swept))
+		payload.Located = topo.NewLocatedError(payload.Verts, payload.Tris, payload.VolSymDiff, cells, proofbound.AbsSumUpper(rest, swept))
 	}
 	volume, bound, exact, err := VolumeReading(ctx, audit, payload.VolSymDiff)
 	if err != nil {

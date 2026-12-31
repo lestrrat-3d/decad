@@ -58,6 +58,9 @@ type ErrorCell struct {
 type LocatedError struct {
 	Cells []ErrorCell
 	Rest  float64
+	// Here says that the cells serve only the operation that reads this mesh: its result records the mesh as one cell.
+	// Summed again through a later record, many cells rounded up would exceed that one figure in the last places.
+	Here bool
 
 	verts  *r3.Vec
 	tris   *[3]int
@@ -88,6 +91,14 @@ func NewLocatedError(verts []r3.Vec, tris [][3]int, total float64, cells []Error
 	return &LocatedError{Cells: cells, Rest: rest, verts: &verts[0], tris: &tris[0], nv: len(verts), nt: len(tris), total: total}
 }
 
+// hereAs is out, serving only where source does.
+func (out *LocatedError) hereAs(source *LocatedError) *LocatedError {
+	if out != nil {
+		out.Here = source.Here
+	}
+	return out
+}
+
 // Of returns e when it was stated for this mesh and this total, else nil. A nil
 // e gives nil.
 func (e *LocatedError) Of(verts []r3.Vec, tris [][3]int, total float64) *LocatedError {
@@ -111,7 +122,7 @@ func (e *LocatedError) Moved(verts []r3.Vec, tris [][3]int, total, swept float64
 	if e == nil {
 		return nil
 	}
-	return NewLocatedError(verts, tris, total, e.Cells, proofbound.AbsSumUpper(e.Rest, swept))
+	return NewLocatedError(verts, tris, total, e.Cells, proofbound.AbsSumUpper(e.Rest, swept)).hereAs(e)
 }
 
 // AppendSliver appends the cells of a sliver of volume at most volume whose
@@ -259,7 +270,7 @@ func (e *LocatedError) Image(budget *proofbound.WorkBudget, verts []r3.Vec, tris
 	}
 	extra := new(big.Rat).Sub(new(big.Rat).SetFloat64(total), least)
 	rest := proofbound.AbsSumUpper(proofbound.ProductUpper(e.Rest, factor), max(0, proofbound.RatFloatUp(extra)))
-	return NewLocatedError(verts, tris, total, cells, rest), nil
+	return NewLocatedError(verts, tris, total, cells, rest).hereAs(e), nil
 }
 
 // MapMiss bounds how far a float evaluation of an affine map with coefficients

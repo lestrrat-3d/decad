@@ -24,12 +24,12 @@ func (u unplaced) Parts() ([]r3.Vec, *keptmesh.Room) { return u, nil }
 // alone. The vertices, the checks and every figure are computed anew under each placement. It names faces by role, holds no body
 // and is immutable.
 type keptPrism struct {
-	record            prismrecord.Payload // its section, levels and displacements; the placement is not read
-	chord             float64
-	loops             []tessellation.PrismLoop[string]
-	slivers, sagittas [][]float64
-	shapes            []tessellation.LoopShape // before the vertices add their own rounding to each Slack
-	caps              [][3]int
+	record                   prismrecord.Payload // its section, levels and displacements; the placement is not read
+	chord                    float64
+	loops                    []tessellation.PrismLoop[string]
+	slivers, sagittas, walls [][]float64
+	shapes                   []tessellation.LoopShape // before the vertices add their own rounding to each Slack
+	caps                     [][3]int
 }
 
 func newKept(pp prismrecord.Payload, chord float64) *keptPrism {
