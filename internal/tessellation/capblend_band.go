@@ -101,7 +101,8 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 		}
 		mesh.Bump(face, proofbound.AbsSumUpper(in.ArcSag[i], in.Delta, in.LevelDelta, in.Axial))
 		old := capBlendPatchFacetAllow(mesh.Vertices(), mesh.Triangles(), count, in.ArcSag[i])
-		mesh.AddAreaSlack(g.AreaAllow, inscribedBandAllow(mesh.Vertices(), mesh.Triangles(), len(mesh.Triangles())-count, g, 0, old))
+		mesh.AddAreaSlack(g.AreaAllow, inscribedBandAllow(mesh.Vertices(), mesh.Triangles(), len(mesh.Triangles())-count, g,
+			proofbound.AbsSumUpper(in.Delta, in.LevelDelta), old))
 	}
 
 	for i, w := range in.Walks {
@@ -175,11 +176,12 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 			in.Delta, in.LevelDelta, in.Axial))
 		patchDelta := proofbound.AbsSumUpper(twist, sagitta, skewGap, locus, radiusRound)
 		allow := capBlendFacetAllow(mesh.Vertices(), mesh.Triangles(), first, patchDelta)
-		// Cells that are flat to rounding, between two equal angular windows, are
-		// inscribed in the patch's cone (inscribedBandAllow).
-		flat := sagitta * 0x1p-30
-		if w.IsCircular() && offset <= flat && skewGap <= flat {
-			round := proofbound.AbsSumUpper(offset, skewGap, locus, radiusRound)
+		// Cells are inscribed in the patch's cone (inscribedBandAllow) only
+		// where both arcs have one window and each corner's rule is straight: a
+		// proven zero skew and no miter locus. A rounding-sized skew or a flat
+		// cell does not show it.
+		if w.IsCircular() && g.Skew == 0 && locus == 0 {
+			round := proofbound.AbsSumUpper(radiusRound, in.Delta, in.LevelDelta)
 			allow = inscribedBandAllow(mesh.Vertices(), mesh.Triangles(), first, g, round, allow)
 		}
 		mesh.AddAreaSlack(g.AreaAllow, allow)
