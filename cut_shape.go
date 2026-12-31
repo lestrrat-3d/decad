@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync/atomic"
 
+	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -566,6 +567,13 @@ func sameSolids(read map[*topo.Body]*topo.Body) map[[2]*topo.Body]measurement.Me
 	return same
 }
 
+// meshRead reports that b's own shape is the record of a Cut into solids that are apart, whose meshes, pairs and surveys
+// are read from its cut (agent-docs/prism-boolean-design.md Part L §4).
+func (b *Body) meshRead() bool {
+	p, ok := ownNode(b).ReadPayload().(apartrecord.Payload)
+	return ok && p.MeshRead && b.cut != nil
+}
+
 // verifyCut is the second shape Verify may read. A drilled draft, a post on a
 // bored Revolve, a turned solid with a cavity and a grid edge blend keep ordinary recipes for unresolved clearance questions.
 func (b *Body) verifyCut() *cutShape {
@@ -599,14 +607,15 @@ func bitePaired(n *topo.Body, live []*topo.Body) bool {
 
 // verifyLive verifies the live bodies, and reads a body as cut where its own shape leaves a question open.
 func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
-	// A body whose own shape is exact faces without a mesh is checked as cut from the start. So is a ball less an
-	// octant beside a body its box meets: a pair read on the record's own faces is many times slower than on the cut.
+	// A body whose own shape is exact faces without a mesh is checked as cut from the start. So is one whose meshes are
+	// read from its cut, whose checks the later readings of those meshes wait for, and a ball less an octant beside a
+	// body its box meets: a pair read on the record's own faces is many times slower than on the cut.
 	// Any other ball less an octant is read on its own faces, and its cut's checks are still settled here: the readers
 	// of that cut wait for them.
 	read := map[*topo.Body]*topo.Body{}
 	for i, n := range live {
 		b := bodyHandle(n)
-		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxBite() {
+		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxBite() && !b.meshRead() {
 			continue
 		}
 		o, err := b.operandIn(ctx)
@@ -616,7 +625,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 		if err != nil {
 			continue // its held check states the refusal
 		}
-		if !b.cut.exact && !bitePaired(n, live) && topo.SettleHeldChecks(ctx, ownNode(o)) == nil {
+		if !b.cut.exact && b.boxBite() && !bitePaired(n, live) && topo.SettleHeldChecks(ctx, ownNode(o)) == nil {
 			continue
 		}
 		if len(read) == 0 {

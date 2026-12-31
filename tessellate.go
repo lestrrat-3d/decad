@@ -330,7 +330,7 @@ func recordedChord(b *Body, tol units.Value) units.Value {
 // body's own mesh failing beside a cut, the mesh stays as it was before that call, with its proofs withheld. The call refuses only
 // where the cut has failed as well, with that check's own error.
 func ownMesh(ctx context.Context, b *Body, tol units.Value, verify Verification) (*Mesh, error) {
-	if b != nil && b.cut != nil && b.cut.exact {
+	if b != nil && b.cut != nil && (b.cut.exact || ctx != nil && b.meshRead()) {
 		return b.exactMesh(ctx, tol, verify)
 	}
 	if ctx != nil && verify >= VerifyBoundary && b != nil && ownNode(b).MeshCheckPostponed() {
