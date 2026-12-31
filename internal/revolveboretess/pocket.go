@@ -192,7 +192,9 @@ func AssemblePocket(ctx context.Context, body *topo.Body, p revolvebore.Payload,
 	}
 	topobuild.SetFaceBound(mesh, end, proofbound.AbsSumUpper(math.Max(src.Host.FaceBound[hostEnd],
 		src.Tool.FaceBound[toolMouth]), move))
-	topobuild.SetFaceBound(mesh, floor, proofbound.AbsSumUpper(src.Tool.FaceBound[toolFloor], move))
+	// The floor is bounded on one side by the hole's chords, which lie as far from its circle as the hole's wall does.
+	topobuild.SetFaceBound(mesh, floor, proofbound.AbsSumUpper(math.Max(src.Tool.FaceBound[toolFloor],
+		src.Host.FaceBound[hostWall]), move))
 	mesh, err = finish(ctx, mesh, parts, []flatCaps{{plane: newCapPlane(sweepNormal(tool), axis),
 		faces: []*topo.Face{end, floor}}}, proofs)
 	if err != nil || !proofs || move == 0 {

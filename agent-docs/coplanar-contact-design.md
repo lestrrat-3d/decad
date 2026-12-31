@@ -2491,9 +2491,15 @@ times slower than on the cut, and so do the wall, undercut and concave-radius su
 exact record. A later Boolean, chamfer or fillet builds the mesh Boolean itself, on its first read, so that step is
 slower than where the `Cut` had built it; the build and the step together are faster.
 
+**Selections and blends.** A selector on the record resolves on the kept mesh Boolean and returns the edges or faces of
+the record that stand for what it picks there, so a query that names a faceted rim's end or kind keeps its answer. It
+reads the record's own topology where the mesh gives no answer. The first selection builds the mesh Boolean. A chamfer
+or fillet is taken on the mesh first, and where both refuse, the mesh Boolean's refusal is reported: it names what each
+selected edge's class lacks.
+
 | Test | Fixture | Asserts |
 |---|---|---|
 | `TestRef0fb0f6c02a872f` | a square pocket in a stud with a drill-point hole, drawn on the floor or the end face, off the axis, past the end and flush with it | exact volume, area and centroid, ten faces, a point located before `Verify`, meshes at 0.1 and 0.01 mm, a turned copy, `Verify` Sound |
-| `TestR2ed91290ecaced4a` | a hexagonal socket in a bolt with a filleted underhead, then a ring around it | one cone face, concave fillet rims, the volume, and `Verify` Sound with the ring |
+| `TestR2ed91290ecaced4a` | a hexagonal socket in a bolt with a filleted underhead, then a ring around it | one cone face, concave fillet rims, the volume, the reason a refused chamfer and fillet give, and `Verify` Sound with the ring |
 | `TestR9d6ea6b6d4d22106` | tools narrower than the hole, across its wall, past the outer wall and ending inside | the true volume within its bound |
 | `TestRe40c81e07165598d` | a cross hole cut after the pocket | the volume the hole removes without the pocket, `Verify` Sound |

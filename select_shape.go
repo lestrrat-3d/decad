@@ -13,6 +13,72 @@ import (
 // (agent-docs/prism-boolean-design.md Part G §3 "Selectors and the shape an operation reads"). It is in root because a
 // selector reads the public handles.
 
+// pocketMesh is the kept mesh Boolean of b, where b is the record of a blind pocket, and nil otherwise or where that
+// Boolean is refused. It needs b's private recipe. A caller of a selector has no context, so the build runs with the
+// values of the call that made b.
+func pocketMesh(b *Body) *Body {
+	if b == nil || b.cutOf != nil || b.spare == nil || !cutshape.Pocket(ownNode(b)) {
+		return nil
+	}
+	mesh, err := b.shapeOf(context.WithoutCancel(b.spare.values), b.spare)
+	if err != nil || mesh == b {
+		return nil
+	}
+	return mesh
+}
+
+// pocketEdges answers q on the record of a blind pocket with the edges that stand for what it picks on the mesh Boolean,
+// whose rims and ends a query can name (agent-docs/coplanar-contact-design.md §29.15). It reports false where the mesh
+// gives no answer, and the query then reads b's own topology.
+func pocketEdges(q *EdgeQuery, b *Body) ([]*Edge, bool) {
+	mesh := pocketMesh(b)
+	if mesh == nil {
+		return nil, false
+	}
+	found, err := q.selectEdgesOn(mesh)
+	if err != nil {
+		return nil, false
+	}
+	nodes, ok := cutshape.PocketEdges(ownNode(mesh), ownNode(b), edgeNodes(found))
+	if !ok {
+		return nil, false
+	}
+	at := make(map[*topo.Edge]*Edge, len(nodes))
+	for _, e := range b.Edges() {
+		at[edgeNode(e)] = e
+	}
+	out := make([]*Edge, len(nodes))
+	for i, n := range nodes {
+		out[i] = at[n]
+	}
+	return out, true
+}
+
+// pocketFaces is pocketEdges for faces.
+func pocketFaces(q *FaceQuery, b *Body) ([]*Face, bool) {
+	mesh := pocketMesh(b)
+	if mesh == nil {
+		return nil, false
+	}
+	found, err := q.selectFacesOn(mesh)
+	if err != nil {
+		return nil, false
+	}
+	nodes, ok := cutshape.PocketFaces(ownNode(mesh), ownNode(b), faceNodes(found))
+	if !ok {
+		return nil, false
+	}
+	at := make(map[*topo.Face]*Face, len(nodes))
+	for _, f := range b.Faces() {
+		at[faceNode(f)] = f
+	}
+	out := make([]*Face, len(nodes))
+	for i, n := range nodes {
+		out[i] = at[n]
+	}
+	return out, true
+}
+
 // selectEdges resolves sel for an operation on b, and returns edges of the shape that the operation reads (operand). The
 // caller names edges of the body as it is seen, whose vertices and wedges the other shape can hold differently. So sel is
 // resolved on both. Where all edges it picks on the seen shape have proven mates, those are the answer, with any edges sel
@@ -58,6 +124,15 @@ func selectEdgesOnShape(sel EdgeSelector, b *Body, blend bool) ([]*Edge, error) 
 		}
 	}
 	return out, nil
+}
+
+// askPocketBlend puts a blend of a blind pocket record on its kept mesh Boolean first, which decides every chamfer and
+// fillet of it; the record is tried only where that refuses (agent-docs/coplanar-contact-design.md §29.15).
+func askPocketBlend(ctx context.Context, b *Body) error {
+	if b == nil || b.spare == nil || !cutshape.Pocket(ownNode(b)) || onMeshes(ctx) || !topo.MayAskMeshRecipe(ctx) {
+		return nil
+	}
+	return errAsksMeshes
 }
 
 // askMatchedMeshBlend prefers a notch's retained mesh when the query picks the
