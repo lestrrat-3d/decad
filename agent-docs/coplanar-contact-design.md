@@ -2420,22 +2420,35 @@ leaves open. A bore that fails any condition above keeps the mesh Boolean.
 | `TestR3a9d5c17e2b84f60` | a bore mid-turn, one drawn against the axis and one near the inner wall, at chords of 10, 1 and 0.5 mm | a closed mesh within the chord |
 | `TestR8d41f6a2c95b0e73` | a bore flush with both flat faces, and a bend moved a long way before its cut | the mesh Boolean's bounded volume; the body and its copy mesh |
 
-### 29.13 A ball less a box octant
+### 29.13 A box and a ball centred on its edge or corner
 
-`Cut(ball, box)` keeps an exact record (`internal/boxball`) where an unmoved ball revolved about the origin has its
-centre at a corner of an unmoved axis box, and the box reaches strictly past the radius from that centre along all
-three axes. Every box bound and ball extreme must be a float. The result is the sphere face less one octant and three
-quarter discs on the box's planes. Volume, area, centroid and bounds are closed forms.
+`internal/boxball` keeps an exact record for four Booleans of an unmoved axis box and an unmoved full ball revolved
+about the origin. Every box bound and ball extreme must be a float.
+
+| Boolean | Admitted input | Faces |
+|---|---|---|
+| `Union`, either order | centre on a box edge or corner, the ball strictly inside every other face | six trimmed box faces and the part of the sphere outside the box |
+| `Cut(box, ball)` | as above | the same six box faces and the part of the sphere inside the box, turned inwards |
+| `Intersect`, either order | as above | a half disc on each of two faces, or a quarter disc on each of three, and the part of the sphere inside the box |
+| `Cut(ball, box)` | centre on a box corner, the box reaching strictly past the radius along all three axes | the sphere less one octant and three quarter discs |
+
+Volume, area, centroid and bounds are closed forms: the ball inside the box is a quarter or an eighth of it, and its
+first moment about the centre along each cut axis is `πr⁴/8` or `πr⁴/16`.
 
 The body keeps the ordinary Boolean as its second shape, as in §29.6. The record itself answers the measures, its
-mesh and export, point location (exact) and a `Verify` in which no other body's box meets the ball's box. Every other
-reader takes the second shape, for two reasons:
+mesh and export, and point location. The last three Booleans also give every other reader the second shape, because
+mass, contact, point distance, gaps and section outlines read the record's own mesh with wider bounds, or not at all:
 
-- mass, contact, point distance and section outlines read the record's own mesh with wider bounds, or not at all;
-- a pair read on the record's mesh is many times slower than on the second shape.
+- A `Verify` reports from the record and still settles the second shape's checks, so those readers answer after it.
+  It therefore costs what building and checking the second shape costs.
+- `Cut(ball, box)` pairs on the second shape where another body's box meets the ball's box, because a pair read on
+  its record is many times slower. `Cut(box, ball)` and `Intersect` pair on the second shape where clearances are
+  asked for and a second body is live.
+- Point location is exact for `Cut(ball, box)` from its record's signs, and for `Cut(box, ball)` and `Intersect`
+  from their operands.
+- The wall and undercut surveys do not read the record, so they come from the second shape.
 
-A `Verify` that reports from the record still settles the second shape's checks, so those readers answer after it.
-The wall and undercut surveys do not read the record, so they come from the second shape.
+The join is not among those three: its other readers take the record or the operands.
 
 ### 29.14 Half a torus by a box
 
