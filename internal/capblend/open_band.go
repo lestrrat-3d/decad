@@ -115,7 +115,7 @@ func BuildOpenBand(ctx context.Context, env topo.Env, body *topo.Body, cbp Paylo
 			return BandResult{}, err
 		}
 		if g.Circular && s.cap != nil {
-			if err := capband.SetPatchLocusSpans(budget, &g, in.Walks, in.Joins, i, setback.Dc, setback.DcDelta, false); err != nil {
+			if err := capband.SetPatchLocusSpans(budget, &g, in.Walks, in.Joins, i, setback.Dc, setback.DcDelta, false, nil); err != nil {
 				return BandResult{}, err
 			}
 		}

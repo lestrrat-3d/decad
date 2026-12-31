@@ -93,13 +93,13 @@ type BandResult struct {
 // start from. Nil mints them here, as a prism's cap blend does. A supplied
 // boundary whose shape or joined vertices are not the band's is an error.
 func BuildBand(ctx context.Context, env topo.Env, body *topo.Body, cbp Payload, li int, loop sectionrecord.LoopRecord, capZ float64, matSign float64, sideCo []topo.CoEdge, suppliedCap []topo.CoEdge, work *freeform.FreeformWork) (BandResult, error) {
-	return buildBandWithContourDelta(ctx, env, body, cbp, li, loop, capZ, matSign, sideCo, suppliedCap, work, nil)
+	return buildBandWithContourDelta(ctx, env, body, cbp, li, loop, capZ, matSign, sideCo, suppliedCap, work, nil, nil)
 }
 
 // contourDelta, when present, was proved for this loop and in-plane setback by the opposite cap.
 func buildBandWithContourDelta(ctx context.Context, env topo.Env, body *topo.Body, cbp Payload, li int,
 	loop sectionrecord.LoopRecord, capZ, matSign float64, sideCo, suppliedCap []topo.CoEdge,
-	work *freeform.FreeformWork, contourDelta *float64) (BandResult, error) {
+	work *freeform.FreeformWork, contourDelta *float64, memo *capband.LocusMemo) (BandResult, error) {
 	if err := ctx.Err(); err != nil {
 		return BandResult{}, err
 	}
@@ -350,7 +350,7 @@ func buildBandWithContourDelta(ctx context.Context, env topo.Env, body *topo.Bod
 			} else {
 				capV = capVertexAt(j.M, capLevelDelta)
 			}
-			e, held, err := SlantEdge(alloc, budget, j.M, capV, apex, j.VertU, j.VertV, capZ, sideZ, capLevelDelta, levelDelta, prev, cur, setback, j.G1 || j.Standing)
+			e, held, err := slantEdge(memo, i, alloc, budget, j.M, capV, apex, j.VertU, j.VertV, capZ, sideZ, capLevelDelta, levelDelta, prev, cur, setback, j.G1 || j.Standing)
 			if err != nil {
 				return BandResult{}, err
 			}
@@ -714,7 +714,7 @@ func buildBandWithContourDelta(ctx context.Context, env topo.Env, body *topo.Bod
 				return BandResult{}, err
 			}
 			g.CornerFlux = cornerFlux
-			if err := capband.SetPatchLocusSpans(budget, &g, walks, joins, i, setback.Dc, setback.DcDelta, swapped); err != nil {
+			if err := capband.SetPatchLocusSpans(budget, &g, walks, joins, i, setback.Dc, setback.DcDelta, swapped, memo); err != nil {
 				return BandResult{}, err
 			}
 		} else {
@@ -890,6 +890,12 @@ func setPatchReadings(f *topo.Face, g capband.Patch, built capband.PatchBuilt, d
 // with many mitered circular corners cannot spend unbounded work here any
 // more than it can building the contour displacement itself.
 func SlantEdge(alloc topo.Alloc, budget *proofbound.WorkBudget, capP sectionrecord.Point2, capV, apex *topo.Vertex, apexU, apexV, capZ, sideZ, delta, levelDelta float64, prev, cur survey2d.SideWalk, setback Setback, affine bool) (*topo.Edge, float64, error) {
+	return slantEdge(nil, 0, alloc, budget, capP, capV, apex, apexU, apexV, capZ, sideZ, delta, levelDelta, prev, cur, setback, affine)
+}
+
+// slantEdge is SlantEdge reading the locus length through the loop's memo at
+// its corner.
+func slantEdge(memo *capband.LocusMemo, corner int, alloc topo.Alloc, budget *proofbound.WorkBudget, capP sectionrecord.Point2, capV, apex *topo.Vertex, apexU, apexV, capZ, sideZ, delta, levelDelta float64, prev, cur survey2d.SideWalk, setback Setback, affine bool) (*topo.Edge, float64, error) {
 	dc, dcDelta := setback.Dc, setback.DcDelta
 	held := math.Hypot(math.Hypot(capP.U-apexU, capP.V-apexV), capZ-sideZ)
 	squared, squaredOK := proofarith.DySquaredDistance3(capP.U, capP.V, capZ, apexU, apexV, sideZ)
@@ -906,7 +912,7 @@ func SlantEdge(alloc topo.Alloc, budget *proofbound.WorkBudget, capP sectionreco
 		return e, heldBound, nil
 	}
 	chordUpper := proofbound.AbsSumUpper(held, heldBound)
-	total, ok, err := capband.MiterLocusUpper(budget, prev, cur, apexU, apexV, setback.AxialUpper(), dc, dcDelta)
+	total, ok, err := memo.MiterLocusUpper(budget, corner, prev, cur, apexU, apexV, setback.AxialUpper(), dc, dcDelta)
 	if err != nil {
 		return nil, 0, err
 	}
