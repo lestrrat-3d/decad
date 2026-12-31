@@ -99,7 +99,7 @@ func MovePrismProfile(ctx context.Context, rp patternrecord.Spec, p prismrecord.
 	if err != nil {
 		return prismrecord.Payload{}, err
 	}
-	miss := rp.Miss(p.Frame, p.Xform, i, patternRegions([]momentinput.Profile{p.Profile}), sweepHeight(p.Z0, p.Z1))
+	miss, axial := rp.Miss(p.Frame, p.Xform, i, patternRegions([]momentinput.Profile{p.Profile}), sweepHeight(p.Z0, p.Z1))
 	mv, err := rp.Motion(p.Frame, p.Xform, i)
 	if err != nil {
 		return prismrecord.Payload{}, err
@@ -113,8 +113,9 @@ func MovePrismProfile(ctx context.Context, rp patternrecord.Spec, p prismrecord.
 	p.SectionDelta = patternrecord.WithDelta(p.SectionDelta, cavity)
 	delta = patternrecord.WithDelta(delta, miss)
 	pointCharge = patternrecord.WithDelta(pointCharge, miss)
-	p.Z0Delta = patternrecord.WithDelta(p.Z0Delta, miss)
-	p.Z1Delta = patternrecord.WithDelta(p.Z1Delta, miss)
+	// An unmoved level keeps its denotation; a changed displacement drops it.
+	p.Z0Delta = patternrecord.WithDelta(p.Z0Delta, axial)
+	p.Z1Delta = patternrecord.WithDelta(p.Z1Delta, axial)
 	p.Profile = moved
 	p.Rounded = instanceRounding(rp, p.Rounded, p.Frame, p.Xform, i, i+1)
 	p.SectionDelta = patternrecord.WithDelta(p.SectionDelta, delta)
@@ -137,8 +138,8 @@ func MovePrismProfile(ctx context.Context, rp patternrecord.Spec, p prismrecord.
 
 // FrameKeepingInstance builds instance i on the receiver's frame and
 // placement, moving its record in the plane and charging the motion's
-// displacement. fallback asks root to use its Copy arm for a rounded
-// union-built multi-slab stack.
+// displacement. fallback asks root to use its Copy arm for a union-built
+// multi-slab stack or a prism group whose motion has a charge.
 func FrameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Spec,
 	payload topo.Payload, i int) (*topo.Body, bool, error) {
 	switch p := payload.(type) {
@@ -161,11 +162,11 @@ func FrameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Sp
 		}
 		slabs := make([]stackedrecord.Slab, len(p.Slabs))
 		delta := 0.0
-		miss := stackedMiss(rp, p, i)
+		miss, axial := stackedMiss(rp, p, i)
 		for k, slab := range p.Slabs {
 			slabs[k] = slab
-			slabs[k].Z0Delta = patternrecord.WithDelta(slab.Z0Delta, miss)
-			slabs[k].Z1Delta = patternrecord.WithDelta(slab.Z1Delta, miss)
+			slabs[k].Z0Delta = patternrecord.WithDelta(slab.Z0Delta, axial)
+			slabs[k].Z1Delta = patternrecord.WithDelta(slab.Z1Delta, axial)
 			slabs[k].Regions = make([]momentinput.Profile, len(slab.Regions))
 			for r, region := range slab.Regions {
 				moved, charge, _, err := moveRegion(budget, region, mv)
@@ -183,6 +184,9 @@ func FrameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Sp
 				// one by construction, which no audit re-proves. A motion that
 				// rounds could move the two outers apart by its own rounding,
 				// so only an exact motion keeps the frame; the rest copy.
+				// A prism group copies here too, a repeat-shelled tube among
+				// them: Build would read that tube's displacement from
+				// RepeatInsetLocal and lose this motion's charge.
 				return nil, true, nil
 			}
 		}
@@ -309,8 +313,8 @@ func buildGroup(ctx context.Context, rp patternrecord.Spec, payload topo.Payload
 	all := append([]momentinput.Profile(nil), regions...)
 	delta, worst := 0.0, 0.0
 	for i := 1; i < rp.Count; i++ {
-		miss := rp.Miss(frame, xform, i, patternRegions(regions), sweepHeight(slab.Z0, slab.Z1))
-		worst = math.Max(worst, miss)
+		miss, axial := rp.Miss(frame, xform, i, patternRegions(regions), sweepHeight(slab.Z0, slab.Z1))
+		worst = math.Max(worst, axial)
 		mv, err := rp.Motion(frame, xform, i)
 		if err != nil {
 			return stackedrecord.Payload{}, false, err
@@ -405,7 +409,7 @@ func patternRegions(regions []momentinput.Profile) []patternrecord.Region {
 
 func sweepHeight(z0, z1 float64) float64 { return math.Max(math.Abs(z0), math.Abs(z1)) }
 
-func stackedMiss(rp patternrecord.Spec, p stackedrecord.Payload, i int) float64 {
+func stackedMiss(rp patternrecord.Spec, p stackedrecord.Payload, i int) (float64, float64) {
 	var regions []momentinput.Profile
 	height := 0.0
 	for _, slab := range p.Slabs {

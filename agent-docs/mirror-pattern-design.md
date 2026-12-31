@@ -557,20 +557,33 @@ under an in-plane motion of the section:
 - **The frame's miss.** Both motions read the placed axes `U` and `V` as an
   orthonormal basis of the section plane, which a held frame is only to
   rounding. `patternrecord.Spec.Miss` bounds with exact arithmetic how far the
-  in-plane motion then lies from the world motion, and the instance adds it to
-  `sectionDelta`, to every point charge and to `Z0Delta`/`Z1Delta`. It is zero
+  in-plane motion then lies from the world motion, split along `U`, `V` and the
+  placed sweep `N`. The part in the plane joins `sectionDelta` and every point
+  charge. The part along the sweep joins `Z0Delta` and `Z1Delta`. Both are zero
   where the turn is exactly the world turn (`Spec.TurnsExactly`) and on every
-  exactly orthonormal placed frame. A translation misses by
-  `|t − (t·U)U − (t·V)V|`. A turn about the unit axis `a` misses by at most
-  `2·|e⊥| + 2ε·reach + 2·|N⊥|·height`: `e` is what `C − O` leaves outside `U`
-  and `V`, `N` is the placed sweep, `⊥` is the part off `a`, `reach` bounds the
-  section's distance from the local centre, and `ε = α + γ + α²` with
-  `α = |(U·a, V·a)|` and `γ = |U·U − 1| + |V·V − 1| + 2|U·V|`. `ε` bounds the
-  distance from `(U, V)` to an isometry `B₀` onto the plane normal to `a`, and
-  `B₀` carries the local turn onto the world turn exactly.
+  exactly orthonormal placed frame.
+  - A translation misses by `t − (t·U)U − (t·V)V`. With
+    `w = U×V / (N·(U×V))` it moves a level by exactly `w·t`.
+  - A turn about the unit axis `a` misses by at most
+    `2·|e⊥| + 2ε·reach + 2·|N⊥|·height`: `e` is what `C − O` leaves outside `U`
+    and `V`, `⊥` is the part off `a`, `reach` bounds the section's distance from
+    the local centre, and `ε = α + γ + α²` with `α = |(U·a, V·a)|` and
+    `γ = |U·U − 1| + |V·V − 1| + 2|U·V|`. `ε` bounds the distance from `(U, V)`
+    to an isometry `B₀` onto the plane normal to `a`, and `B₀` carries the local
+    turn onto the world turn exactly.
+  - That turn moves a level by at most
+    `2·|w⊥|·((1 + γ)·reach + |N⊥|·height + |e⊥|)`, since `w` reads zero on `U`
+    and `V` and a turn moves nothing along `a`.
+  - A motion that keeps `w·x` exactly therefore charges no level, and a level
+    keeps its denotation and every same-level proof. A level that moves drops
+    its denotation: `DenotedLevel` answers only for the displacement recorded
+    with it.
 - **A shelled tube.** A tube holds the bound of its cavity's rounded corners
   beside its record, and a moved or grouped record cannot keep it. The frame
   keeping instance and the group add that bound to `sectionDelta`.
+  A tube shelled again is a prism group, so its copy takes a placed copy
+  whenever the motion has a charge: `stackedrecord.Build` reads that tube's
+  displacement from `RepeatInsetLocal` alone.
 - A point's charge is its two coordinates' errors summed (the one that
   rounded, when only one did). A segment's charge is its largest point
   charge, tripled for an arc (its centre and radius both move with its three
