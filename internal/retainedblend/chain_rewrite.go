@@ -768,7 +768,11 @@ func rewriteChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, c
 		}
 		removedTrue += pa + wa
 		blendTrue += ba
-		w.pieces = append(w.pieces, stripPiece{from: pieceFrom, to: len(w.out), area: ba})
+		// Only a closed chain without an area charge states each piece's exact area in closed form and closes each
+		// piece's triangles on its own junctions. areasFree estimates a free end's area, so an open chain records none.
+		if !open && !cc.charged {
+			w.pieces = append(w.pieces, stripPiece{from: pieceFrom, to: len(w.out), area: ba})
+		}
 		bg := facetedrecord.Group{
 			Origins: []provenance.Ref{{Producer: env.Ref, Role: fmt.Sprintf("%s(%d)", op, en.ord)}},
 			Source:  facetedrecord.BlendSource(env.Ref, en.ord),

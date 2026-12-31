@@ -11854,11 +11854,13 @@ own bound, at most `ε`, of the blend face and the blend face within it of the
 facets, so they differ by at most `ε` times the larger of the two areas, plus
 the rounding of the grid's vertices. ∎
 
-A chain strip is charged piece by piece, one piece per chain entry. Each held triangle `t` of a piece lies within
-`ε_t`, the largest bound of its corners, of its true part (faceted-vertex-bounds §2), and the piece's exact blend face
-lies within `ε_p`, the largest `ε_t` of the piece, of the piece's triangles. The strip term is the smaller of the term
-above and `Σ_t ε_t·area(t) + Σ_p ε_p·area(blend_p) + ε·x`, where `x` is the exact area the charges of §6.3 add over
-`Σ_p area(blend_p)` and belongs to no piece.
+A closed chain without an area charge is charged piece by piece, one piece per chain entry. Its pieces' blend areas are
+closed forms, and each piece's triangles close on the two junctions it shares with its neighbors. Each held triangle `t`
+of a piece lies within `ε_t`, the largest bound of its corners, of its true part (faceted-vertex-bounds §2), and the
+piece's exact blend face lies within `ε_p`, the largest `ε_t` of the piece, of the piece's triangles. The strip term is
+the smaller of the term above and `Σ_t ε_t·area(t) + Σ_p ε_p·area(blend_p) + ε·x`, where `x` is the exact area the
+charges of §6.3 add over `Σ_p area(blend_p)` and belongs to no piece. An open chain keeps the term above, because a free
+end's blend area is a sampled estimate (`areasFree`). A charged chain keeps it too.
 
 **Claim F′ (R8, §4.11).** Let `H` be the held solid, `H′` the rewritten one, `Σ` the true solid before the fillet and
 `Σ′` the true filleted solid, on a body whose contact scan passes, and `K` the region the fillet changes, grown by `ε`.
