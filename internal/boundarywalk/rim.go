@@ -29,6 +29,33 @@ func JunctionVertexAt(segs []sectionrecord.CurveSegment, prev, next survey2d.Sid
 	return u, v, proofbound.WalkEndBoundAllow(bound)
 }
 
+// DenotedEnds holds one recorded segment walk's DenotedStartBound and
+// DenotedEndBound, so a build reads an arc's radial residual from the pass that
+// already computed it.
+type DenotedEnds struct{ Start, End proofbound.WalkEndBound }
+
+// JunctionVertexAtKept is JunctionVertexAt for a caller that may hold its
+// loop's DenotedEnds, indexed like segs. kept is nil or was measured on these
+// segments' own walks. Only a circular walk reads it: an arc walk is one whole
+// segment, while a coalesced line run is not, and a line end has no residual.
+func JunctionVertexAtKept(segs []sectionrecord.CurveSegment, prev, next survey2d.SideWalk,
+	kept []DenotedEnds) (float64, float64, float64) {
+	prevSeg, nextSeg := segs[prev.Segs[len(prev.Segs)-1]], segs[next.Segs[0]]
+	var own, end proofbound.WalkEndBound
+	if kept != nil && next.Kind == survey2d.WalkCircular {
+		own = kept[next.Segs[0]].Start
+	} else {
+		own = DenotedStartBound(nextSeg, next.SegmentWalk)
+	}
+	if kept != nil && prev.Kind == survey2d.WalkCircular {
+		end = kept[prev.Segs[len(prev.Segs)-1]].End
+	} else {
+		end = DenotedEndBound(prevSeg, prev.SegmentWalk)
+	}
+	u, v, bound := junctionVertexWithBounds(prevSeg, prev.SegmentWalk, nextSeg, next.SegmentWalk, own, end)
+	return u, v, proofbound.WalkEndBoundAllow(bound)
+}
+
 // RimConvexity decides one walk's rim-edge convexity — evaluator §3's
 // walked-boundary rule (topology.go's Edge.IsConvex doc comment) —
 // independently of the curve, surface and faceReversed construction

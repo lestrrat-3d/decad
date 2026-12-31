@@ -97,11 +97,11 @@ func oneSupport(a, b LineSeg, q freeform.RatPoint) bool {
 			return false
 		}
 	}
-	du, dv := new(big.Rat).Sub(rats[2], rats[0]), new(big.Rat).Sub(rats[3], rats[1])
-	eu, ev := new(big.Rat).Sub(rats[6], rats[4]), new(big.Rat).Sub(rats[7], rats[5])
-	wu, wv := new(big.Rat).Sub(q.U, rats[0]), new(big.Rat).Sub(q.V, rats[1])
-	return new(big.Rat).Mul(du, ev).Cmp(new(big.Rat).Mul(dv, eu)) == 0 &&
-		new(big.Rat).Mul(wu, dv).Cmp(new(big.Rat).Mul(wv, du)) == 0
+	du, dv := proofarith.SubRat(new(big.Rat), rats[2], rats[0]), proofarith.SubRat(new(big.Rat), rats[3], rats[1])
+	eu, ev := proofarith.SubRat(new(big.Rat), rats[6], rats[4]), proofarith.SubRat(new(big.Rat), rats[7], rats[5])
+	wu, wv := proofarith.SubRat(new(big.Rat), q.U, rats[0]), proofarith.SubRat(new(big.Rat), q.V, rats[1])
+	return proofarith.MulRat(new(big.Rat), du, ev).Cmp(proofarith.MulRat(new(big.Rat), dv, eu)) == 0 &&
+		proofarith.MulRat(new(big.Rat), wu, dv).Cmp(proofarith.MulRat(new(big.Rat), wv, du)) == 0
 }
 
 // copyRatPoint detaches a converted chain's control point from the chain,
@@ -195,7 +195,7 @@ func pointGapUpper(p Point2, pb proofbound.WalkEndBound, q Point2, qb proofbound
 	if du == nil || dv == nil {
 		return math.Inf(1)
 	}
-	return proofbound.RatSqrtUp(new(big.Rat).Add(new(big.Rat).Mul(du, du), new(big.Rat).Mul(dv, dv)))
+	return proofbound.RatSqrtUp(proofarith.AddRat(new(big.Rat), proofarith.MulRat(new(big.Rat), du, du), proofarith.MulRat(new(big.Rat), dv, dv)))
 }
 
 // pointReachUpper bounds the distance from x to the point p denotes, within
@@ -206,7 +206,7 @@ func pointReachUpper(p Point2, pb proofbound.WalkEndBound, x Point2) float64 {
 	if du == nil || dv == nil {
 		return math.Inf(1)
 	}
-	return proofbound.RatSqrtUp(new(big.Rat).Add(new(big.Rat).Mul(du, du), new(big.Rat).Mul(dv, dv)))
+	return proofbound.RatSqrtUp(proofarith.AddRat(new(big.Rat), proofarith.MulRat(new(big.Rat), du, du), proofarith.MulRat(new(big.Rat), dv, dv)))
 }
 
 // componentSpan is |a − b| + ba + bb over exact rationals, or nil where any
@@ -217,9 +217,9 @@ func componentSpan(a, b, ba, bb float64) *big.Rat {
 	if ra == nil || rb == nil || rba == nil || rbb == nil {
 		return nil
 	}
-	d := new(big.Rat).Sub(ra, rb)
+	d := proofarith.SubRat(new(big.Rat), ra, rb)
 	d.Abs(d)
-	return d.Add(d, rba.Add(rba, rbb))
+	return proofarith.AddRat(d, d, proofarith.AddRat(rba, rba, rbb))
 }
 
 // cornerReach is how far, as a multiple of a junction's own gap, the path
@@ -272,19 +272,19 @@ func supportCrossing(a, b LineSeg) (freeform.RatPoint, bool) {
 		}
 	}
 	au, av := rats[0], rats[1]
-	du, dv := new(big.Rat).Sub(rats[2], au), new(big.Rat).Sub(rats[3], av)
-	eu, ev := new(big.Rat).Sub(rats[6], rats[4]), new(big.Rat).Sub(rats[7], rats[5])
-	det := new(big.Rat).Sub(new(big.Rat).Mul(du, ev), new(big.Rat).Mul(dv, eu))
+	du, dv := proofarith.SubRat(new(big.Rat), rats[2], au), proofarith.SubRat(new(big.Rat), rats[3], av)
+	eu, ev := proofarith.SubRat(new(big.Rat), rats[6], rats[4]), proofarith.SubRat(new(big.Rat), rats[7], rats[5])
+	det := proofarith.SubRat(new(big.Rat), proofarith.MulRat(new(big.Rat), du, ev), proofarith.MulRat(new(big.Rat), dv, eu))
 	if det.Sign() == 0 {
 		return freeform.RatPoint{}, false
 	}
 	// a.Start + s·d meets b.Start + r·e at s = ((b.Start − a.Start) × e) / (d × e).
-	wu, wv := new(big.Rat).Sub(rats[4], au), new(big.Rat).Sub(rats[5], av)
-	s := new(big.Rat).Sub(new(big.Rat).Mul(wu, ev), new(big.Rat).Mul(wv, eu))
+	wu, wv := proofarith.SubRat(new(big.Rat), rats[4], au), proofarith.SubRat(new(big.Rat), rats[5], av)
+	s := proofarith.SubRat(new(big.Rat), proofarith.MulRat(new(big.Rat), wu, ev), proofarith.MulRat(new(big.Rat), wv, eu))
 	s.Quo(s, det)
 	return freeform.RatPoint{
-		U: new(big.Rat).Add(au, new(big.Rat).Mul(s, du)),
-		V: new(big.Rat).Add(av, new(big.Rat).Mul(s, dv)),
+		U: proofarith.AddRat(new(big.Rat), au, proofarith.MulRat(new(big.Rat), s, du)),
+		V: proofarith.AddRat(new(big.Rat), av, proofarith.MulRat(new(big.Rat), s, dv)),
 	}, true
 }
 
@@ -306,7 +306,7 @@ func chargeExactLeg(ig *Integrals, from, to freeform.RatPoint, anchor Point2, or
 
 // ratDistanceSquared is |p − q|² over exact rationals.
 func ratDistanceSquared(p, q freeform.RatPoint) *big.Rat {
-	du, dv := new(big.Rat).Sub(p.U, q.U), new(big.Rat).Sub(p.V, q.V)
+	du, dv := proofarith.SubRat(new(big.Rat), p.U, q.U), proofarith.SubRat(new(big.Rat), p.V, q.V)
 	return du.Add(du.Mul(du, du), dv.Mul(dv, dv))
 }
 

@@ -178,8 +178,8 @@ func circularL1Upper(center, anchor sectionrecord.Point2, rUpper float64) float6
 	if cu == nil || cv == nil || au == nil || av == nil || proofbound.IsNonFinite(rUpper) {
 		return math.Inf(1)
 	}
-	du := proofbound.RatFloatUp(new(big.Rat).Abs(new(big.Rat).Sub(cu, au)))
-	dv := proofbound.RatFloatUp(new(big.Rat).Abs(new(big.Rat).Sub(cv, av)))
+	du := proofbound.RatFloatUp(new(big.Rat).Abs(proofarith.SubRat(new(big.Rat), cu, au)))
+	dv := proofbound.RatFloatUp(new(big.Rat).Abs(proofarith.SubRat(new(big.Rat), cv, av)))
 	return proofbound.AbsSumUpper(du, dv, proofbound.ProductUpper(math.Sqrt2, rUpper))
 }
 
@@ -192,6 +192,6 @@ func arcRadiusUpper(seg sectionrecord.ArcSeg) float64 {
 	if su == nil || sv == nil || cu == nil || cv == nil {
 		return math.Inf(1)
 	}
-	du, dv := new(big.Rat).Sub(su, cu), new(big.Rat).Sub(sv, cv)
-	return proofbound.RatSqrtUp(new(big.Rat).Add(new(big.Rat).Mul(du, du), new(big.Rat).Mul(dv, dv)))
+	du, dv := proofarith.SubRat(new(big.Rat), su, cu), proofarith.SubRat(new(big.Rat), sv, cv)
+	return proofbound.RatSqrtUp(proofarith.AddRat(new(big.Rat), proofarith.MulRat(new(big.Rat), du, du), proofarith.MulRat(new(big.Rat), dv, dv)))
 }

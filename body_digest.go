@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/denotation"
 	"github.com/lestrrat-3d/decad/internal/helicalsweep"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 	"github.com/lestrrat-3d/decad/internal/patchchain"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -200,7 +201,9 @@ var digestSkipFields = map[reflect.Type][]string{
 	// reads is set only on the copy one build reads from, and Walks restates what Profile determines.
 	reflect.TypeFor[revolveplan.Payload](): {"reads", "Walks"},
 	// Snapped says how the sweep was stated, not what the body is.
-	reflect.TypeFor[revolveangle.Sweep](): {"Snapped"},
+	// outerEnds and holeEnds restate what the walks and their records determine.
+	reflect.TypeFor[momentinput.ProfileWalks](): {"outerEnds", "holeEnds"},
+	reflect.TypeFor[revolveangle.Sweep]():       {"Snapped"},
 	// ellipses restates what the fillet bands determine, and lengths is nil on every body.
 	reflect.TypeFor[brepPayload](): {"ellipses", "lengths"},
 	// reads restates what the slabs' regions determine.

@@ -419,6 +419,7 @@ func validateMomentWalk(segment CurveSegment, work *freeform.FreeformWork, captu
 	ends := endsOfWalk(segment, walk)
 	if capture.active() {
 		capture.retain(walk, before, beforeRecon, after, afterRecon)
+		capture.keepEnds(boundarywalk.DenotedEnds{Start: ends.startBound, End: ends.endBound})
 	}
 	return segment, ends, nil
 }

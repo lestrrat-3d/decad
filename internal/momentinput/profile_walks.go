@@ -82,6 +82,10 @@ type ProfileWalks struct {
 	integrals       *Integrals
 	integralOrder   freeform.MomentIntegralOrder
 	integralProfile Profile
+	// outerEnds and holeEnds are set only by analyticWalkCapture: each
+	// segment walk's denoted end bounds, indexed as Outer and Holes are.
+	outerEnds []boundarywalk.DenotedEnds
+	holeEnds  [][]boundarywalk.DenotedEnds
 }
 
 type WalkReadCharge struct {
@@ -188,6 +192,19 @@ func (pw *ProfileWalks) LoopWalks(loopIndex int) []survey2d.SegmentWalk {
 		return nil
 	}
 	return pw.Holes[hi]
+}
+
+// LoopDenotedEnds is the denoted end bounds kept beside LoopWalks, or nil where
+// the set holds none.
+func (pw *ProfileWalks) LoopDenotedEnds(loopIndex int) []boundarywalk.DenotedEnds {
+	if loopIndex == 0 {
+		return pw.outerEnds
+	}
+	hi := loopIndex - 1
+	if hi < 0 || hi >= len(pw.holeEnds) {
+		return nil
+	}
+	return pw.holeEnds[hi]
 }
 
 // Matches reports whether pw was resolved from THIS profile: the same loops

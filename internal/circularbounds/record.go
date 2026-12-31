@@ -51,20 +51,20 @@ func ArcRadialResidualUpper(arc sectionrecord.ArcSeg) float64 {
 	dy0 := ExactCoordinateDelta(arc.Start.V, arc.Center.V)
 	dx1 := ExactCoordinateDelta(arc.End.U, arc.Center.U)
 	dy1 := ExactCoordinateDelta(arc.End.V, arc.Center.V)
-	r0 := new(big.Rat).Add(new(big.Rat).Mul(dx0, dx0), new(big.Rat).Mul(dy0, dy0))
-	r1 := new(big.Rat).Add(new(big.Rat).Mul(dx1, dx1), new(big.Rat).Mul(dy1, dy1))
+	r0 := proofarith.AddRat(new(big.Rat), proofarith.MulRat(new(big.Rat), dx0, dx0), proofarith.MulRat(new(big.Rat), dy0, dy0))
+	r1 := proofarith.AddRat(new(big.Rat), proofarith.MulRat(new(big.Rat), dx1, dx1), proofarith.MulRat(new(big.Rat), dy1, dy1))
 
-	diff := new(big.Rat).Sub(r1, r0)
+	diff := proofarith.SubRat(new(big.Rat), r1, r0)
 	if diff.Sign() == 0 {
 		return 0
 	}
 	diff.Abs(diff)
 
-	den := new(big.Rat).Add(proofarith.FloatRat(proofbound.RatSqrtDown(r0)), proofarith.FloatRat(proofbound.RatSqrtDown(r1)))
+	den := proofarith.AddRat(new(big.Rat), proofarith.FloatRat(proofbound.RatSqrtDown(r0)), proofarith.FloatRat(proofbound.RatSqrtDown(r1)))
 	if den.Sign() <= 0 {
 		return math.Inf(1)
 	}
-	up := proofbound.RatFloatUp(new(big.Rat).Quo(diff, den))
+	up := proofbound.RatFloatUp(proofarith.QuoRat(new(big.Rat), diff, den))
 	if proofbound.IsNonFinite(up) {
 		return math.Inf(1)
 	}
