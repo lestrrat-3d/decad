@@ -1104,6 +1104,17 @@ It does not retry an error from the one-scene or specialized evaluator. Its
 output may be analytic or faceted according to the pair evaluator; every pair
 must pass its existing boundary and occupied-volume proof.
 
+Where a pair of the left-to-right fold first needs a mesh, warns or refuses,
+and the one stack (stacked §2.2) misses too, the fold is tried once more in
+another order: each step takes the first remaining operand whose held box meets
+the held box of an operand already joined. The retry is kept only where every
+pair is exact and warns nothing, and the bodies otherwise join as given. It
+does not run where that order is the given one, or where some operand's box
+meets no other's in turn. Union is associative and commutative on regularized
+sets, so both orders denote one set. So `Union(A, B, C)` with A apart from B
+and C meeting both builds what `Union(A, C, B)` builds, names and edge readings
+included. A miss costs at most n-1 pair attempts beyond the fold.
+
 ### 4.8 Joining in halves
 
 A chain of n bodies puts the growing result through up to n joins. For four or
