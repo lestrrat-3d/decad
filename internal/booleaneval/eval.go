@@ -1484,6 +1484,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		payload.VolSymDiff = volSymDiff
 		payload.Located = topo.NewLocatedError(payload.Verts, payload.Tris, volSymDiff, pair.cells, proofbound.AbsSumUpper(pair.rest, roundVol))
 	}
+	if summed := proofbound.AbsSumUpper(ma.SummedSymDiff(), mb.SummedSymDiff(), roundVol); volSymDiff > 0 && summed > volSymDiff {
+		payload.SumScale = summed / volSymDiff
+	}
 	if surface > 0 {
 		payload.BindBoundary(proofbound.AbsSumUpper(surface, stitched.Move))
 	}

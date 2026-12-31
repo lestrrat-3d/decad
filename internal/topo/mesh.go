@@ -62,6 +62,9 @@ type Mesh struct {
 	// (agent-docs/surface-design.md §10), so SymDiffOK stays false permanently and
 	// VolSymDiff stays zero.
 	VolSymDiff float64
+	// SumScale is how far the errors of the operands this mesh's Booleans summed lie above VolSymDiff, or zero for
+	// not at all (SummedSymDiff).
+	SumScale float64
 	// Located says where the error VolSymDiff bounds lies, or is nil. Read it
 	// through LocatedError.Of.
 	Located *LocatedError
@@ -213,4 +216,13 @@ type TessEntry struct {
 	// Checks are the checks of this mesh apart from the body's own
 	// (WithMeshChecks). Every hit settles them.
 	Checks []*HeldCheck
+}
+
+// SummedSymDiff is VolSymDiff as a plain sum of the operands' errors would state it. A Boolean states less where less
+// can reach its result. The shared-cone join weighs its move against this figure, so the smaller one declines no join.
+func (m *Mesh) SummedSymDiff() float64 {
+	if m.SumScale <= 1 {
+		return m.VolSymDiff
+	}
+	return m.VolSymDiff * m.SumScale
 }

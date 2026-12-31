@@ -2368,7 +2368,9 @@ then costs the chording of the hole, and not that of every other round face.
   operand's error and the other operand's box, so the bound is that sum. A
   `Cut` keeps the target's whole error and the tool's only inside the target's
   box. A `Union` keeps both whole. Each adds the rounding's volume, and the
-  located pair has to hold.
+  located pair has to hold. The result also records how far the plain sum lies
+  above the bound (`topo.Mesh.SummedSymDiff`), which the shared-cone join weighs
+  its move against.
 - **Centroid.** First moments about a point near the centroid obey the same sum,
   with each error volume at most as far from the point as the farthest corner of
   the box of both operands.
