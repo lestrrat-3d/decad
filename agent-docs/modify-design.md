@@ -4827,30 +4827,6 @@ the respective result volumes to 15279.5300–15279.5301,
 tessellates at 0.1 mm with `VerifyAll` and reports Sound under default
 `Document.Verify`.
 
-#### 4.3d Exact readings of a fillet that ends on a slanted wall
-
-A straight cap edge of a convex prism whose end wall is not square to it is outside route E. `ObliqueCapEdgeFillet`
-(`internal/brepmodify/cap_edge_cutter.go`) takes a quarter-cylinder cutter off with a mesh Boolean, under the gates of
-`capedge.ObliqueProfile` and a height over 4r. The result's topology and mesh are the mesh Boolean's.
-
-The solid it denotes has closed forms, and `capedge.ReadFillet` publishes them. With `u` the distance into the section
-from the edge, of length `L`, the section is `L − k·u` wide along the edge, where `k = ka + kb` sums the cotangents of
-the two interior angles at the edge's ends. The removed sliver's cross-section has area `A = r²(1 − π/4)` and first
-moment `M = r³(5/6 − π/4)` in `u`. With `S` the section's area, `P` its perimeter and `H` the height:
-
-    volume = S·H − L·A + k·M
-    area   = 2S + P·H − (L·r − k·r²/2) − L·r + L·π·r/2 − k·r²(π/2 − 1) − (√(1 + ka²) + √(1 + kb²))·A
-
-The box is the prism's, published only where every one of its six world extremes is met by a corner the fillet keeps.
-Each reading is published only where it has a smaller bound than the held mesh reading and agrees with it.
-
-These readings are `topo.Body.SolidRead`, which only `Body.Volume`, `Body.Area`, `Body.Bounds` and `Verify` read. The
-body's own `Volume`, `Area` and `Bounds` keep the held mesh's, because later operations take the mesh's error from them;
-a moved copy or a later operation therefore states mesh readings.
-
-Not built: an exact record of this solid, with `Cylinder` and `Ellipse3` rims. The mesh floor and the cutter's clearance
-gate (a corner or edge length within 4r refuses) stay.
-
 #### 4.3d A box's outer edges with other edges
 
 A symmetric `Chamfer` whose selection holds all twelve outer edges of a box,
@@ -4937,6 +4913,42 @@ as a plane, takes the partial fillet route
 and LB1/LB2 would refuse SL1, the loop network pre-pass runs instead
 (Part V §6): it restates the walls, admits LB1 and LB2 with LB7's exception,
 and returns the original SL1 when the selection is no network.
+
+#### 4.3e Exact readings of a fillet that ends on a slanted wall
+
+Input class: a solid prism with a convex section of whole straight lines and no holes, with exact section, levels and
+radius; one selected cap edge, on either cap, with a neighbouring wall not square to it.
+
+A straight cap edge of a convex prism whose end wall is not square to it is outside route E. `ObliqueCapEdgeFillet`
+(`internal/brepmodify/cap_edge_cutter.go`) takes a quarter-cylinder cutter off with a mesh Boolean, under the gates of
+`capedge.ObliqueProfile` and a height over 4r. The result's topology and mesh are the mesh Boolean's.
+
+The solid it denotes has closed forms, and `capedge.ReadFillet` publishes them. With `u` the distance into the section
+from the edge, of length `L`, the section is `L − k·u` wide along the edge, where `k = ka + kb` sums the cotangents of
+the two interior angles at the edge's ends. The removed sliver's cross-section has area `A = r²(1 − π/4)` and first
+moment `M = r³(5/6 − π/4)` in `u`. With `S` the section's area, `P` its perimeter and `H` the height:
+
+    volume = S·H − L·A + k·M
+    area   = 2S + P·H − (L·r − k·r²/2) − L·r + L·π·r/2 − k·r²(π/2 − 1) − (√(1 + ka²) + √(1 + kb²))·A
+
+The box is the prism's, published only where every one of its six world extremes is met by a corner the fillet keeps.
+The cutter's frame is built from a rounded midpoint and rounded face normals, so the built cut is not exactly this
+solid. The built cutter is an affine image of the ideal one; `d`, the largest gap between their corners over the box
+`[−r, r]² × [−span, span]`, is computed from the two exact maps. The cuts differ only within `d` of the cylinder strip,
+whose run along the edge is at most `l = L + 16r`. Volume is widened by `(4rd + 4d²)·(l + 2d)` and area by
+`l·(16·√(rd) + 32d) + 256·(rd + d²)`; the `√(rd)` term covers the faces the strip is tangent to. The widened readings
+enclose both solids. Nothing is published where `d` exceeds `r/64`. The box needs no charge: both solids lie in the
+prism and keep the corners that reach its extremes.
+
+Each reading is published only where it has a smaller bound than the held mesh reading and agrees with it. No root
+adapter is added: `Body.Volume` and `Body.Bounds` read `topo.Body`'s published readings.
+
+These readings are `topo.Body.SolidRead`, which only `Body.Volume`, `Body.Area`, `Body.Bounds` and `Verify` read. The
+body's own `Volume`, `Area` and `Bounds` keep the held mesh's, because later operations take the mesh's error from them;
+a moved copy or a later operation therefore states mesh readings.
+
+Not built: an exact record of this solid, with `Cylinder` and `Ellipse3` rims. The mesh floor and the cutter's clearance
+gate (a corner or edge length within 4r refuses) stay.
 
 ### 5. Tables BG and DG — results and downstream
 

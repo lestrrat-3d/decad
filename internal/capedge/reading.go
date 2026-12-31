@@ -1,6 +1,7 @@
 package capedge
 
 import (
+	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -17,11 +18,13 @@ import (
 // ReadFillet states out's published volume, area and box from closed forms of
 // the solid ObliqueCapEdgeFillet denotes: the exact prism pp less the sliver
 // outside a radius-r quarter cylinder along edge, ended by the two neighbouring
-// walls (agent-docs/modify-design.md §4.3d). The caller has passed
-// ObliqueProfile and pp's height is over 4r. A closed form is published only
-// where it has the smaller bound and agrees with out's held mesh reading. The
-// held readings stay: later operations start from them.
-func ReadFillet(out *topo.Body, pp prismrecord.Payload, edge *topo.Edge, radius float64) {
+// walls (agent-docs/modify-design.md §4.3e). The caller has passed
+// ObliqueProfile and pp's height is over 4r. tool is the cutter that was
+// built; volume and area are widened by what its rounded placement can move,
+// so they enclose both the ideal fillet and the built cut. A reading is
+// published only where it has the smaller bound and agrees with out's held
+// mesh reading. The held readings stay: later operations start from them.
+func ReadFillet(out *topo.Body, pp prismrecord.Payload, edge *topo.Edge, radius float64, tool prismrecord.Payload) {
 	vertices, match, level, ok := matchEdge(pp, edge)
 	if !ok || match < 0 {
 		return
@@ -34,12 +37,28 @@ func ReadFillet(out *topo.Body, pp prismrecord.Payload, edge *topo.Edge, radius 
 	if !ok {
 		return
 	}
-	var read topo.SolidReading
-	if v, ok := m.Volume(volume); ok && tighter(out.Volume, v) {
-		read.Volume = &v
+	placed, err := slantend.MapOf(tool.Frame, tool.Xform)
+	if err != nil {
+		return
 	}
-	if a, ok := m.Area(area); ok && tighter(out.Area, a) {
-		read.Area = &a
+	volumeCharge, areaCharge, ok := cutterCharge(m, placed, vertices, match, level == pp.Z1, level, radius, tool.Z1)
+	if !ok {
+		return
+	}
+	var read topo.SolidReading
+	if v, ok := m.Volume(volume); ok {
+		v.Bound = units.CubicMillimeters(proofbound.AbsSumUpper(v.Bound.Base(), volumeCharge))
+		v.Exactness = measurement.ExactnessOf(v.Bound.Base())
+		if tighter(out.Volume, v) {
+			read.Volume = &v
+		}
+	}
+	if a, ok := m.Area(area); ok {
+		a.Bound = units.SquareMillimeters(proofbound.AbsSumUpper(a.Bound.Base(), areaCharge))
+		a.Exactness = measurement.ExactnessOf(a.Bound.Base())
+		if tighter(out.Area, a) {
+			read.Area = &a
+		}
 	}
 	if box, ok := filletBox(m, vertices, match, pp.Z0, pp.Z1, level); ok && tighterBox(out.Bounds, box) {
 		read.Bounds = &box
@@ -135,6 +154,121 @@ func filletSection(vertices []sectionrecord.Point2, match int, z0, z1, radius fl
 		scale(sub(scale(pi, big.NewRat(1, 2)), point(big.NewRat(1, 1))), new(big.Rat).Mul(k, r2)))
 	area = sub(add(area, strip), proofbound.IntervalMul(stretch, cross))
 	return volume, area, true
+}
+
+// cutterCharge bounds how far the volume and area of the cut by the built
+// cutter can lie from those of the ideal fillet. placed is the cutter's own
+// map, reaching span both ways along its sweep. It answers false where the
+// cutter strays by more than r/64.
+//
+// The built cutter is the image of the ideal one under an affine map that moves
+// no point of the box [−r, r]² × [−span, span] by more than d, the largest gap
+// at its corners. So the two cuts differ only within d of the cylinder strip.
+// With l the longest run of the strip along the edge, their volumes differ by
+// at most (4rd + 4d²)·l. A face the strip is tangent to can gain or lose a
+// width of sqrt(2rd) + d on each side, which the area charge covers along with
+// the strip's own stretch and the end walls.
+func cutterCharge(m, placed slantend.Map, vertices []sectionrecord.Point2, match int, top bool,
+	level, radius, span float64) (volume, area float64, ok bool) {
+	a, b := vertices[match], vertices[(match+1)%len(vertices)]
+	prev := vertices[(match+len(vertices)-1)%len(vertices)]
+	exact := func(x float64) *big.Rat { return proofarith.FloatRat(x) }
+	au, av, bu, bv := exact(a.U), exact(a.V), exact(b.U), exact(b.V)
+	pu, pv := exact(prev.U), exact(prev.V)
+	r, z, far := exact(radius), exact(level), exact(span)
+	if au == nil || av == nil || bu == nil || bv == nil || pu == nil || pv == nil || r == nil || z == nil || far == nil {
+		return 0, 0, false
+	}
+	eu, ev := new(big.Rat).Sub(bu, au), new(big.Rat).Sub(bv, av)
+	length, ok := proofbound.IntervalSqrt(proofbound.PointInterval(
+		new(big.Rat).Add(new(big.Rat).Mul(eu, eu), new(big.Rat).Mul(ev, ev))))
+	if !ok {
+		return 0, 0, false
+	}
+	one := proofbound.PointInterval(big.NewRat(1, 1))
+	inverse, ok := proofbound.IntervalQuo(one, length)
+	if !ok {
+		return 0, 0, false
+	}
+	du, dv := proofbound.IntervalScale(inverse, eu), proofbound.IntervalScale(inverse, ev)
+	// (nu, nv) is the unit normal of the edge that points out of the section.
+	nu, nv := proofbound.IntervalNeg(dv), du
+	cross := new(big.Rat).Sub(new(big.Rat).Mul(eu, new(big.Rat).Sub(pv, av)), new(big.Rat).Mul(ev, new(big.Rat).Sub(pu, au)))
+	if cross.Sign() > 0 {
+		nu, nv = dv, proofbound.IntervalNeg(du)
+	}
+	up := big.NewRat(1, 1)
+	if !top {
+		up.Neg(up)
+	}
+	half := big.NewRat(1, 2)
+	origin := [3]proofbound.RatInterval{
+		proofbound.PointInterval(new(big.Rat).Mul(new(big.Rat).Add(au, bu), half)),
+		proofbound.PointInterval(new(big.Rat).Mul(new(big.Rat).Add(av, bv), half)),
+		proofbound.PointInterval(z),
+	}
+	zero := proofbound.PointInterval(new(big.Rat))
+	axes := [3][3]proofbound.RatInterval{{nu, nv, zero}, {zero, zero, proofbound.PointInterval(up)}, {du, dv, zero}}
+
+	// gap is the largest squared distance between the built and ideal corners,
+	// with the ideal sweep taken in the sign that fits the built one.
+	var gap *big.Rat
+	for _, sense := range []int64{1, -1} {
+		worst := new(big.Rat)
+		for corner := range 8 {
+			local := [3]*big.Rat{new(big.Rat).Set(r), new(big.Rat).Set(r), new(big.Rat).Set(far)}
+			for i := range local {
+				if corner&(1<<i) != 0 {
+					local[i].Neg(local[i])
+				}
+			}
+			var point [3]proofbound.RatInterval
+			for i := range point {
+				point[i] = origin[i]
+				for k, axis := range axes {
+					x := local[k]
+					if k == 2 {
+						x = new(big.Rat).Mul(x, big.NewRat(sense, 1))
+					}
+					point[i] = proofbound.IntervalAdd(point[i], proofbound.IntervalScale(axis[i], x))
+				}
+			}
+			square := proofbound.PointInterval(new(big.Rat))
+			for i := range 3 {
+				built := new(big.Rat).Set(placed.O[i])
+				ideal := proofbound.PointInterval(m.O[i])
+				for k := range 3 {
+					built.Add(built, new(big.Rat).Mul(placed.L[i][k], local[k]))
+					ideal = proofbound.IntervalAdd(ideal, proofbound.IntervalScale(point[k], m.L[i][k]))
+				}
+				square = proofbound.IntervalAdd(square,
+					proofbound.IntervalSquare(proofbound.IntervalSub(proofbound.PointInterval(built), ideal)))
+			}
+			if square.Hi.Cmp(worst) > 0 {
+				worst = square.Hi
+			}
+		}
+		if gap == nil || worst.Cmp(gap) < 0 {
+			gap = worst
+		}
+	}
+	d := proofbound.RatSqrtUp(gap)
+	if !(d <= radius/64) {
+		return 0, 0, false
+	}
+	// The strip's run along the edge is under the edge's length plus 16r: the
+	// gates keep each end wall's cotangent under 4.
+	edgeLength := proofbound.RatFloatUp(length.Hi)
+	run := proofbound.AbsSumUpper(edgeLength, proofbound.ProductUpper(16, radius))
+	rd := proofbound.ProductUpper(radius, d)
+	dd := proofbound.ProductUpper(d, d)
+	volume = proofbound.ProductUpper(proofbound.AbsSumUpper(proofbound.ProductUpper(4, rd), proofbound.ProductUpper(4, dd)),
+		proofbound.AbsSumUpper(run, proofbound.ProductUpper(2, d)))
+	root := proofbound.ProductUpper(math.Sqrt(rd), 1+0x1p-50)
+	area = proofbound.AbsSumUpper(
+		proofbound.ProductUpper(run, proofbound.AbsSumUpper(proofbound.ProductUpper(16, root), proofbound.ProductUpper(32, d))),
+		proofbound.ProductUpper(256, proofbound.AbsSumUpper(rd, dd)))
+	return volume, area, !proofbound.IsNonFinite(volume) && !proofbound.IsNonFinite(area)
 }
 
 // filletBox is the filleted prism's world box. It answers only where each of
