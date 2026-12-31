@@ -27,7 +27,8 @@ import (
 // A section an earlier blend rewrote or rounded publishes nothing: its recorded
 // corners are not proven to be the ones it denotes.
 func ReadFillet(out *topo.Body, pp prismrecord.Payload, edge *topo.Edge, radius float64, tool prismrecord.Payload) {
-	if pp.BlendKind != "" || pp.Rounded != nil || pp.Carriers != nil || prismrecord.HasInset(pp) {
+	if pp.BlendKind != "" || pp.Rounded != nil || pp.Carriers != nil || pp.BlendCarriers != nil ||
+		pp.InsetBlend || prismrecord.HasInset(pp) {
 		return
 	}
 	vertices, match, level, ok := matchEdge(pp, edge)

@@ -4932,7 +4932,8 @@ moment `M = r³(5/6 − π/4)` in `u`. With `S` the section's area, `P` its peri
     area   = 2S + P·H − (L·r − k·r²/2) − L·r + L·π·r/2 − k·r²(π/2 − 1) − (√(1 + ka²) + √(1 + kb²))·A
 
 The box is the prism's, published only where every one of its six world extremes is met by a corner the fillet keeps.
-Nothing is published for a section an earlier blend rewrote or rounded (`BlendKind`, `Rounded`, `Carriers`, an inset):
+Nothing is published for a section an earlier blend rewrote or rounded (`BlendKind`, `Rounded`, `Carriers`, `BlendCarriers`,
+an inset):
 its recorded corners are not proven to be the ones it denotes.
 
 **Cutter placement.** The cutter's frame is built from a rounded midpoint and rounded face normals, so the built cut is
