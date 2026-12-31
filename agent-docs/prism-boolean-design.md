@@ -9700,6 +9700,10 @@ A section's extent and its fit splines' exact spans do not depend on the placeme
 section (`patternrecord.PrepareRegion`) and every copy that holds the same segment storage shares them. The mapped
 points, the moved spans and every charge are computed per copy.
 
+The moves share only read-only data, so `Place` runs eight or more of them on up to four goroutines
+(`orderedwork.Each`). It charges each move's work steps first, in operand order, on the calling goroutine. The moved
+operands, their charges, the work counted, refusals and errors are those of moving them one by one.
+
 #### 4. The result
 
 `UnionMany` runs `Place` first, then the route of axial-section-boolean §2 over the moved sections. The loft it builds

@@ -49,6 +49,25 @@ func MovePlaneRegion(budget *proofbound.WorkBudget, region Region, pm PlaneMap) 
 
 // Move is MovePlaneRegion of the prepared region.
 func (p PreparedRegion) Move(budget *proofbound.WorkBudget, pm PlaneMap) (Region, float64, error) {
+	return p.move(budget.Step, pm)
+}
+
+// Segments counts the segments Move steps its budget for.
+func (p PreparedRegion) Segments() uint64 {
+	n := len(p.region.Outer.Segments)
+	for _, hole := range p.region.Holes {
+		n += len(hole.Segments)
+	}
+	return uint64(n)
+}
+
+// MovePaid is Move for a caller that has already charged Segments steps to its
+// budget. It shares nothing it writes, so calls may run at once.
+func (p PreparedRegion) MovePaid(pm PlaneMap) (Region, float64, error) {
+	return p.move(func() error { return nil }, pm)
+}
+
+func (p PreparedRegion) move(step func() error, pm PlaneMap) (Region, float64, error) {
 	region, ext, fits := p.region, p.ext, p.fits
 	normal := pm.NormalCharge(ext.u, ext.v)
 	if limit := OffPlaneLimit * ext.scale(pm); normal > limit {
@@ -61,7 +80,7 @@ func (p PreparedRegion) Move(budget *proofbound.WorkBudget, pm PlaneMap) (Region
 	moveLoop := func(loop LoopRecord) (LoopRecord, error) {
 		out := make([]CurveSegment, len(loop.Segments))
 		for i, seg := range loop.Segments {
-			if err := budget.Step(); err != nil {
+			if err := step(); err != nil {
 				return LoopRecord{}, err
 			}
 			var spans []geom.ExactFitSpan

@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/r3"
 
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/orderedwork"
 	"github.com/lestrrat-3d/decad/internal/patternrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -25,6 +26,8 @@ import (
 // from the reference height is charged into Delta beside the section's own charge,
 // and with the off-plane charge of the moved section into PlaneGap. Operands that carry no placement are returned as they are,
 // so a set with none behaves as it did before placed operands were admitted.
+// Sections may be moved on several goroutines; the result is that of moving
+// them in operand order.
 func Place(ctx context.Context, ops []Operand) ([]Operand, bool, error) {
 	ref := -1
 	for i, op := range ops {
@@ -45,6 +48,7 @@ func Place(ctx context.Context, ops []Operand) ([]Operand, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	prepared := make(preparedSections)
 	out := make([]Operand, len(ops))
+	moves := make([]pendingMove, 0, len(ops))
 	for i, op := range ops {
 		if i == ref {
 			out[i] = op
@@ -79,26 +83,50 @@ func Place(ctx context.Context, ops []Operand) ([]Operand, bool, error) {
 				return nil, false, nil
 			}
 		}
-		delta := 0.0
-		if !onRef {
-			moved, d, err := region.Move(budget, pm)
-			if err != nil {
-				if cerr := ctx.Err(); cerr != nil {
-					return nil, false, cerr
-				}
-				return nil, false, nil
-			}
-			op.Section = momentinput.Profile{Outer: moved.Outer, Holes: moved.Holes}
-			delta = d
-		}
 		op.PlaneGap = proofbound.AbsSumUpper(op.PlaneGap, normal, max(gaps[0], gaps[1]))
-		op.Delta = proofbound.AbsSumUpper(op.Delta, delta, gaps[0], gaps[1])
+		if onRef {
+			op.Delta = proofbound.AbsSumUpper(op.Delta, 0, gaps[0], gaps[1])
+		} else {
+			// The moves run below. Their steps are charged here, in operand order.
+			if _, err := budget.StepN(region.Segments()); err != nil {
+				return nil, false, ctx.Err()
+			}
+			moves = append(moves, pendingMove{at: i, region: region, pm: pm, gaps: gaps})
+		}
 		op.Frame0, op.Frame1, op.Xform = r.Frame0, r.Frame1, r.Xform
 		op.Plane0, op.Plane1, op.FromLoft = r.Plane0, r.Plane1, false
 		op.Level0, op.Level1 = r.Level0, r.Level1
 		out[i] = op
 	}
+	workers := orderedwork.EachWorkers(len(moves), minParallelMoves)
+	_, err := orderedwork.Each(len(moves), workers, 1, ctx.Err, func(n int) error {
+		m := moves[n]
+		moved, delta, err := m.region.MovePaid(m.pm)
+		if err != nil {
+			return err
+		}
+		out[m.at].Section = momentinput.Profile{Outer: moved.Outer, Holes: moved.Holes}
+		out[m.at].Delta = proofbound.AbsSumUpper(out[m.at].Delta, delta, m.gaps[0], m.gaps[1])
+		return nil
+	})
+	if err != nil {
+		if cerr := ctx.Err(); cerr != nil {
+			return nil, false, cerr
+		}
+		return nil, false, nil
+	}
 	return out, true, nil
+}
+
+// minParallelMoves is the fewest moves Place shares among goroutines.
+const minParallelMoves = 8
+
+// pendingMove is one operand's section waiting to be moved onto the reference frame.
+type pendingMove struct {
+	at     int
+	region patternrecord.PreparedRegion
+	pm     patternrecord.PlaneMap
+	gaps   [2]float64
 }
 
 // preparedSections holds each distinct section's PreparedRegion for one Place
