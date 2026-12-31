@@ -14,23 +14,15 @@ import (
 // loop. A VERTEX_LOOP is the whole sphere (wholeSphere). A loop of two or more
 // great-circle arcs that surround a pole is a patch (spherePatch). Any other loop
 // is a cap: the part of the sphere on one side of a circle, bounded by a loop whose
-// points all lie on a circle of the sphere. The cap is cut into rings of latitude
-// between its boundary and its pole, each carrying the boundary's own azimuths, so
-// the boundary's points are the outermost ring's and the cap meets its neighbours
-// along the same chords. A sphere face with any other bound, such as a zone between
-// two circles, is refused.
+// points all lie on a circle of the sphere, once a seam walked out and back is left
+// out (cutSeam). The cap is cut into rings of latitude between its boundary and its
+// pole, each carrying the boundary's own azimuths, so the boundary's points are the
+// outermost ring's and the cap meets its neighbours along the same chords. A sphere
+// face with any other bound, such as a zone between two circles, is refused.
 func (r *reader) sphereFace(ctx context.Context, f, surface stepread.Entity, flipped bool) error {
-	if len(surface.Params) < 3 {
-		return fmt.Errorf("%w: #%d is not a %s", ErrMalformed, surface.ID, surface.Name)
-	}
-	frame, err := r.placement(surface.Params[1])
+	frame, radius, err := r.sphereOf(surface)
 	if err != nil {
 		return err
-	}
-	rad, ok := surface.Params[2].(stepread.Number)
-	radius := float64(rad) * r.scale
-	if !ok || !(radius > 0) || math.IsInf(radius, 0) {
-		return fmt.Errorf("%w: #%d has no positive radius", ErrMalformed, surface.ID)
 	}
 	bounds, _ := f.Params[1].(stepread.List)
 	if len(bounds) != 1 {
@@ -113,19 +105,19 @@ func (r *reader) sphereFace(ctx context.Context, f, surface stepread.Entity, fli
 		// that normal, so the cap lies round the opposite end of the axis.
 		axis = axis.Scale(-1)
 	}
-	height := 0.0
-	for _, p := range ring {
-		height += p.Sub(frame.o).Dot(axis)
-	}
-	height /= float64(len(ring))
-	for _, p := range ring {
-		if math.Abs(p.Sub(frame.o).Dot(axis)-height) > eps {
-			if patchErr != nil {
-				return patchErr
-			}
-			return fmt.Errorf("%w: the boundary of face #%d is not a circle of latitude of its sphere, and only a cap is read",
-				decaderr.ErrUnsupported, f.ID)
+	height, level := latitude(ring, frame.o, axis, eps)
+	if !level {
+		if rim, ok := r.seamlessRing(surface, edges, axis); ok {
+			ring = rim
+			height, level = latitude(ring, frame.o, axis, eps)
 		}
+	}
+	if !level {
+		if patchErr != nil {
+			return patchErr
+		}
+		return fmt.Errorf("%w: the boundary of face #%d is not a circle of latitude of its sphere, and only a cap is read",
+			decaderr.ErrUnsupported, f.ID)
 	}
 	theta := math.Acos(math.Max(-1, math.Min(1, height/radius)))
 	if !(theta > 1e-9 && theta < math.Pi-1e-9) {
@@ -174,6 +166,38 @@ func (r *reader) sphereFace(ctx context.Context, f, surface stepread.Entity, fli
 		}
 	}
 	return r.addSphereTriangles(frame.o, triangles, outward, flipped)
+}
+
+// latitude is the mean height of ring over centre along axis, and whether every point of ring has that height.
+func latitude(ring []r3.Vec, centre, axis r3.Vec, eps float64) (float64, bool) {
+	height := 0.0
+	for _, p := range ring {
+		height += p.Sub(centre).Dot(axis)
+	}
+	height /= float64(len(ring))
+	for _, p := range ring {
+		if math.Abs(p.Sub(centre).Dot(axis)-height) > eps {
+			return height, false
+		}
+	}
+	return height, true
+}
+
+// sphereOf is the placement and the radius in millimetres of a SPHERICAL_SURFACE.
+func (r *reader) sphereOf(surface stepread.Entity) (frame, float64, error) {
+	if len(surface.Params) < 3 {
+		return frame{}, 0, fmt.Errorf("%w: #%d is not a %s", ErrMalformed, surface.ID, surface.Name)
+	}
+	f, err := r.placement(surface.Params[1])
+	if err != nil {
+		return frame{}, 0, err
+	}
+	rad, ok := surface.Params[2].(stepread.Number)
+	radius := float64(rad) * r.scale
+	if !ok || !(radius > 0) || math.IsInf(radius, 0) {
+		return frame{}, 0, fmt.Errorf("%w: #%d has no positive radius", ErrMalformed, surface.ID)
+	}
+	return f, radius, nil
 }
 
 // boundLoop reads the loop entity of a FACE_OUTER_BOUND or FACE_BOUND.
