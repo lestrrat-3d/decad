@@ -532,11 +532,12 @@ func (prepared *ParityMesh) classifyFacet(p proof.Xpt, pa Xp2, axis, u, v, dir, 
 	if nAxis.Sign() == 0 {
 		return facetAmbiguous
 	}
-	tNum := proof.XdotNum(proof.Xsub(xa, p), n)
-	switch s := tNum.Sign() * nAxis.Sign() * dir; {
-	case s > 0:
+	// The side of the facet's plane p lies on: the sign of n·(xa−p), read without building the difference.
+	side := proof.XdotDiffSign(n, xa, p)
+	switch {
+	case side*nAxis.Sign()*dir > 0:
 		return facetCrossing
-	case tNum.Sign() == 0:
+	case side == 0:
 		return facetOnBoundary
 	}
 	return facetMiss
