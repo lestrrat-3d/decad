@@ -229,7 +229,7 @@ Internal packages:
 - `gatewitness/`: Selects payload witness prisms and their displacement for Verify's fallback diameter
 - `massdispatch/`: Mass properties and mesh ladder
 - `measurement/`: Bounded reading carriers and volumes
-- `modifyselect/`: Modify's selected-edge context and corner match
+- `modifyselect/`: Modify's selected-edge context
 - `momentinput/`: Profile records
 - `momentline/`: Computes line moments
 - `momentregion/`: Accumulates record moments

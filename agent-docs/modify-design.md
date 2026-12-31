@@ -225,6 +225,12 @@ sentinel follows from it and from nothing else.
 Selection happens against the live receiver, before the build, and every gate
 in this table runs before a single face is made.
 
+**A circle's seam is no corner.** A Boolean may record one round wall of a prism as two arcs that meet at the circle's
+parameter zero, so the body has an upright edge inside one cylinder. `Fillet` and `Chamfer` drop that edge from a
+selection that holds other edges (`modifyselect.DropSeamEdges`), so a selector such as `ParallelTo` answers the real
+corners. The edge is identified by the two walls it lies between, whose recorded arcs `sectionrecord.JoinCircleSeam`
+joins, and never by its position. A selection of seam edges alone refuses as S4.
+
 **The order the gates run in.** A refusal is truthful only if the question it
 answers could be asked at all, so the gates run in the order their inputs come
 into existence — and where two of them can be asked on the *same* inputs, the
