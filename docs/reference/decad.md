@@ -2924,6 +2924,12 @@ Without TangentChain a selected edge that ends at a proven tangent junction stil
 the target CAD's chamfer does (agent-docs/modify-design.md Part R §5.1): the selection grows to the whole chain. An
 expansion the oracle cannot decide leaves the selection as named.
 
+Around a whole cap loop the two bevels at a reflex corner of straight walls
+meet in a mitre, a square hole's mouth included. A reflex corner beside a
+circular wall is a cone instead. Every reflex corner of the call is a cone
+where a mitre would reach other material, or where the outline is known only
+to within a small distance (agent-docs/modify-design.md Part R §8.3).
+
 All twelve straight edges of an exact axis-aligned box take
 agent-docs/modify-design.md Part G §4.3b's simultaneous chamfer, with or
 without circular bores through the box along one of its axes: the three
@@ -9646,9 +9652,10 @@ ScaledAtCommand scales a body uniformly about a point. Build it with
 <pre>func ScaledAt(b *<a href="#Body">Body</a>, anchor r3.Vec, factor units.Value) *<a href="#ScaledAtCommand">ScaledAtCommand</a></pre>
 
 ScaledAt returns the command that scales b uniformly about anchor. Where b is
-an unplaced, undisplaced solid prism or BRep with a curve and every number of
-its image is exact, Do returns that image as a record of the same kind: its
-faces are analytic and it reads as a body built at the new size does. Otherwise
+an undisplaced solid Revolve, or solid prism or BRep with a curve, and every
+number of its image is exact, Do returns that image as a record of the same
+kind: its faces are analytic. Booleans of a scaled Revolve or placed body read
+the mesh of the image. Otherwise
 Do returns the positive uniform image of an authenticated point-loft
 Split slab, line/circular solid prism, solid stack, solid BRep with
 no blend face, solid Revolve (complete or partial), audited faceted Boolean result,

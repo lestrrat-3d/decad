@@ -337,7 +337,8 @@ Tessellation is a received body's mesh with its face and edge maps.
 
 <pre>func (t *<a href="#Tessellation">Tessellation</a>) EdgeVertices(e *<a href="#Edge">Edge</a>) []<a href="https://pkg.go.dev/builtin#int">int</a></pre>
 
-EdgeVertices lists Mesh().Vertices() indices along e from start to end; nil for an edge of another body.
+EdgeVertices lists Mesh().Vertices() indices along e from start to end. It is nil for an edge of another body, and
+for the seam of a sphere cap, an edge that a face walks out and back and that bounds nothing.
 
 <a name="Tessellation.Mesh"></a>
 #### func (\*Tessellation) Mesh
