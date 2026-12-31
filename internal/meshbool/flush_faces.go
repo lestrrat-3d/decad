@@ -241,11 +241,19 @@ func (ff *FlushFaces) decide(ox *flushOperand, sx int, oy *flushOperand, sy int)
 			return flushface.Verdict{}, nil
 		}
 	}
+	// A Union of two faces that point the same way also reads an untagged revolve face's plane from its record.
+	joined := ff.union && sameFacing(ox.bm, fx.first, oy.bm, fy.first)
 	for _, f := range [2]struct {
 		op   *flushOperand
 		face *flushFace
 	}{{ox, fx}, {oy, fy}} {
 		carrier, err := f.op.carrierOf(ff.budget, f.face)
+		if err != nil {
+			return flushface.Verdict{}, err
+		}
+		if !carrier && joined {
+			carrier, err = f.op.onDenotedPlane(ff.budget, f.face)
+		}
 		if err != nil || !carrier {
 			return flushface.Verdict{}, err
 		}
@@ -260,7 +268,7 @@ func (ff *FlushFaces) decide(ox *flushOperand, sx int, oy *flushOperand, sy int)
 		}
 	}
 	ax, ay := fx.outline, fy.outline
-	if !ff.union || !sameFacing(ox.bm, fx.first, oy.bm, fy.first) {
+	if !joined {
 		ax, ay = withoutCircles(ax), withoutCircles(ay)
 	}
 	return flushface.Clear(ff.budget, ax, ay)
@@ -362,6 +370,31 @@ func (op *flushOperand) onCapRecord(budget *proofbound.WorkBudget, f *flushFace)
 			if !pl.holds(op.bm.Verts[v]) {
 				return false, nil
 			}
+		}
+	}
+	return true, nil
+}
+
+// onDenotedPlane reports whether f is a Plane face whose revolve record names one exact plane
+// (agent-docs/coplanar-contact-design.md §17.1) that every facet lies in exactly. It charges one step per facet.
+func (op *flushOperand) onDenotedPlane(budget *proofbound.WorkBudget, f *flushFace) (bool, error) {
+	if !f.planar || f.source.Denoted == nil {
+		return false, nil
+	}
+	if _, plane := f.source.Surface.(surfacegeom.Plane); !plane {
+		return false, nil
+	}
+	pl := denotedPlane(f.source.Denoted)
+	if pl == nil {
+		return false, nil
+	}
+	for _, t := range f.facets {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
+		tri := op.bm.Tris[t]
+		if op.m.Source[t] != f.source || !pl.holds(op.bm.Verts[tri[0]], op.bm.Verts[tri[1]], op.bm.Verts[tri[2]]) {
+			return false, nil
 		}
 	}
 	return true, nil

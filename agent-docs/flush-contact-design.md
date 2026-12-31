@@ -163,6 +163,12 @@ displacement against its record, so `analyticPlaneFacet` alone would read a cap 
 cap is no carrier face, and its coplanar contact keeps today's refusal and shift (§8). A face without a record keeps
 the `carrierFacets` reading; `SetSeats` is unchanged.
 
+In a Union of two faces that point the same way, a plane face with a revolve record whose meridian runs at one exact
+level is also a carrier face when every facet lies exactly in the plane that record denotes (`onDenotedPlane`,
+`agent-docs/coplanar-contact-design.md` §17.1). This admits a flush face on an unplaced revolve, which carries the
+record but no retained tag, so `carrierFacets` does not read it. Cut, Intersect and faces that point opposite ways do
+not take this reading.
+
 ### 4.2 Vertex correspondence
 
 The rule reads one property of vertex bounds, stated here as an invariant of every producer it reads:
