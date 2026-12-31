@@ -477,7 +477,10 @@ that applies:
    slab holds `Count` regions, one per instance, on the receiver's frame and
    interval — the prism group of §6.3. A prism group receiver patterns every
    region at once. No boolean runs, and the result takes one producer
-   identity. A frame normal is unit only to rounding, so `Axis` can miss §4.3's
+   identity. Where the group's section displacement is not zero, its outlines
+   must also pass the gap proof below (`pointquery.OutlinesClear`): the scene
+   reads held outlines, which can stand apart while the outlines they denote
+   meet. A miss takes rule 3. A frame normal is unit only to rounding, so `Axis` can miss §4.3's
    bit-identical test and still have the sweep's direction.
    `patternassembly.ParallelGroup` takes such a prism or prism group here when
    the in-plane turn is exactly the world turn. `patternrecord.Spec.TurnsExactly`
@@ -492,8 +495,8 @@ that applies:
    source group included, and admits only when each exceeds twice the group's
    section displacement, which holds the receiver's own and the turn's rounding.
    A sheet, a shelled tube with an inset record and a prism marked `InsetBlend`
-   miss, since a group record has no field for the cavity's own bound or for
-   walls without a proven direction. Its misses, `PatternCopies` and every
+   miss, since a group record has no field for walls without a proven direction
+   and this arm keeps a tube's own bound. Its misses, `PatternCopies` and every
    multi-slab stack keep placed copies: moving the record would widen the bounds
    of separate copies and of some overlapping rings.
 2. **Proven pairwise disjoint, any other receiver**: `ErrUnsupported` in this
@@ -551,6 +554,23 @@ under an in-plane motion of the section:
   is the world rotation's, reversed when the exact dot product of `Axis` with
   the exact sweep `R·N` is negative, whatever their lengths, and reversed again
   when `xform` is a reflection, which conjugates a rotation into its inverse.
+- **The frame's miss.** Both motions read the placed axes `U` and `V` as an
+  orthonormal basis of the section plane, which a held frame is only to
+  rounding. `patternrecord.Spec.Miss` bounds with exact arithmetic how far the
+  in-plane motion then lies from the world motion, and the instance adds it to
+  `sectionDelta`, to every point charge and to `Z0Delta`/`Z1Delta`. It is zero
+  where the turn is exactly the world turn (`Spec.TurnsExactly`) and on every
+  exactly orthonormal placed frame. A translation misses by
+  `|t − (t·U)U − (t·V)V|`. A turn about the unit axis `a` misses by at most
+  `2·|e⊥| + 2ε·reach + 2·|N⊥|·height`: `e` is what `C − O` leaves outside `U`
+  and `V`, `N` is the placed sweep, `⊥` is the part off `a`, `reach` bounds the
+  section's distance from the local centre, and `ε = α + γ + α²` with
+  `α = |(U·a, V·a)|` and `γ = |U·U − 1| + |V·V − 1| + 2|U·V|`. `ε` bounds the
+  distance from `(U, V)` to an isometry `B₀` onto the plane normal to `a`, and
+  `B₀` carries the local turn onto the world turn exactly.
+- **A shelled tube.** A tube holds the bound of its cavity's rounded corners
+  beside its record, and a moved or grouped record cannot keep it. The frame
+  keeping instance and the group add that bound to `sectionDelta`.
 - A point's charge is its two coordinates' errors summed (the one that
   rounded, when only one did). A segment's charge is its largest point
   charge, tripled for an arc (its centre and radius both move with its three
@@ -645,7 +665,8 @@ reach. It never admits a pair that is not separated: anything overlapping,
 unreadable (a non-finite coordinate) or nearer than the slack goes to
 `sketch`.
 
-The gap of `pointquery.OutlinesClear` (§6.1) is a decad-side 2D proof too, for
+The gap of `pointquery.OutlinesClear` (§6.1), which every group with a non-zero
+section displacement must pass, is a decad-side 2D proof too, for
 soundness: `sketch` arranges the held outlines and has no input for how far each
 may lie from the outline it denotes. It runs after the scene and can only
 refuse what the scene proved.

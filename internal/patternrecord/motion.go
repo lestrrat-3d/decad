@@ -61,6 +61,109 @@ func (rp Spec) TurnsExactly(frame r3.Frame, xform r3.Transform) bool {
 	return proofarith.DyCmp(square, proofarith.DyInt(1)) == 0 || proofarith.DvIsZero(proofarith.DvCross(rel, axis))
 }
 
+// Miss bounds how far instance i's in-plane motion of the held regions, lifted
+// to |height| along the sweep, lies from the pattern's world motion of the same
+// points. The in-plane motion reads the placed axes U and V as an orthonormal
+// basis of the section plane, which a held frame is only to rounding. It is zero
+// for a basis that is exactly so.
+//
+// A linear motion misses by the part of the world offset that U and V do not
+// reproduce. A turn about a unit axis a, with centre C and placed origin O,
+// misses by at most 2·|e⊥| + 2·ε·reach + 2·|N⊥|·height: e is what C − O leaves
+// outside U and V, N⊥ and e⊥ are the parts off the axis, reach bounds the
+// section's distance from the local centre, and ε = α + γ + α² bounds the
+// distance from (U, V) to an isometry onto the plane normal to a, with α the
+// axes' component along a and γ their Gram matrix's distance from the identity.
+func (rp Spec) Miss(frame r3.Frame, xform r3.Transform, i int, regions []Region, height float64) float64 {
+	if rp.TurnsExactly(frame, xform) {
+		return 0
+	}
+	u, v, o := placedAxes(frame, xform)
+	sub := func(a, b *big.Rat) *big.Rat { return new(big.Rat).Sub(a, b) }
+	// outside is what x leaves after its parts along U and V.
+	outside := func(x ratVec) ratVec {
+		cu, cv := ratVecDot(x, u), ratVecDot(x, v)
+		var out ratVec
+		for k := range out {
+			out[k] = sub(x[k], proofbound.RatAdd(proofbound.RatMul(cu, u[k]), proofbound.RatMul(cv, v[k])))
+		}
+		return out
+	}
+	if !rp.Circular {
+		dir := ratVecOf(rp.Dir)
+		left := outside(dir)
+		ll := ratVecDot(left, left)
+		if ll.Sign() == 0 {
+			return 0
+		}
+		lo := proofbound.RatSqrtDown(ratVecDot(dir, dir))
+		if lo <= 0 {
+			return math.Inf(1)
+		}
+		step := proofbound.RatFloatUp(new(big.Rat).Abs(new(big.Rat).Mul(big.NewRat(int64(i), 1), rp.StepRat)))
+		return proofbound.ProductUpper(proofbound.DivUpper(step, lo), proofbound.RatSqrtUp(ll))
+	}
+	axis := ratVecOf(rp.Axis)
+	aa := ratVecDot(axis, axis)
+	// offAxis bounds the length of x's part normal to the axis.
+	offAxis := func(x ratVec) float64 {
+		along := ratVecDot(x, axis)
+		sq := sub(ratVecDot(x, x), new(big.Rat).Quo(new(big.Rat).Mul(along, along), aa))
+		if sq.Sign() == 0 {
+			return 0
+		}
+		return proofbound.RatSqrtUp(sq)
+	}
+	c := ratVecOf(rp.Center)
+	rel := ratVec{sub(c[0], o[0]), sub(c[1], o[1]), sub(c[2], o[2])}
+	cu, cv := ratVecDot(rel, u), ratVecDot(rel, v)
+	basis := xform.Basis()
+	ex, ey, ez, fn := ratVecOf(basis.EX), ratVecOf(basis.EY), ratVecOf(basis.EZ), ratVecOf(frame.N())
+	var n ratVec
+	for k := range n {
+		n[k] = proofbound.RatAdd(proofbound.RatMul(ex[k], fn[0]), proofbound.RatMul(ey[k], fn[1]), proofbound.RatMul(ez[k], fn[2]))
+	}
+	ua, va := ratVecDot(u, axis), ratVecDot(v, axis)
+	alphaSq := new(big.Rat).Quo(proofbound.RatAdd(proofbound.RatMul(ua, ua), proofbound.RatMul(va, va)), aa)
+	one := big.NewRat(1, 1)
+	abs := func(x *big.Rat) *big.Rat { return new(big.Rat).Abs(x) }
+	uv := abs(ratVecDot(u, v))
+	gamma := proofbound.RatAdd(abs(sub(ratVecDot(u, u), one)), abs(sub(ratVecDot(v, v), one)), uv, uv)
+	alpha := 0.0
+	if alphaSq.Sign() != 0 {
+		alpha = proofbound.RatSqrtUp(alphaSq)
+	}
+	eps := proofbound.AbsSumUpper(alpha, proofbound.RatFloatUp(proofbound.RatAdd(gamma, alphaSq)))
+	reach := 0.0
+	point := func(p Point2, radius float64) {
+		d := proofbound.AbsSumUpper(proofbound.RatFloatUp(abs(sub(proofarith.FloatRat(p.U), cu))),
+			proofbound.RatFloatUp(abs(sub(proofarith.FloatRat(p.V), cv))), radius)
+		reach = math.Max(reach, d)
+	}
+	for _, region := range regions {
+		for _, loop := range append([]LoopRecord{region.Outer}, region.Holes...) {
+			for _, seg := range loop.Segments {
+				switch s := seg.(type) {
+				case LineSeg:
+					point(s.Start, 0)
+					point(s.End, 0)
+				case ArcSeg:
+					// Twice the radius covers the arc from its centre.
+					r := proofbound.AbsSumUpper(s.Start.U-s.Center.U, s.Start.V-s.Center.V)
+					point(s.Center, proofbound.ProductUpper(2, r))
+				case CircleSeg:
+					point(s.Center, proofbound.ProductUpper(2, math.Abs(s.Radius.Mag())))
+				default:
+					return math.Inf(1)
+				}
+			}
+		}
+	}
+	return proofbound.AbsSumUpper(proofbound.ProductUpper(2, offAxis(outside(rel))),
+		proofbound.ProductUpper(proofbound.ProductUpper(2, eps), reach),
+		proofbound.ProductUpper(proofbound.ProductUpper(2, offAxis(n)), height))
+}
+
 // placedDir is the exact image of a held direction under the placement's
 // linear part.
 func placedDir(dir r3.Vec, xform r3.Transform) proofarith.DyV3 {

@@ -94,16 +94,27 @@ func moveRegion(budget *proofbound.WorkBudget, region momentinput.Profile,
 
 // MovePrismProfile prepares a frame-keeping instance without building its geometry.
 func MovePrismProfile(ctx context.Context, rp patternrecord.Spec, p prismrecord.Payload, i int) (prismrecord.Payload, error) {
+	budget := proofbound.NewWorkBudget(ctx)
+	cavity, err := cavityBound(budget, p)
+	if err != nil {
+		return prismrecord.Payload{}, err
+	}
+	miss := rp.Miss(p.Frame, p.Xform, i, patternRegions([]momentinput.Profile{p.Profile}), sweepHeight(p.Z0, p.Z1))
 	mv, err := rp.Motion(p.Frame, p.Xform, i)
 	if err != nil {
 		return prismrecord.Payload{}, err
 	}
-	budget := proofbound.NewWorkBudget(ctx)
 	moved, delta, pointCharge, err := moveRegion(budget, p.Profile, mv)
 	if err != nil {
 		return prismrecord.Payload{}, err
 	}
-	sourceExact := p.SectionDelta == 0
+	sourceExact := p.SectionDelta == 0 && cavity == 0
+	// The moved record is no longer the one the cavity's own bound belongs to.
+	p.SectionDelta = patternrecord.WithDelta(p.SectionDelta, cavity)
+	delta = patternrecord.WithDelta(delta, miss)
+	pointCharge = patternrecord.WithDelta(pointCharge, miss)
+	p.Z0Delta = patternrecord.WithDelta(p.Z0Delta, miss)
+	p.Z1Delta = patternrecord.WithDelta(p.Z1Delta, miss)
 	p.Profile = moved
 	p.Rounded = instanceRounding(rp, p.Rounded, p.Frame, p.Xform, i, i+1)
 	p.SectionDelta = patternrecord.WithDelta(p.SectionDelta, delta)
@@ -150,8 +161,11 @@ func FrameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Sp
 		}
 		slabs := make([]stackedrecord.Slab, len(p.Slabs))
 		delta := 0.0
+		miss := stackedMiss(rp, p, i)
 		for k, slab := range p.Slabs {
 			slabs[k] = slab
+			slabs[k].Z0Delta = patternrecord.WithDelta(slab.Z0Delta, miss)
+			slabs[k].Z1Delta = patternrecord.WithDelta(slab.Z1Delta, miss)
 			slabs[k].Regions = make([]momentinput.Profile, len(slab.Regions))
 			for r, region := range slab.Regions {
 				moved, charge, _, err := moveRegion(budget, region, mv)
@@ -159,7 +173,7 @@ func FrameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Sp
 					return nil, false, err
 				}
 				slabs[k].Regions[r] = moved
-				delta = math.Max(delta, charge)
+				delta = math.Max(delta, patternrecord.WithDelta(charge, miss))
 			}
 		}
 		if delta != 0 {
@@ -232,6 +246,33 @@ func proveApart(ctx context.Context, budget *proofbound.WorkBudget,
 // instance δ_pattern, and at least the disjointness scene's walk charge, as a
 // group Union's is (prismboolean.TryGroupUnion).
 func Group(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (stackedrecord.Payload, bool, error) {
+	group, ok, err := buildGroup(ctx, rp, payload)
+	if err != nil || !ok || group.SectionDelta == 0 {
+		return group, ok, err
+	}
+	if ok, err = groupClear(proofbound.NewWorkBudget(ctx), group); err != nil || !ok {
+		return stackedrecord.Payload{}, false, err
+	}
+	return group, true, nil
+}
+
+// groupClear proves that the outlines a group denotes are apart. The scene reads
+// the held outlines, so every gap must also exceed what twice the group's
+// section displacement can close. A proof that is unsupported is a miss.
+func groupClear(budget *proofbound.WorkBudget, group stackedrecord.Payload) (bool, error) {
+	outers := make([]sectionrecord.LoopRecord, len(group.Slabs[0].Regions))
+	for i, region := range group.Slabs[0].Regions {
+		outers[i] = region.Outer
+	}
+	ok, err := pointquery.OutlinesClear(budget, outers, group.SectionDelta)
+	if errors.Is(err, decaderr.ErrUnsupported) {
+		return false, nil
+	}
+	return ok, err
+}
+
+// buildGroup is Group before the gap proof.
+func buildGroup(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (stackedrecord.Payload, bool, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	frame, xform, _, _ := frameOf(payload)
 	var regions []momentinput.Profile
@@ -241,10 +282,14 @@ func Group(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (st
 	multiSlab := false
 	switch p := payload.(type) {
 	case prismrecord.Payload:
+		cavity, err := cavityBound(budget, p)
+		if err != nil {
+			return stackedrecord.Payload{}, false, err
+		}
 		regions = []momentinput.Profile{p.Profile}
 		slab = stackedrecord.Slab{Z0: p.Z0, Z1: p.Z1, Z0Delta: p.Z0Delta, Z1Delta: p.Z1Delta,
 			Z0Denoted: p.Z0Denoted, Z1Denoted: p.Z1Denoted}
-		sectionDelta, rounded = p.SectionDelta, p.Rounded
+		sectionDelta, rounded = patternrecord.WithDelta(p.SectionDelta, cavity), p.Rounded
 	case stackedrecord.Payload:
 		if p.IsGroup() {
 			regions = p.Slabs[0].Regions
@@ -262,8 +307,10 @@ func Group(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (st
 		return stackedrecord.Payload{}, false, nil
 	}
 	all := append([]momentinput.Profile(nil), regions...)
-	delta := 0.0
+	delta, worst := 0.0, 0.0
 	for i := 1; i < rp.Count; i++ {
+		miss := rp.Miss(frame, xform, i, patternRegions(regions), sweepHeight(slab.Z0, slab.Z1))
+		worst = math.Max(worst, miss)
 		mv, err := rp.Motion(frame, xform, i)
 		if err != nil {
 			return stackedrecord.Payload{}, false, err
@@ -274,7 +321,7 @@ func Group(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (st
 				return stackedrecord.Payload{}, false, err
 			}
 			all = append(all, moved)
-			delta = math.Max(delta, charge)
+			delta = math.Max(delta, patternrecord.WithDelta(charge, miss))
 		}
 	}
 	disjoint, walk, err := proveApart(ctx, budget, all, math.Max(delta, sectionDelta))
@@ -285,6 +332,8 @@ func Group(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (st
 		return stackedrecord.Payload{}, false, fmt.Errorf(`%w: the pattern's instances are disjoint stacked prisms, and no payload holds several lumps of a multi-slab stack; use PatternCopies to keep them as separate bodies`, decaderr.ErrUnsupported)
 	}
 	slab.Regions = all
+	slab.Z0Delta = patternrecord.WithDelta(slab.Z0Delta, worst)
+	slab.Z1Delta = patternrecord.WithDelta(slab.Z1Delta, worst)
 	return stackedrecord.Payload{
 		Slabs: []stackedrecord.Slab{slab},
 		Frame: frame, Xform: xform,
@@ -322,13 +371,9 @@ func ParallelGroup(ctx context.Context, rp patternrecord.Spec, payload topo.Payl
 	if ok, err := keepableSegments(budget, regions); err != nil || !ok {
 		return stackedrecord.Payload{}, false, err
 	}
-	group, ok, err := Group(ctx, rp, payload)
+	group, ok, err := buildGroup(ctx, rp, payload)
 	if err == nil && ok {
-		outers := make([]sectionrecord.LoopRecord, len(group.Slabs[0].Regions))
-		for i, region := range group.Slabs[0].Regions {
-			outers[i] = region.Outer
-		}
-		ok, err = pointquery.OutlinesClear(budget, outers, group.SectionDelta)
+		ok, err = groupClear(budget, group)
 	}
 	if err != nil || !ok {
 		if errors.Is(err, decaderr.ErrUnsupported) {
@@ -337,6 +382,37 @@ func ParallelGroup(ctx context.Context, rp patternrecord.Spec, payload topo.Payl
 		return stackedrecord.Payload{}, false, err
 	}
 	return group, true, nil
+}
+
+// cavityBound is how far a shelled tube's held cavity lies from the exact inset,
+// beyond its section displacement. A record that is moved or grouped loses the
+// witness that states it, so the caller adds it to the displacement.
+func cavityBound(budget *proofbound.WorkBudget, p prismrecord.Payload) (float64, error) {
+	inset, err := p.InsetSection(budget)
+	if err != nil || inset == nil {
+		return 0, err
+	}
+	return inset.LocalBound(), nil
+}
+
+func patternRegions(regions []momentinput.Profile) []patternrecord.Region {
+	out := make([]patternrecord.Region, len(regions))
+	for i, r := range regions {
+		out[i] = patternrecord.Region{Outer: r.Outer, Holes: r.Holes}
+	}
+	return out
+}
+
+func sweepHeight(z0, z1 float64) float64 { return math.Max(math.Abs(z0), math.Abs(z1)) }
+
+func stackedMiss(rp patternrecord.Spec, p stackedrecord.Payload, i int) float64 {
+	var regions []momentinput.Profile
+	height := 0.0
+	for _, slab := range p.Slabs {
+		regions = append(regions, slab.Regions...)
+		height = math.Max(height, sweepHeight(slab.Z0, slab.Z1))
+	}
+	return rp.Miss(p.Frame, p.Xform, i, patternRegions(regions), height)
 }
 
 // instanceRounding is the blend rounding of a section that holds instances first to end-1 of the curves rounded names.
