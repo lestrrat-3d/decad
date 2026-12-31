@@ -166,3 +166,6 @@ func flipKeepsSurface(verts []proof.Xpt, held []r3.Vec, u, w, b, d int) bool {
 	// strictly convex quadrilateral split either way.
 	return same(pw, pu, pd) && same(pu, pd, pb) && same(pd, pw, pb)
 }
+
+// NeedleEdge is needleEdge for the STEP writer, which removes needles from a mesh it writes (stepbrep.SplitNeedles).
+func NeedleEdge(held []r3.Vec, tri [3]int) (int, bool) { return needleEdge(held, tri) }

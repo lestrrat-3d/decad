@@ -18,6 +18,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stationbound"
+	"github.com/lestrrat-3d/decad/internal/stepbrep"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/step"
 	"github.com/lestrrat-3d/step/ap214"
@@ -236,6 +237,13 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 			return stepPlan{}, err
 		}
 		if labels, err = faceLabels(sources); err != nil {
+			return stepPlan{}, err
+		}
+	}
+	// The wire's bound describes the mesh its receiver reads, so only the writers that write flat faces whole
+	// remove needles. meshSolids has read the mesh; the split keeps every facet set.
+	if !analytic && !forceFaceted {
+		if triangles, labels, err = stepbrep.SplitNeedles(ctx, vertices, triangles, labels); err != nil {
 			return stepPlan{}, err
 		}
 	}
