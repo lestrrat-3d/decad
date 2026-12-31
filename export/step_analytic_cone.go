@@ -180,8 +180,8 @@ func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face,
 	cone = writtenCone(loops, cone)
 	first := loops[0].CoEdges()[0]
 	second := loops[1].CoEdges()[0]
-	start := first.Start().Position().Value
-	end := second.Start().Position().Value
+	start := b.flush.vertex(first.Start()).Position().Value
+	end := b.flush.vertex(second.Start()).Position().Value
 	wall, _, err := orientFullWall(face, cone.Origin, cone.Axis)
 	if err != nil {
 		return 0, err
@@ -211,7 +211,7 @@ func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face,
 		return 0, fmt.Errorf("%w: cone seam has no direction", decad.ErrDegenerate)
 	}
 	seamVector := b.Add(ap214.Vector("", b.addDirection(seamDirection), 1))
-	seamLine := b.Add(ap214.Line("", b.points[first.Start()], seamVector))
+	seamLine := b.Add(ap214.Line("", b.points[b.flush.vertex(first.Start())], seamVector))
 	seam := b.Add(ap214.EdgeCurve("", seamStart, seamEnd, seamLine, true))
 	oriented := []step.Reference{
 		b.orientedEdge(firstEdge, first.IsForward() != wall.reverse),
@@ -233,7 +233,7 @@ func (b *analyticSTEPBuilder) addPointedConeFace(ctx context.Context, face *deca
 		return 0, fmt.Errorf("%w: a pointed cone has no decided walk", decad.ErrUnsupported)
 	}
 	rim := face.Loops()[0].CoEdges()[0]
-	start := rim.Start().Position().Value
+	start := b.flush.vertex(rim.Start()).Position().Value
 	apex, err := coneTip(tag)
 	if err != nil {
 		return 0, err
@@ -264,7 +264,7 @@ func (b *analyticSTEPBuilder) addPointedConeFace(ctx context.Context, face *deca
 	}
 	seamStart := b.addVertex(rim.Start())
 	tip := b.Add(ap214.VertexPoint("", b.addPoint(apex)))
-	line := b.Add(ap214.Line("", b.points[rim.Start()], b.Add(ap214.Vector("", b.addDirection(direction), 1))))
+	line := b.Add(ap214.Line("", b.points[b.flush.vertex(rim.Start())], b.Add(ap214.Vector("", b.addDirection(direction), 1))))
 	seam := b.Add(ap214.EdgeCurve("", seamStart, tip, line, true))
 	loop := b.Add(ap214.EdgeLoop("",
 		b.orientedEdge(edge, rim.IsForward() != reverse),

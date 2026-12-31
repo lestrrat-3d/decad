@@ -512,8 +512,8 @@ func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.F
 	}
 	first := loops[0].CoEdges()[0]
 	second := loops[1].CoEdges()[0]
-	start := first.Start().Position().Value
-	end := second.Start().Position().Value
+	start := b.flush.vertex(first.Start()).Position().Value
+	end := b.flush.vertex(second.Start()).Position().Value
 	radius, err := cylinder.Radius.In(units.Millimeter)
 	if err != nil {
 		return 0, err
@@ -552,7 +552,7 @@ func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.F
 		return 0, fmt.Errorf("%w: cylinder seam has no direction", decad.ErrDegenerate)
 	}
 	seamVector := b.Add(ap214.Vector("", b.addDirection(seamDirection), 1))
-	seamLine := b.Add(ap214.Line("", b.points[first.Start()], seamVector))
+	seamLine := b.Add(ap214.Line("", b.points[b.flush.vertex(first.Start())], seamVector))
 	seam := b.Add(ap214.EdgeCurve("", seamStart, seamEnd, seamLine, true))
 	oriented := []step.Reference{
 		b.orientedEdge(firstEdge, first.IsForward() != reverse),

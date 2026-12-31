@@ -105,10 +105,12 @@ representation through the same rigid placement as a solid part.
 - **Flush walls** (`export/step_analytic_flush.go`). A Boolean can keep two levels about a float step apart, which
   leaves a solid walls of next to no height, with `Line3` edges under `r3`'s direction threshold, 1e-12 mm. The exact
   writer drops those lines, writes their two ends as one vertex, drops each wall left with two rims between the same
-  two vertices, and writes the two rims as one edge. It moves an end only within that vertex's own position bound, so
-  every written point is one the body states. A moved point, and a rim written for another, lie within 1e-12 mm of
-  every carrier that trimmed there, inside the stated uncertainty; a line with a moved end runs through both written
-  points. A sheet, a body with an end that would leave its bound, and one whose written shell would not walk every edge
+  two vertices, and writes the two rims as one edge. It moves an end only within that vertex's own position bound,
+  compared exactly, so every written point is one the body states. Each edge with a moved end, or written for another,
+  is then proven, in exact arithmetic, to lie within the end bounds of the face's own edge from the surface written for
+  every face that uses it. Only a plane whose normal an arc's axis matches exactly, and a cylinder an arc is coaxial
+  with or a line runs along, are proven. A line with a moved end runs through both written points. A sheet, a body with
+  an end that would leave its bound or a trim not so proven, and one whose written shell would not walk every edge
   exactly once each way keep the refusal. The body, its verdict and its bounds are unchanged.
 - Use analytic AP214 faces when every body face is a `Plane`, a `Cylinder`, a `Cone`, a `Sphere` or a
   `Torus` within the stated uncertainty, every edge is a `Line3`, an `Arc3`, an `Ellipse3` or a full `Circle3`, and every
