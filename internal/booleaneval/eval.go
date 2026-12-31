@@ -1479,6 +1479,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		if err != nil {
 			return Evaluation{}, err
 		}
+		// Less of an operand's error can reach a Cut's or an Intersect's volume than the sum holds.
+		volSymDiff = min(volSymDiff, pair.symDiff(op, symA, roundVol))
+		payload.VolSymDiff = volSymDiff
 		payload.Located = topo.NewLocatedError(payload.Verts, payload.Tris, volSymDiff, pair.cells, proofbound.AbsSumUpper(pair.rest, roundVol))
 	}
 	if surface > 0 {

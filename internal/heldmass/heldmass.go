@@ -256,14 +256,15 @@ func read(volume, slack *big.Rat, moment [3]*big.Rat, momentSlack *big.Rat, abou
 	return newReading(v, dv, c, dc), true, nil
 }
 
-// gain is the most of its present size a bound may keep when a reading replaces
-// another. Two readings of one body state values up to both bounds apart, so
-// moving to one that is no tighter in effect would make the change between a body
-// and the next one built from it look larger than it is.
+// gain is the most of its present size an area's bound may keep when a reading
+// replaces another. Two readings of one body state values up to both bounds
+// apart, so moving to one that is no tighter in effect would make the change
+// between a body and the next one built from it look larger than it is.
 const gain = 63.0 / 64
 
 // Tighter replaces the volume and the centroid of body, each on its own, by r's
-// where r's bound is smaller by the factor gain. Two intervals of one quantity that do not meet are
+// where r's bound is smaller. It takes no smaller gain: the published bound is then the smaller of the two, so
+// a body whose mesh bound shrinks never publishes a wider one. Two intervals of one quantity that do not meet are
 // ErrDisagree, and body is left unchanged.
 func Tighter(body *topo.Body, r Reading) error {
 	v, held := r.Volume, body.Volume
@@ -276,10 +277,10 @@ func Tighter(body *topo.Body, r Reading) error {
 	if d := proof.DvDot(proofbound.HeldDelta(c.Value, own.Value), proofbound.HeldDelta(c.Value, own.Value)); d.Rat().Cmp(apart.Mul(apart, apart)) > 0 {
 		return fmt.Errorf("%w: %w: the centroid", decaderr.ErrUnsupported, ErrDisagree)
 	}
-	if v.Bound.Base() < gain*held.Bound.Base() {
+	if v.Bound.Base() < held.Bound.Base() {
 		body.Volume = v
 	}
-	if c.Bound.Base() < gain*own.Bound.Base() {
+	if c.Bound.Base() < own.Bound.Base() {
 		body.Centroid = c
 	}
 	return nil

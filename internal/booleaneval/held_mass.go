@@ -145,6 +145,7 @@ type locatedPair struct {
 	cells []topo.ErrorCell
 	rest  float64
 	near  float64
+	ofB   float64 // the second operand's part of near
 	box   topo.Box
 }
 
@@ -160,18 +161,18 @@ func locatePair(budget *proofbound.WorkBudget, ma, mb *topo.Mesh) (locatedPair, 
 		return locatedPair{}, err
 	}
 	ea, eb := locatedError(ma, boxA), locatedError(mb, boxB)
-	inB, err := ea.Within(budget, boxB)
+	aInB, err := ea.Within(budget, boxB)
 	if err != nil {
 		return locatedPair{}, err
 	}
-	inA, err := eb.Within(budget, boxA)
+	bInA, err := eb.Within(budget, boxA)
 	if err != nil {
 		return locatedPair{}, err
 	}
 	if err := budget.SpendWork(uint64(len(ea.Cells) + len(eb.Cells))); err != nil {
 		return locatedPair{}, err
 	}
-	out := locatedPair{near: proofbound.AbsSumUpper(inA, inB)}
+	out := locatedPair{near: proofbound.AbsSumUpper(bInA, aInB), ofB: bInA}
 	ca, restA := recorded(ea, ma, boxA)
 	cb, restB := recorded(eb, mb, boxB)
 	out.rest = proofbound.AbsSumUpper(restA, restB)
@@ -181,6 +182,23 @@ func locatePair(budget *proofbound.WorkBudget, ma, mb *topo.Mesh) (locatedPair, 
 	}
 	out.box = boxA.With(boxB)
 	return out, nil
+}
+
+// symDiff bounds the symmetric difference of a Boolean's held solid and its true
+// one, symA being the first operand's and round the volume the result's rounding
+// swept (agent-docs/evaluator-design.md §9 "Mass from the operands"). A point of
+// A∩B changes sides only inside one operand's error and inside the other operand,
+// and one of A−B only inside the first's error, or the second's inside the first.
+// It is +Inf where the operands' own sum is the bound, as for a Union.
+func (p locatedPair) symDiff(op meshbool.OperationKind, symA, round float64) float64 {
+	switch op {
+	case meshbool.OpCut:
+		return proofbound.AbsSumUpper(symA, p.ofB, round)
+	case meshbool.OpIntersect:
+		return proofbound.AbsSumUpper(p.near, round)
+	default:
+		return math.Inf(1)
+	}
 }
 
 // heldBox is a box holding both the mesh and the true body, whose boundary lies

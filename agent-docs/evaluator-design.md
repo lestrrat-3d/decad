@@ -2363,6 +2363,12 @@ then costs the chording of the hole, and not that of every other round face.
   bound adds the kept operands' own volume bounds and the volume the result's
   rounding swept. An `Intersect` keeps no operand, so its bound is the shared
   volume's alone.
+- **Held result.** The same sets bound the result's `VolSymDiff`, which a later
+  Boolean reads as this operand's error. An `Intersect` changes only inside one
+  operand's error and the other operand's box, so the bound is that sum. A
+  `Cut` keeps the target's whole error and the tool's only inside the target's
+  box. A `Union` keeps both whole. Each adds the rounding's volume, and the
+  located pair has to hold.
 - **Centroid.** First moments about a point near the centroid obey the same sum,
   with each error volume at most as far from the point as the farthest corner of
   the box of both operands.
@@ -2370,10 +2376,9 @@ then costs the chording of the hole, and not that of every other round face.
   operand, a shared cap or cone reading and a moved operand keep the mesh's
   reading.
 - **Publishing.** `heldmass.Tighter` replaces the volume and the centroid, each on
-  its own, only where the new bound is under 63/64 of the mesh's. Two readings
-  that no value satisfies are a refusal, because one of them is wrong. A gain
-  below that keeps the mesh's value: readings may differ by both bounds, and the
-  change from one body to the next would show the difference.
+  its own, only where the new bound is under the mesh's, so each published bound
+  is the smaller of the two and shrinks with either. Two readings that no value
+  satisfies are a refusal, because one of them is wrong.
 - **Union box.** The box of a union of two non-empty solids is the hull of their boxes. A `Union` that reads its
   operands' mass and shifts neither states that hull where its bound is smaller than the mesh box's.
 - **Later steps.** The result keeps both operands' cells, so the next cut reads
@@ -2607,8 +2612,9 @@ contact" covers the other case.
   is the held result's area, within the unclear parts and the error of the faces
   of `P` and `Q` (`heldmass.CommonArea`). No operand's stated or held area
   enters.
-- **Publishing.** `heldmass.TighterArea` follows the volume's rule: the new area
-  replaces the mesh's only under 63/64 of its bound, and two readings that no
+- **Publishing.** `heldmass.TighterArea` replaces the mesh's area only under 63/64
+  of its bound: readings may differ by both bounds, and a smaller gain would let
+  the change from one body to the next show the difference. Two readings that no
   value satisfies are a refusal. Face areas keep their own bounds.
 
 #### Area beside a coplanar contact
