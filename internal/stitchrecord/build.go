@@ -19,6 +19,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/stitchweld"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/surfaceplace"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/decad/internal/triangulation"
@@ -1072,7 +1073,7 @@ func fixWeldedEdgeConvexity(welded map[*topo.Edge]struct{}) {
 			nb = nb.Scale(-1)
 		}
 		d := e.End.Position.Sub(e.Start.Position)
-		e.Convex, e.Tangent = na.Cross(nb).Dot(d) > 0, false
+		e.Convex, e.Tangent = survey2d.LeftTurn(na.Cross(nb).Dot(d), na.Dot(nb), na.Len()*nb.Len()*d.Len())
 	}
 }
 

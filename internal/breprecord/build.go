@@ -327,6 +327,8 @@ func buildEdge(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 			edge = top
 		}
 		edge.LengthBound = proofbound.AbsSumUpper(w.LengthBound, proofbound.SectionDisplacementLength(f.Delta, 1))
+		// The seam between two pieces of one wall turns neither way.
+		edge.Tangent = tangent
 		return edge, nil
 	default:
 		w := owner.Walk

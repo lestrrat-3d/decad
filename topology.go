@@ -440,13 +440,14 @@ func (e *Edge) Faces() []*Face { return faceHandles(e.n.Faces) }
 // [Stitch] reads two kinds of edge anew: an edge it welded, and an edge
 // between two faces of a sheet it turned over. Where the faces decide the
 // material angle, such an edge is convex when that angle, on the side the body
-// keeps, is under a half turn. Where they do not, as at a smooth joint, a
-// welded edge can keep the rim flag of its first sheet, and a straight edge of
-// a turned sheet is convex only if it was concave before and its faces are
-// proven to meet at an angle. On a body whose every face is a [Plane] with
+// keeps, is under a half turn. A line or circular edge whose faces are proven
+// to meet smoothly is a tangent junction. Otherwise, where the faces do not
+// decide the angle, a welded edge can keep the rim flag of its first sheet,
+// and a straight edge of a turned sheet is convex only if it was concave
+// before and its faces are proven to meet at an angle. On a body whose every face is a [Plane] with
 // straight edges and a normal bound of zero, the two held normals decide a
 // welded edge that its two faces walk in opposite directions. They do so
-// without that proof, and two equal ones make the edge concave.
+// without that proof, and two equal ones make a tangent junction.
 //
 // So a HOLE's rim edges are CONCAVE, and so are the rim edges of a concave
 // round bitten out of the outer boundary — even though the material across
