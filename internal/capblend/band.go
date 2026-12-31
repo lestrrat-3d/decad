@@ -359,7 +359,7 @@ func buildBandWithContourDelta(ctx context.Context, env topo.Env, body *topo.Bod
 				// ruling, is a prism's lateral edge tilted: its convexity is the
 				// 2D turn of the two walks it joins, the rule
 				// prismrecord.BuildLoopSidesAs applies to a vertical edge.
-				e.Convex = prev.TanOutU*cur.TanInV-prev.TanOutV*cur.TanInU > 0
+				e.Convex, e.Tangent = survey2d.TurnsLeft(prev.TanOutU, prev.TanOutV, cur.TanInU, cur.TanInV)
 			}
 			slantIn[i], slantOut[i] = e, e
 			slantInHeld[i], slantOutHeld[i] = held, held

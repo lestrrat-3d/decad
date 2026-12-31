@@ -321,7 +321,7 @@ func assembleConic(ctx context.Context, env topo.Env, dp Payload, loops []conicL
 			turn := float64(prev.TanOutU*cl.walks[i].TanInV) - float64(prev.TanOutV*cl.walks[i].TanInU)
 			edge.Convex = turn > 0
 			if g1Corner(prev.SideWalk, cl.walks[i].SideWalk) {
-				edge.Convex = li == 0
+				edge.Convex, edge.Tangent = false, true
 			}
 			ups[i] = edge
 		}

@@ -282,7 +282,7 @@ func graft(env topo.Env, body *topo.Body, of Lining, names map[string]Names) err
 		old := disc.Loops[0].CoEdges[0].Edge
 		if turned {
 			for _, edge := range topobuild.Edges(run) {
-				edge.Convex = !edge.Convex
+				edge.Convex = !edge.Convex && !edge.Tangent
 			}
 		}
 		for role, face := range topobuild.FacesByRole(run) {

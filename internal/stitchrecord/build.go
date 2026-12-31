@@ -665,6 +665,7 @@ func rebuildTopology(ctx context.Context, alloc topo.Alloc, plan *Plan, xform r3
 		ne := topobuild.NewEdge(alloc, topo.Edge{
 			Convex:             old.Convex,
 			ConvexityUndecided: old.ConvexityUndecided,
+			Tangent:            old.Tangent,
 			Length:             old.Length,
 			LengthBound:        lengthBound,
 			LengthUnbounded:    old.LengthUnbounded,
@@ -1071,7 +1072,7 @@ func fixWeldedEdgeConvexity(welded map[*topo.Edge]struct{}) {
 			nb = nb.Scale(-1)
 		}
 		d := e.End.Position.Sub(e.Start.Position)
-		e.Convex = na.Cross(nb).Dot(d) > 0
+		e.Convex, e.Tangent = na.Cross(nb).Dot(d) > 0, false
 	}
 }
 

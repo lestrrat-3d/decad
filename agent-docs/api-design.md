@@ -548,7 +548,9 @@ direction. Both methods return copied slices, preserving topology immutability.
 across the edge.** Every profile is walked with the material on the left — the
 outer loop counter-clockwise, every hole clockwise — and an edge reports the
 sense of that walk. A **junction** edge, where two walls meet, is convex when the
-walk turns left there, which is also the material angle. A **rim** edge, a wall's
+walk turns left there, which is also the material angle. A tangent junction, one
+turning by a sine of at most 1e-9, turns neither way: `IsConvex` is false there and
+neither `Convex()` nor `Concave()` selects it. A **rim** edge, a wall's
 copy in a cap plane, takes the sense of the wall it runs along: a circular wall
 by its own turn (counter-clockwise convex, clockwise concave), a straight wall —
 which turns not at all — by the role of its loop (outer convex, hole concave).

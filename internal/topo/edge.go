@@ -18,6 +18,8 @@ type Edge struct {
 	Convex bool
 	// ConvexityUndecided marks a free-form rim edge no single curvature sign is proven for; Convex is false there.
 	ConvexityUndecided bool
+	// Tangent marks a junction that turns neither way, so no convexity selector picks it; Convex is false there.
+	Tangent bool
 	// Length is the held length in millimetres for the analytic curve set.
 	Length float64
 	// LengthBound is the proven error bound on Length: zero only when the

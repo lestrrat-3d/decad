@@ -444,7 +444,7 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 		bore := parts.Bodies[len(parts.Bodies)-1]
 		for _, edge := range topobuild.Edges(bore) {
 			if _, mouth := sewn[edge]; !mouth {
-				edge.Convex = !edge.Convex
+				edge.Convex = !edge.Convex && !edge.Tangent
 			}
 		}
 		for _, face := range topobuild.Faces(bore) {

@@ -27,7 +27,7 @@ func IsWallOf(f *topo.Face, producer provenance.Producer) bool {
 type EdgeNode struct{ *topo.Edge }
 
 func (e EdgeNode) SelectorConvex() bool  { return e.Convex }
-func (e EdgeNode) SelectorConcave() bool { return !e.Convex && !e.ConvexityUndecided }
+func (e EdgeNode) SelectorConcave() bool { return !e.Convex && !e.ConvexityUndecided && !e.Tangent }
 func (e EdgeNode) SelectorFree() bool    { return len(e.Faces) == 1 }
 func (e EdgeNode) SelectorLineDirection() (r3.Vec, bool) {
 	if e.SelectorDirectionProven {

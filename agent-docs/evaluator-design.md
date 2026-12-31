@@ -221,7 +221,12 @@ Rules:
   dihedral measured after the fact. A junction edge — a prism's vertical edge,
   and a revolve's swept junction, which is a partial sweep's arc and a full
   revolution's latitude circle alike — takes the sign of the cross product of
-  the incoming and outgoing walk tangents: a left turn is convex. A rim edge (a
+  the incoming and outgoing walk tangents: a left turn is convex. A tangent
+  junction, whose tangents run the same way within a sine of 1e-9
+  (`survey2d.LeftTurn`), turns neither way: it is not convex, and no convexity
+  selector picks it. The walk's
+  tangents carry rounding, so the sign of a smaller turn would give mirror
+  junctions of one profile different answers. A rim edge (a
   wall's own copy in a cap plane) takes the sense of the wall it runs along —
   a circular wall by its own turn, counter-clockwise convex and clockwise
   concave, which is the same test that decides whether the wall's material lies

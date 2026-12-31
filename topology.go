@@ -424,7 +424,10 @@ func (e *Edge) Faces() []*Face { return faceHandles(e.n.Faces) }
 //
 //   - A JUNCTION edge, where two walls meet, is convex when the walk turns
 //     left there — the material wedge closes to less than a half turn — and
-//     concave when it turns right. This one is also the material angle.
+//     concave when it turns right. This one is also the material angle. A
+//     tangent junction, one that turns by no more than a sine of 1e-9, turns
+//     neither way: IsConvex is false there and neither Convex() nor Concave()
+//     picks it.
 //   - A RIM edge, a wall's own copy in a cap plane, takes the sense of the
 //     wall it runs along: a CIRCULAR wall by its own turn — walked
 //     counter-clockwise convex, clockwise concave — and a STRAIGHT wall, which

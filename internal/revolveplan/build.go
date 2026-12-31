@@ -446,7 +446,7 @@ func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 			// previous walk's denoted end too.
 			prev := walks[(i+n-1)%n]
 			at := rp.denotedPoint(revolveJunctionStart(resolved, prev, w))
-			turn := prev.TanOutU*w.TanInV - prev.TanOutV*w.TanInU
+			turn, tangent := survey2d.TurnsLeft(prev.TanOutU, prev.TanOutV, w.TanInU, w.TanInV)
 			center, jAxis, jRadius := rp.JunctionCircle(b, j.z, j.rho)
 			switch {
 			case rp.Full && !j.onAxis:
@@ -459,7 +459,8 @@ func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 				}
 				latitudeBound = withBlend(latitudeBound, proofbound.ProductUpper(proofbound.TwoPiUpper(), rp.blendCharge()))
 				j.lat = topobuild.NewEdge(alloc, topo.Edge{
-					Convex:      turn > 0,
+					Convex:      turn,
+					Tangent:     tangent,
 					Length:      latitudeLength,
 					LengthBound: frame.LengthBound(latitudeLength, latitudeBound),
 					// The CURVE half of the shared-denotation certificate
@@ -490,7 +491,8 @@ func buildRevolveLoop(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 					}
 					arcBound = withBlend(arcBound, proofbound.ProductUpper(dphiUpper, rp.blendCharge()))
 					j.arc = topobuild.NewEdge(alloc, topo.Edge{
-						Convex:      turn > 0,
+						Convex:      turn,
+						Tangent:     tangent,
 						Length:      arcLength,
 						LengthBound: frame.LengthBound(arcLength, arcBound),
 						// The CURVE half of the shared-denotation certificate
@@ -974,10 +976,10 @@ func buildChainRevolveWalls(ctx context.Context, alloc topo.Alloc, body *topo.Bo
 		}
 		z, rho, rhoBound, axisRadiusUpper, at := junctionSource(i)
 		j := revJunction{z: z, rho: rho, onAxis: rho == 0}
-		var turn float64
+		var turn, tangent bool
 		if i > 0 && i < n {
 			prev, w := walks[i-1], walks[i]
-			turn = prev.TanOutU*w.TanInV - prev.TanOutV*w.TanInU
+			turn, tangent = survey2d.TurnsLeft(prev.TanOutU, prev.TanOutV, w.TanInU, w.TanInV)
 		}
 		center := rp.point(b, j.z, 0, 0)
 		switch {
@@ -990,7 +992,8 @@ func buildChainRevolveWalls(ctx context.Context, alloc topo.Alloc, body *topo.Bo
 				latitudeBound = math.Min(latitudeBound, proofbound.IntervalFloatError(enc, latitudeLength))
 			}
 			j.lat = topobuild.NewEdge(alloc, topo.Edge{
-				Convex:      turn > 0,
+				Convex:      turn,
+				Tangent:     tangent,
 				Length:      latitudeLength,
 				LengthBound: frame.LengthBound(latitudeLength, latitudeBound),
 				Denot:       body.Doc.MintCurve(ctx).Ref(),
@@ -1015,7 +1018,8 @@ func buildChainRevolveWalls(ctx context.Context, alloc topo.Alloc, body *topo.Bo
 					}
 				}
 				j.arc = topobuild.NewEdge(alloc, topo.Edge{
-					Convex:      turn > 0,
+					Convex:      turn,
+					Tangent:     tangent,
 					Length:      arcLength,
 					LengthBound: frame.LengthBound(arcLength, arcBound),
 					Denot:       body.Doc.MintCurve(ctx).Ref(),

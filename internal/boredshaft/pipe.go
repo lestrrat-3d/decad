@@ -241,7 +241,7 @@ func BuildPipe(ctx context.Context, env topo.Env, p Pipe) (*topo.Body, error) {
 	b.addBar(body, reading(body))
 
 	for _, e := range topobuild.Edges(inner) {
-		e.Convex = !e.Convex
+		e.Convex = !e.Convex && !e.Tangent
 	}
 	opened := map[*topo.Face]bool{}
 	for i, pair := range p.Rings {

@@ -575,7 +575,8 @@ through every turn, never a second lump.
 edge and takes the sign of the profile's own corner turn at `v`, exactly as
 a prism's vertical edge does: left turn convex, read off the two exact
 walk tangents there (a line's run, an arc's radius turned a quarter turn in
-the walk's sense), so a tangent junction is not convex. A rim edge takes
+the walk's sense), so a tangent junction is not convex, and neither `Convex()` nor
+`Concave()` picks it. A rim edge takes
 the rim rule: a straight wall by the role of its loop, outer convex, hole
 concave; a circular one by its walk, counter-clockwise convex.
 

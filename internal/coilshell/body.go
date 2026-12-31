@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
@@ -270,6 +271,9 @@ func buildCoilTopology(ctx context.Context, env topo.Env, body *topo.Body, rec R
 		inU, inV := Tangent(rec, rec.Profile.Prev(i), false)
 		outU, outV := Tangent(rec, i, true)
 		cross := new(big.Rat).Sub(new(big.Rat).Mul(inU, outV), new(big.Rat).Mul(inV, outU))
+		dot := new(big.Rat).Add(new(big.Rat).Mul(inU, outU), new(big.Rat).Mul(inV, outV))
+		inSq := new(big.Rat).Add(new(big.Rat).Mul(inU, inU), new(big.Rat).Mul(inV, inV))
+		outSq := new(big.Rat).Add(new(big.Rat).Mul(outU, outU), new(big.Rat).Mul(outV, outV))
 		hl, ok := coil.HelixLength(rec.Rho[v], rec.Pitch, rec.Turns)
 		if !ok {
 			return nil, fmt.Errorf(`%w: the coil helix of profile vertex %d has no length`, decaderr.ErrUnsupported, v)
@@ -282,8 +286,9 @@ func buildCoilTopology(ctx context.Context, env topo.Env, body *topo.Body, rec R
 		for j := int64(0); j <= n; j++ {
 			chain = math.Max(chain, sh.VertexBound[sh.At(j, v)])
 		}
+		convex, tangent := survey2d.LeftTurn(ratFloat(cross), ratFloat(dot), math.Sqrt(ratFloat(inSq)*ratFloat(outSq)))
 		helix[i] = topobuild.NewEdge(env.Alloc, topo.Edge{
-			Convex: cross.Sign() > 0, Length: hLength, LengthBound: hBound, Curve: surfacegeom.FacetedCurve{Bound: units.Millimeters(chain)}, Start: startV[i], End: endV[i],
+			Convex: convex, Tangent: tangent, Length: hLength, LengthBound: hBound, Curve: surfacegeom.FacetedCurve{Bound: units.Millimeters(chain)}, Start: startV[i], End: endV[i],
 		})
 	}
 
@@ -469,4 +474,9 @@ func coilRims(alloc topo.Alloc, rec Record, i int, s0, s1, e0, e1 *topo.Vertex) 
 		End:          e1,
 	})
 	return start, end, nil
+}
+
+func ratFloat(r *big.Rat) float64 {
+	f, _ := r.Float64()
+	return f
 }

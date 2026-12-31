@@ -251,12 +251,12 @@ func buildSides(ctx context.Context, env topo.Env, body *topo.Body, pp Payload, 
 		if err := ctx.Err(); err != nil {
 			return nil, proofbound.BoundedScalar{}, err
 		}
-		convex := false
+		convex, tangent := false, false
 		if i > 0 && i < n {
 			prev, w := walks[i-1], walks[i]
-			convex = prev.TanOutU*w.TanInV-prev.TanOutV*w.TanInU > 0
+			convex, tangent = survey2d.TurnsLeft(prev.TanOutU, prev.TanOutV, w.TanInU, w.TanInV)
 		}
-		vertical[i] = topobuild.NewEdge(env.Alloc, topo.Edge{Convex: convex, Length: pp.Z1 - pp.Z0, LengthBound: height.Bound, Curve: surfacegeom.Line3{}, Start: bottomV[i], End: topV[i]})
+		vertical[i] = topobuild.NewEdge(env.Alloc, topo.Edge{Convex: convex, Tangent: tangent, Length: pp.Z1 - pp.Z0, LengthBound: height.Bound, Curve: surfacegeom.Line3{}, Start: bottomV[i], End: topV[i]})
 	}
 
 	faces := make([]*topo.Face, 0, n)
