@@ -98,7 +98,7 @@ func TraceSectorLoop(cert *facetedrecord.RevolveLoftSectorCertificate) error {
 // from them and a later Cut reads the ring.
 func BuildSectorsJoin(ctx context.Context, env topo.Env,
 	cert *facetedrecord.RevolveLoftSectorCertificate, sources []facetedrecord.Payload) (*topo.Body, error) {
-	return buildSectorsJoin(ctx, env, cert, sources, SectorJoinDefaultCeiling)
+	return buildSectorsJoin(ctx, env, cert, sources, nil, SectorJoinDefaultCeiling)
 }
 
 // RebuildSectorsJoin rebuilds the join retained in rec with the cap
@@ -121,7 +121,7 @@ func RebuildSectorsJoin(ctx context.Context, env topo.Env,
 	sources := make([]facetedrecord.Payload, 0, 1+len(rec.Placed))
 	sources = append(sources, rec.First)
 	sources = append(sources, rec.Placed...)
-	return buildSectorsJoin(ctx, env, rec.Certificate, sources, ceiling)
+	return buildSectorsJoin(ctx, env, rec.Certificate, sources, nil, ceiling)
 }
 
 // RecordCeiling returns the boundary-bound ceiling rec was built under.
@@ -134,13 +134,13 @@ func RecordCeiling(rec *facetedrecord.RevolveLoftJoinRecord) float64 {
 
 func buildSectorsJoin(ctx context.Context, env topo.Env,
 	cert *facetedrecord.RevolveLoftSectorCertificate, sources []facetedrecord.Payload,
-	ceiling float64) (*topo.Body, error) {
+	grouping *sectorGrouping, ceiling float64) (*topo.Body, error) {
 	if cert == nil || cert.Trim == nil || cert.Blank == nil ||
 		len(sources) == 0 || len(sources) > 128 ||
 		!facetedrecord.PointSourceCurrent(cert.Trim.Base.PointSection) {
 		return nil, fmt.Errorf("%w: sector source is incomplete or stale", decaderr.ErrUnsupported)
 	}
-	body, ring, err := buildSectorsJoinRefined(ctx, env, cert, sources, ceiling)
+	body, ring, err := buildSectorsJoinRefined(ctx, env, cert, sources, grouping, ceiling)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +166,14 @@ func buildSectorsJoin(ctx context.Context, env topo.Env,
 // 0.1 to 0.5 set by the measured margin before the next attempt.
 func buildSectorsJoinRefined(ctx context.Context, env topo.Env,
 	cert *facetedrecord.RevolveLoftSectorCertificate,
-	sources []facetedrecord.Payload, ceiling float64) (*topo.Body, *facetedrecord.RevolvedSectionRing, error) {
+	sources []facetedrecord.Payload, grouping *sectorGrouping,
+	ceiling float64) (*topo.Body, *facetedrecord.RevolvedSectionRing, error) {
+	if grouping == nil {
+		var err error
+		if grouping, err = sectorGroups(cert, sources); err != nil {
+			return nil, nil, err
+		}
+	}
 	sag := 0.01
 	if cert.Boundary.FitRoute {
 		sag = 0.0025
@@ -176,7 +183,7 @@ func buildSectorsJoinRefined(ctx context.Context, env topo.Env,
 	if len(sources) >= 4 {
 		rounds -= 2
 	}
-	if !RevolveSectorSourcesSeparate(sources, cert.Section.Axis) {
+	if !grouping.separate {
 		// The mesh Boolean also joins such sets, with a volume bound near the
 		// lugs' own. A finer ring keeps the hub's share of it as small, and
 		// coarser caps leave Verify's contact audit room for the ring.
@@ -186,7 +193,7 @@ func buildSectorsJoinRefined(ctx context.Context, env topo.Env,
 	attempt := -1
 	for {
 		attempt++
-		body, ring, err := buildSectorsJoinAtSag(ctx, env, cert, sources, sag, capLimit, rounds, ceiling)
+		body, ring, err := buildSectorsJoinAtSag(ctx, env, cert, sources, grouping.groups, sag, capLimit, rounds, ceiling)
 		if observe := sectorAttemptObserver.Load(); observe != nil {
 			(*observe)(SectorAttempt{Sag: sag, Built: err == nil})
 		}
@@ -279,13 +286,10 @@ func sectorCap(ctx context.Context, cert *facetedrecord.RevolveLoftSectorCertifi
 }
 
 func buildSectorsJoinAtSag(ctx context.Context, env topo.Env,
-	cert *facetedrecord.RevolveLoftSectorCertificate, sources []facetedrecord.Payload,
+	cert *facetedrecord.RevolveLoftSectorCertificate, sources []facetedrecord.Payload, groups []sectorGroup,
 	sagAllowance, capLimit float64, capRounds int, ceiling float64) (*topo.Body, *facetedrecord.RevolvedSectionRing, error) {
 	section, record, base := cert.Section, cert.Trim, cert.Base
-	groups, err := sectorGroups(cert, sources)
-	if err != nil {
-		return nil, nil, err
-	}
+	var err error
 	var anchor *SectorSeamAnchor
 	if cert.Boundary.ChargedSide {
 		if anchor, err = sectorSeamAnchor(section.AngleBasis(), groups); err != nil {

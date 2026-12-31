@@ -43,10 +43,17 @@ type sectorGroup struct {
 	Round, Splice, SpliceVolume float64
 }
 
+// sectorGrouping is what sectorGroups reads from one certificate and source
+// set. A join takes it from its caller so the set is read once.
+type sectorGrouping struct {
+	separate bool // the sources are separate as whole solids
+	groups   []sectorGroup
+}
+
 // sectorGroups checks every source's placement and joins the sectors whose
 // outlines cross. Sources that are separate as whole solids each stay alone.
 func sectorGroups(cert *facetedrecord.RevolveLoftSectorCertificate,
-	sources []facetedrecord.Payload) ([]sectorGroup, error) {
+	sources []facetedrecord.Payload) (*sectorGrouping, error) {
 	section, record := cert.Section, cert.Trim
 	if sources[0].PointCone != record || sources[0].Xform != r3.Identity() {
 		return nil, fmt.Errorf("%w: first sector lost its source", decaderr.ErrUnsupported)
@@ -74,9 +81,13 @@ func sectorGroups(cert *facetedrecord.RevolveLoftSectorCertificate,
 		groups[i] = g
 	}
 	if RevolveSectorSourcesSeparate(sources, section.Axis) {
-		return groups, nil
+		return &sectorGrouping{separate: true, groups: groups}, nil
 	}
-	return crossingGroups(cert, groups)
+	crossed, err := crossingGroups(cert, groups)
+	if err != nil {
+		return nil, err
+	}
+	return &sectorGrouping{groups: crossed}, nil
 }
 
 // crossingGroups merges the single groups whose outlines cross. All outlines
