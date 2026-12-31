@@ -721,7 +721,11 @@ var errNoAreaTerm = errors.New("no kept area term")
 func groupGeom(ctx context.Context, faces map[*topo.Face]int, fp facetedrecord.Payload,
 	up bool) (map[int]float64, error) {
 	// The build of this body kept the terms; only a body it did not keep them for is read again.
-	kept, err := sumByGroup(faces, fp, up, func(f *topo.Face, _ int, _ []int) (float64, error) {
+	// Reading them again noticed a canceled context, so reading the kept ones does too.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	kept,err := sumByGroup(faces, fp, up, func(f *topo.Face, _ int, _ []int) (float64, error) {
 		g, ok := fp.AreaTerm(f)
 		if !ok {
 			return 0, errNoAreaTerm
