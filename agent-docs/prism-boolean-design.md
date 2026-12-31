@@ -3991,6 +3991,25 @@ key, a scene whose cells this reach does not cover, and a crossing result
 with a hole each send the pair to the mesh path; a face that fails modify
 §5's audit, or a result whose edges do not pair, refuses.
 
+##### Intersect by the crossing reach
+
+Two prisms that each cut the other's faces have no through or walk reach: each has a round face in the other's
+sweep. An `Intersect` of two such prisms, with no displacement, runs the crossing reach's scenes
+(`internal/classbgeom/crossing_intersect.go`) and keeps each operand's part inside the other. X's faces are kept
+where they lie inside Y, Y's faces where they lie inside X, each as it faces on its own operand, and Y's cylinder
+pieces are not turned over. The conditions, the face scenes and the refusals are the crossing reach's.
+
+Before any face is built, the build asks for every section trace it will use. A trace of two or more chords is outside
+the reach, so such a pair misses at the cost of its traces alone. The section with more edges is sliced first.
+
+One corner is admitted beside them: a recorded corner where a line runs tangent into an arc, standing exactly on
+both carriers. It has no side to tell a second crossing from, so it is held only when it is exact, and it takes no
+displacement. A trace that lands on it reads that held point.
+
+Every miss and every refusal of this build is silent, and the pair takes the mesh path. Its record keeps the
+ordinary mesh recipe, so a later operation that cannot read the record still answers ("Operations that cannot read
+the record").
+
 ##### Flush cap contact
 
 A pin whose end cap lies flat in a wall of the target (§2 B5), a blind

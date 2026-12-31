@@ -212,6 +212,18 @@ func ofPayloads(ctx context.Context, op meshbool.OperationKind, a, b topo.Payloa
 			}
 			return bp, true, true, nil
 		}
+		if op == meshbool.OpIntersect && isPrism && delta == 0 && !ordinary {
+			// Each prism trims a face of the other (crossing_intersect.go). The
+			// mesh path takes whatever this does not build.
+			bp, ok, err := tryCrossingIntersect(ctx, x, cp)
+			if err != nil {
+				return nil, false, false, err
+			}
+			if ok {
+				return bp, true, true, nil
+			}
+			continue
+		}
 		if op != meshbool.OpCut || !isPrism {
 			continue
 		}

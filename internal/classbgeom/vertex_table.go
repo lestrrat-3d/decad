@@ -55,6 +55,9 @@ type VertexTable[C comparable] struct {
 	carriers []CarrierGeometry
 	ends     []wallEnd
 	reach    float64
+	// Tangent admits a recorded corner where a line runs tangent into an arc
+	// (tangentCorner).
+	Tangent bool
 }
 
 // wallEnd is an end of a section's segment in the reference axes, on an edge that runs along axis.
@@ -103,6 +106,10 @@ func (t *VertexTable[C]) SeedRecordedCorners(prisms [2]CrossingPrism,
 			frame := frames[op]
 			x := ToX([3]float64{w.EndU, w.EndV, 0}, frame.Axis, frame.Sign)
 			key, ok := t.key2(cylinder, plane, x)
+			tangent := !ok && t.Tangent
+			if tangent {
+				key, ok = t.tangentKey(cylinder, plane, x)
+			}
 			if !ok {
 				return t.miss
 			}
@@ -115,7 +122,12 @@ func (t *VertexTable[C]) SeedRecordedCorners(prisms [2]CrossingPrism,
 				return t.miss
 			}
 			on := CrossingOffsetUpper(g.Segment, x[free], g.Center[free], plane.Level, g.Center[plane.Axis]) == 0
-			t.table[key] = crossingEntry{value: x, delta: delta, corner: natural && on && delta == 0, flat: flat}
+			corner := natural && on && delta == 0
+			// A tangent corner has no side to tell a second crossing from, so only the exact one is held.
+			if tangent && !corner {
+				return t.miss
+			}
+			t.table[key] = crossingEntry{value: x, delta: delta, corner: corner, flat: flat}
 		}
 	}
 	return nil
@@ -233,6 +245,31 @@ func (t *VertexTable[C]) key2(cylinder C, plane CarrierGeometry, x [3]float64) (
 	return crossingKey[C]{cylinder: cylinder, planeAxis: plane.Axis, planeLevel: plane.Level, side: side}, true
 }
 
+// tangentKey is the key of a corner where plane touches cylinder, which has no side: x stands on the cylinder's axis
+// coordinate.
+func (t *VertexTable[C]) tangentKey(cylinder C, plane CarrierGeometry, x [3]float64) (crossingKey[C], bool) {
+	g := t.geometry(cylinder)
+	free := 3 - g.Axis - plane.Axis
+	if free < 0 || free > 2 || plane.Axis == g.Axis || x[free] != g.Center[free] {
+		return crossingKey[C]{}, false
+	}
+	return crossingKey[C]{cylinder: cylinder, planeAxis: plane.Axis, planeLevel: plane.Level}, true
+}
+
+// tangentCorner returns the recorded tangent corner of cylinder and plane that x stands on in both in-plane
+// coordinates. The corner lies exactly on both carriers, so it owes nothing.
+func (t *VertexTable[C]) tangentCorner(cylinder C, plane CarrierGeometry, free int, x [3]float64) ([3]float64, bool) {
+	key, ok := t.tangentKey(cylinder, plane, x)
+	if !ok {
+		return [3]float64{}, false
+	}
+	held, ok := t.table[key]
+	if !ok || held.value[free] != x[free] || held.value[plane.Axis] != plane.Level || x[plane.Axis] != plane.Level {
+		return [3]float64{}, false
+	}
+	return held.value, true
+}
+
 // CanonicalPoint pins a scene junction to three exact plane levels or to the
 // first float recorded for its cylinder-plane crossing key.
 //
@@ -276,6 +313,11 @@ func (t *VertexTable[C]) CanonicalPoint(f, c1, c2 C, x [3]float64, delta float64
 			return CrossingVertex[C]{}, t.miss
 		}
 		free := 3 - g.Axis - along.Axis
+		if held, ok := t.tangentCorner(*cylinder, along, free, x); ok {
+			out = held
+			out[g.Axis] = axial.Level
+			return CrossingVertex[C]{Point: out, CarrierList: carriers}, nil
+		}
 		offset := CrossingOffsetUpper(g.Segment, x[free], g.Center[free], along.Level, g.Center[along.Axis])
 		if proofbound.IsNonFinite(offset) {
 			return CrossingVertex[C]{}, t.miss

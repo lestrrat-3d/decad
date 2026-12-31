@@ -31,12 +31,14 @@ type CrossingChord[C comparable] struct {
 // crossing builder constructs the face inputs from admitted records.
 type CrossingFaceHooks[C comparable] struct {
 	// Union keeps Y's faces outside X instead of inside it.
-	Union    bool
-	Carrier  func(op, index int) C
-	Geometry func(C) (axis int, level float64)
-	Chords   func(context.Context, int, C) ([]CrossingChord[C], error)
-	Decide   func(context.Context, C, int, float64, bool, []CarrierSegment[C], [][]CarrierSegment[C], bool) error
-	Miss     error
+	Union bool
+	// Intersect keeps X's faces inside Y, and Y's faces inside X as they face.
+	Intersect bool
+	Carrier   func(op, index int) C
+	Geometry  func(C) (axis int, level float64)
+	Chords    func(context.Context, int, C) ([]CrossingChord[C], error)
+	Decide    func(context.Context, C, int, float64, bool, []CarrierSegment[C], [][]CarrierSegment[C], bool) error
+	Miss      error
 	// XSlice, when set, states X's slice in the plane of Y's face f, in
 	// frame, in place of X's section trace swept between X's caps: a
 	// stepped X's staircase (stepped_cut.go). No loop means X does not
@@ -89,7 +91,7 @@ func BuildXCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, 
 		if err != nil {
 			return err
 		}
-		if err := hooks.Decide(ctx, f, 0, level, end == -2, capCorners, other, true); err != nil {
+		if err := hooks.Decide(ctx, f, 0, level, end == -2, capCorners, other, !hooks.Intersect); err != nil {
 			return err
 		}
 	}
@@ -121,7 +123,7 @@ func BuildXCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, 
 				return err
 			}
 			at := ToLocal(corners[0], frames[2].Axis, frames[2].Sign)[2]
-			if err := hooks.Decide(ctx, f, 2, at, outwardIn(frames[2], outward), own, other, true); err != nil {
+			if err := hooks.Decide(ctx, f, 2, at, outwardIn(frames[2], outward), own, other, !hooks.Intersect); err != nil {
 				return err
 			}
 			continue
@@ -132,7 +134,7 @@ func BuildXCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, 
 			other = [][]CarrierSegment[C]{SectionSegments(1, y.Segments, hooks.Carrier)}
 		}
 		at := ToLocal(corners[0], frames[1].Axis, frames[1].Sign)[2]
-		if err := hooks.Decide(ctx, f, 1, at, outwardIn(frames[1], outward), own, other, true); err != nil {
+		if err := hooks.Decide(ctx, f, 1, at, outwardIn(frames[1], outward), own, other, !hooks.Intersect); err != nil {
 			return err
 		}
 	}
@@ -141,11 +143,13 @@ func BuildXCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, 
 
 // BuildYCrossingFaces decides Y's planar caps and straight walls against X.
 // Y contributes the material-facing side of each surviving face: its part
-// inside X, turned over, for a Cut, and with hooks.Union its part outside X.
+// inside X, turned over, for a Cut, that part as it faces with hooks.Intersect,
+// and with hooks.Union its part outside X.
 func BuildYCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, e int,
 	frames [3]CrossingFrame, hooks CrossingFaceHooks[C]) error {
 	segs := y.Segments
 	n := len(segs)
+	asFaced := hooks.Union || hooks.Intersect
 	for _, end := range []int{-1, -2} {
 		f := hooks.Carrier(1, end)
 		level := y.Z0
@@ -159,7 +163,7 @@ func BuildYCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, 
 		if len(other) == 0 && !hooks.Union {
 			continue
 		}
-		if err := hooks.Decide(ctx, f, 1, level, (end == -1) != hooks.Union,
+		if err := hooks.Decide(ctx, f, 1, level, (end == -1) != asFaced,
 			SectionSegments(1, segs, hooks.Carrier), other, hooks.Union); err != nil {
 			return err
 		}
@@ -179,7 +183,7 @@ func BuildYCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, 
 		corners := [][3]float64{at(line.Start, y.Z0), at(line.End, y.Z0), at(line.End, y.Z1), at(line.Start, y.Z1)}
 		carriers := []C{hooks.Carrier(1, -1), next, hooks.Carrier(1, -2), prev}
 		inward := ToX(lineOutward(line), frames[1].Axis, frames[1].Sign)
-		if !hooks.Union {
+		if !asFaced {
 			for k := range inward {
 				inward[k] = -inward[k] + 0
 			}
@@ -268,6 +272,19 @@ func TraceCrossingChords[C comparable](ctx context.Context, op int, face C,
 	carrier func(int, int) C, geometry func(C) (int, float64),
 	canonical func(f, c1, c2 C, at [3]float64, delta float64) ([3]float64, error),
 	miss error) ([]CrossingChord[C], error) {
+	traces, trace, err := sectionTrace(ctx, op, face, segments, frame, carrier, geometry, miss)
+	if err != nil {
+		return nil, err
+	}
+	return pinChords(op, face, traces, trace, frame, carrier, geometry, canonical)
+}
+
+// sectionTrace is sketch's trace of one carrier through an operand section,
+// before any of its ends is pinned.
+func sectionTrace[C comparable](ctx context.Context, op int, face C,
+	segments []sectionrecord.CurveSegment, frame CrossingFrame,
+	carrier func(int, int) C, geometry func(C) (int, float64),
+	miss error) ([]TraceChord[C], sectionrecord.LineSeg, error) {
 	axis, level := geometry(face)
 	var fixedLocal int
 	for i := range 2 {
@@ -276,10 +293,14 @@ func TraceCrossingChords[C comparable](ctx context.Context, op int, face C,
 		}
 	}
 	fixedValue := frame.Sign[fixedLocal] * level
-	traces, trace, err := TraceChords(ctx, SectionSegments(op, segments, carrier), fixedLocal, fixedValue, face, miss)
-	if err != nil {
-		return nil, err
-	}
+	return TraceChords(ctx, SectionSegments(op, segments, carrier), fixedLocal, fixedValue, face, miss)
+}
+
+// pinChords pins each end of a section trace to the shared crossing table.
+func pinChords[C comparable](op int, face C, traces []TraceChord[C], trace sectionrecord.LineSeg,
+	frame CrossingFrame, carrier func(int, int) C, geometry func(C) (int, float64),
+	canonical func(f, c1, c2 C, at [3]float64, delta float64) ([3]float64, error),
+) ([]CrossingChord[C], error) {
 	caps := []C{carrier(op, -1), carrier(op, -2)}
 	var out []CrossingChord[C]
 	for _, traced := range traces {
@@ -294,10 +315,11 @@ func TraceCrossingChords[C comparable](ctx context.Context, op int, face C,
 				axial, capLevel := geometry(endCap)
 				at := x
 				at[axial] = capLevel
-				point, err = canonical(face, traced.Crossed[k], endCap, at, delta)
+				v, err := canonical(face, traced.Crossed[k], endCap, at, delta)
 				if err != nil {
 					return nil, err
 				}
+				point = v
 			}
 			if k == 0 {
 				chord.Lo, chord.CLo = point, traced.Crossed[k]
