@@ -25,7 +25,11 @@ func (p Payload) planeArea(i int, cut bool) proofbound.BoundedScalar {
 }
 
 func (p Payload) sphereArea() proofbound.BoundedScalar {
-	return proofbound.BoundedMul(p.diskArea(), exact(4-4/float64(int(1)<<p.supports)))
+	share := 4 / float64(int(1)<<p.supports) // of a disk's area, the part of the sphere inside the box
+	if !p.covered() {
+		share = 4 - share
+	}
+	return proofbound.BoundedMul(p.diskArea(), exact(share))
 }
 
 func measureArea(b *topo.Body, faces []*topo.Face) {
@@ -35,6 +39,38 @@ func measureArea(b *topo.Body, faces []*topo.Face) {
 	}
 	b.Area = measurement.Measurement{Value: units.SquareMillimeters(area.Value),
 		Bound: units.SquareMillimeters(area.Bound), Exactness: measurement.ExactnessOf(area.Bound)}
+}
+
+// overlapMoment is the first moment of the ball inside the box about the ball's centre, inward along each cut axis:
+// πr⁴/4 divided by two for each other cut support.
+func (p Payload) overlapMoment() proofbound.BoundedScalar {
+	r := exact(p.radius)
+	return proofbound.BoundedMul(proofbound.BoundedMul(p.diskArea(), proofbound.BoundedMul(r, r)),
+		exact(1/float64(int(2)<<p.supports)))
+}
+
+// measureOverlap reads the ball inside the box. It reaches from the centre to the ball's extreme along a cut axis,
+// and across the whole ball along an edge.
+func (p Payload) measureOverlap(b *topo.Body, faces []*topo.Face) {
+	add, mul, div := proofbound.BoundedAdd, proofbound.BoundedMul, proofbound.BoundedDiv
+	measureArea(b, faces)
+	volume := div(mul(p.sphereArea(), exact(p.radius)), exact(3))
+	b.Volume = measurement.CubicMillimeters(volume.Value, volume.Bound)
+	shift := div(p.overlapMoment(), volume)
+	var center, lo, hi [3]float64
+	bound := 0.0
+	for i := range 3 {
+		at := add(exact(p.center[i]), mul(shift, exact(float64(p.inward[i]))))
+		center[i], bound = at.Value, proofbound.AbsSumUpper(bound, at.Bound)
+		lo[i], hi[i] = p.ballLo[i], p.ballHi[i]
+		if p.inward[i] > 0 {
+			lo[i] = p.center[i]
+		}
+		if p.inward[i] < 0 {
+			hi[i] = p.center[i]
+		}
+	}
+	p.hull(b, center, bound, lo, hi)
 }
 
 // measureCut reads the ball less one octant. Its bounding box is the ball's: each of the ball's six axis points lies on
@@ -65,14 +101,15 @@ func (p Payload) measure(b *topo.Body, faces []*topo.Face) {
 	add, sub, mul, div := proofbound.BoundedAdd, proofbound.BoundedSub, proofbound.BoundedMul, proofbound.BoundedDiv
 	measureArea(b, faces)
 	box := mul(mul(p.width(0), p.width(1)), p.width(2))
-	// The exterior ball volume has the same spherical fraction as its area.
-	gain := div(mul(p.sphereArea(), exact(p.radius)), exact(3))
-	volume := add(box, gain)
+	// The ball's part outside the box, or inside it, has the same spherical fraction as its area.
+	part := div(mul(p.sphereArea(), exact(p.radius)), exact(3))
+	volume := add(box, part)
+	if p.kind == notched {
+		volume = sub(box, part)
+	}
 	b.Volume = measurement.CubicMillimeters(volume.Value, volume.Bound)
-	// The removed overlap's first moment about the centre is πr⁴/4 divided
-	// by two for each other cut support. The full ball has zero moment there.
-	r := exact(p.radius)
-	moment := mul(mul(p.diskArea(), mul(r, r)), exact(1/float64(int(2)<<p.supports)))
+	// The full ball has zero moment about its centre, so both the join and the notch lose the overlap's moment.
+	moment := p.overlapMoment()
 	var center, lo, hi [3]float64
 	bound := 0.0
 	for i := range 3 {
@@ -81,7 +118,10 @@ func (p Payload) measure(b *topo.Body, faces []*topo.Face) {
 		local := sub(mul(box, sub(mid, c)), mul(moment, exact(float64(p.inward[i]))))
 		at := add(c, div(local, volume))
 		center[i], bound = at.Value, proofbound.AbsSumUpper(bound, at.Bound)
-		lo[i], hi[i] = min(p.lo[i], p.ballLo[i]), max(p.hi[i], p.ballHi[i])
+		lo[i], hi[i] = p.lo[i], p.hi[i]
+		if p.kind == joined {
+			lo[i], hi[i] = min(lo[i], p.ballLo[i]), max(hi[i], p.ballHi[i])
+		}
 	}
 	p.hull(b, center, bound, lo, hi)
 }

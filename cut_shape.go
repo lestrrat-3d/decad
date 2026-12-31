@@ -224,9 +224,9 @@ func (b *Body) proven(ctx context.Context) *Body {
 	if b == nil || b.cut == nil || ctx == nil {
 		return b
 	}
-	// No such reader knows the exact faces, and a ball less an octant states wider or fewer readings to one than its
+	// No such reader knows the exact faces, and a carved box and ball states wider or fewer readings to one than its
 	// cut does. The cut's own unrun checks still withhold its proofs.
-	if b.cut.exact || b.boxBite() {
+	if b.cut.exact || b.boxCarved() {
 		o, err := b.operandIn(ctx)
 		if err != nil {
 			_ = b.cut.check.Run(ctx) // it keeps the refusal for the reader
@@ -610,6 +610,15 @@ func bitePaired(n *topo.Body, live []*topo.Body) bool {
 	})
 }
 
+// carvedPaired reports that the pairs of a carved box and ball are read on its cut: a ball less an octant beside a body
+// its box meets, and another carved body whose gaps to a second body are asked for.
+func carvedPaired(b *Body, n *topo.Body, live []*topo.Body, cfg verifyConfig) bool {
+	if b.boxBite() {
+		return bitePaired(n, live)
+	}
+	return cfg.Clearances && len(live) > 1
+}
+
 // verifyLive verifies the live bodies, and reads a body as cut where its own shape leaves a question open.
 func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
 	// A body whose own shape is exact faces without a mesh is checked as cut from the start. So is one whose meshes are
@@ -633,7 +642,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			}
 			continue
 		}
-		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxBite() && !b.meshRead() {
+		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxCarved() && !b.meshRead() {
 			continue
 		}
 		o, err := b.operandIn(ctx)
@@ -643,7 +652,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 		if err != nil {
 			continue // its held check states the refusal
 		}
-		if !b.cut.exact && b.boxBite() && !bitePaired(n, live) && topo.SettleHeldChecks(ctx, ownNode(o)) == nil {
+		if !b.cut.exact && b.boxCarved() && !carvedPaired(b, n, live, cfg) && topo.SettleHeldChecks(ctx, ownNode(o)) == nil {
 			continue
 		}
 		if len(read) == 0 {

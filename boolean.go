@@ -776,6 +776,13 @@ func (b *Body) boxBall() bool {
 	return ok
 }
 
+// boxCarved reports that b's own shape is the record of a box less a ball, of their common part or of a ball less an
+// octant.
+func (b *Body) boxCarved() bool {
+	p, ok := ownNode(b).ReadPayload().(boxball.Payload)
+	return ok && p.Carved()
+}
+
 // boxBite reports that b's own shape is the record of a ball less the octant a box covers.
 func (b *Body) boxBite() bool {
 	p, ok := ownNode(b).ReadPayload().(boxball.Payload)
