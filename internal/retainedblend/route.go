@@ -885,6 +885,11 @@ func (w *work) measureChange(tag blendTag, stripFrom int) (float64, float64) {
 	}
 	volSymDiff := proofbound.AbsSumUpper(
 		proofbound.ProductUpper(eps, proofbound.AbsSumUpper(stripArea, stripSlop, trueArea)), 64*0x1p-52*eps*scale)
+	if len(w.pieces) > 0 {
+		// Both charges bound the strip's volume, so the smaller one does.
+		byPiece := proofbound.AbsSumUpper(w.pieceVolume(eps, max(0, trueArea-tag.trueArea)), 64*0x1p-52*eps*scale)
+		volSymDiff = min(volSymDiff, byPiece)
+	}
 	// An end cap on a cylinder is new surface bounding K, and the split of G's held
 	// facets moves their volume (arc_end_cyl_cap.go).
 	if w.capEps > 0 || w.splitVol > 0 {
@@ -895,6 +900,25 @@ func (w *work) measureChange(tag blendTag, stripFrom int) (float64, float64) {
 	// and the face's stated displacement (Claim K, plane_charge.go).
 	volSymDiff = proofbound.AbsSumUpper(volSymDiff, w.planeVol)
 	return areaSlack, volSymDiff
+}
+
+// pieceVolume is Claim K's strip term read piece by piece (agent-docs/modify-design.md Part E §6.3): each held
+// triangle at its own largest corner bound, and each piece's exact blend area at the largest bound of the piece.
+// extra is the exact area the charges add over the pieces' sum; it belongs to no piece and takes eps, the strip's
+// largest bound.
+func (w *work) pieceVolume(eps, extra float64) float64 {
+	total := proofbound.ProductUpper(eps, extra)
+	for _, piece := range w.pieces {
+		bound := w.raised
+		for _, t := range w.out[piece.from:piece.to] {
+			own := max(w.raised, w.beta[t[0]], w.beta[t[1]], w.beta[t[2]])
+			bound = max(bound, own)
+			area, slop := heldArea(w.verts, [][3]int{t})
+			total = proofbound.AbsSumUpper(total, proofbound.ProductUpper(own, proofbound.AbsSumUpper(area, slop)))
+		}
+		total = proofbound.AbsSumUpper(total, proofbound.ProductUpper(bound, piece.area))
+	}
+	return total
 }
 
 func pick(all [][3]int, idx []int) [][3]int {
