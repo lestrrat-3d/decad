@@ -98,143 +98,212 @@ func ClipSameSweep(ctx context.Context, op meshbool.OperationKind, a, b Payload,
 func reduceCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op meshbool.OperationKind, ra, rb Payload,
 	source func(prismcells.Origin) ([]provenance.Ref, bool, error), sameSweep, ring bool,
 	unpaired *bool) (Payload, bool, bool, error) {
+	cells, ok, err := arrangeCommonAxis(ctx, budget, op, ra, rb, sameSweep, unpaired)
+	if err != nil || !ok {
+		return Payload{}, false, false, err
+	}
+	if len(cells.selected) == 0 {
+		if op == meshbool.OpIntersect || op == meshbool.OpCut {
+			return Payload{}, true, true, nil
+		}
+		return Payload{}, false, false, nil
+	}
+	result, ok, err := cells.record(ctx, budget, cells.selected, source, ring)
+	if err != nil || !ok {
+		return Payload{}, false, false, err
+	}
+	return result, true, false, nil
+}
+
+// ReducePieces is ReduceCommonAxis where the selected cells fall into two or more groups that share no edge: one record
+// for each group, in the order of the groups' first cells. ok is false for one group, or where any group has no record.
+// The caller proves the pieces apart.
+func ReducePieces(ctx context.Context, op meshbool.OperationKind, ra, rb Payload,
+	source func(prismcells.Origin) ([]provenance.Ref, bool, error)) ([]Payload, bool, error) {
+	budget := proofbound.NewWorkBudget(ctx)
+	cells, ok, err := arrangeCommonAxis(ctx, budget, op, ra, rb, false, new(bool))
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	groups, err := prismcells.EdgeGroups(budget, cells.selected)
+	if err != nil || len(groups) < 2 {
+		return nil, false, err
+	}
+	pieces := make([]Payload, len(groups))
+	for i, group := range groups {
+		pieces[i], ok, err = cells.record(ctx, budget, group, source, false)
+		if err != nil || !ok {
+			return nil, false, err
+		}
+	}
+	return pieces, true, nil
+}
+
+// commonAxisCells is the arrangement of two meridians in one plane, with the cells an operation keeps.
+type commonAxisCells struct {
+	ra, rb     Payload
+	mirrored   bool
+	ownerA     []int
+	ownerB     []int
+	scene      *sketch.Sketch
+	tags       map[sketch.Entity]prismcells.Origin
+	coincident prismcells.CoincidentReading
+	sceneDelta prismcells.SceneDelta
+	reexpress  *prismcells.Reexpression
+	selected   []*sketch.Profile
+}
+
+// arrangeCommonAxis arranges the two meridians and selects op's cells. ok is false for a miss. An operation that keeps
+// no cell is ok with none selected.
+func arrangeCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op meshbool.OperationKind, ra, rb Payload,
+	sameSweep bool, unpaired *bool) (commonAxisCells, bool, error) {
 	mirrored := !sameSweep && !CommonAxisPair(ra, rb)
 	var mirror r3.Transform
 	if mirrored {
 		m, ok := axisMirror(ra, rb)
 		if !ok {
-			return Payload{}, false, false, nil
+			return commonAxisCells{}, false, nil
 		}
 		mirror = m
 	}
 	for _, p := range []momentinput.Profile{ra.Profile, rb.Profile} {
 		if len(p.Holes) != 0 || len(p.Outer.Segments) == 0 {
-			return Payload{}, false, false, nil
+			return commonAxisCells{}, false, nil
 		}
 		for _, seg := range p.Outer.Segments {
 			if err := budget.Step(); err != nil {
-				return Payload{}, false, false, err
+				return commonAxisCells{}, false, err
 			}
 			switch seg.(type) {
 			case sectionrecord.LineSeg, sectionrecord.ArcSeg, sectionrecord.CircleSeg:
 			default:
-				return Payload{}, false, false, nil
+				return commonAxisCells{}, false, nil
 			}
 		}
 	}
 	if _, within, err := prismcells.RegionsWithinWorkCap(budget, ra.Profile, rb.Profile); err != nil {
-		return Payload{}, false, false, err
+		return commonAxisCells{}, false, err
 	} else if !within {
-		return Payload{}, false, false, nil
+		return commonAxisCells{}, false, nil
 	}
 	// meridianB is b's meridian in a's plane.
 	meridianB := rb.Profile
 	if mirrored {
 		restated, ok, err := mirrorMeridian(budget, rb, mirror)
 		if err != nil || !ok {
-			return Payload{}, false, false, err
+			return commonAxisCells{}, false, err
 		}
 		meridianB = restated
 	}
 	meridianA, ownerA, err := cutAtTangentCorners(budget, ra.Profile, meridianB)
 	if err != nil {
-		return Payload{}, false, false, err
+		return commonAxisCells{}, false, err
 	}
 	meridianB, ownerB, err := cutAtTangentCorners(budget, meridianB, ra.Profile)
 	if err != nil {
-		return Payload{}, false, false, err
+		return commonAxisCells{}, false, err
 	}
 	// Both meridians are stated in a's plane here, so the map between them is the identity.
 	reexpress, err := prismcells.NewReexpression(ra.Meridian().PlacementOperand(), ra.Meridian().PlacementOperand())
 	if err != nil {
-		return Payload{}, false, false, err
+		return commonAxisCells{}, false, err
 	}
 	if !reexpress.Identity {
-		return Payload{}, false, false, nil
+		return commonAxisCells{}, false, nil
 	}
 	s, tags, sceneDelta, err := prismcells.BuildScene(budget, meridianA, meridianB, reexpress)
 	if prismcells.IsWorkLimit(err) {
-		return Payload{}, false, false, nil
+		return commonAxisCells{}, false, nil
 	}
 	if err != nil {
-		return Payload{}, false, false, err
+		return commonAxisCells{}, false, err
 	}
 	// Provenance by segment index requires a distinct scene entity for each
 	// source segment. The scene may deduplicate segments within an operand.
 	if !prismcells.TaggedSegments(tags, len(ownerA), len(ownerB)) {
-		return Payload{}, false, false, nil
+		return commonAxisCells{}, false, nil
 	}
 	profiles, err := prismcells.CellProfiles(ctx, budget, s)
 	if err != nil {
-		return Payload{}, false, false, err
+		return commonAxisCells{}, false, err
 	}
 	if len(profiles) == 0 {
-		return Payload{}, false, false, nil
+		return commonAxisCells{}, false, nil
 	}
 	coincident, ok, err := prismcells.CoincidentEdges(budget, tags, profiles)
 	*unpaired = err == nil && !ok
 	if err != nil || !ok {
-		return Payload{}, false, false, err
+		return commonAxisCells{}, false, err
 	}
 	if exact, err := coincident.ExactCarriers(budget); err != nil || !exact {
-		return Payload{}, false, false, err
+		return commonAxisCells{}, false, err
 	}
 	matterA, matterB, resolved, err := prismcells.Classify(budget, tags, profiles)
 	if err != nil || !resolved {
-		return Payload{}, false, false, err
+		return commonAxisCells{}, false, err
 	}
 	selected, err := prismcells.Select(budget, profiles, matterA, matterB, commonAxisKeep(op))
 	if err != nil {
-		return Payload{}, false, false, err
+		return commonAxisCells{}, false, err
+	}
+	cells := commonAxisCells{
+		ra: ra, rb: rb, mirrored: mirrored, ownerA: ownerA, ownerB: ownerB, scene: s, tags: tags,
+		coincident: coincident, sceneDelta: sceneDelta, reexpress: reexpress, selected: selected,
 	}
 	if len(selected) == 0 {
-		if op == meshbool.OpIntersect || op == meshbool.OpCut {
-			return Payload{}, true, true, nil
-		}
-		return Payload{}, false, false, nil
+		return cells, true, nil
 	}
 	if ok, err := sceneDelta.ChargeCrossings(budget, tags, profiles, 0, 0, reexpress.Delta); err != nil || !ok {
-		return Payload{}, false, false, err
+		return commonAxisCells{}, false, err
 	}
 	if ok, err := sceneDelta.SharedSpansBounded(budget, selected); err != nil || !ok {
-		return Payload{}, false, false, err
+		return commonAxisCells{}, false, err
 	}
+	return cells, true, nil
+}
+
+// record reads the revolve payload of one selection of cells. ok is false where the cells have no record.
+func (c commonAxisCells) record(ctx context.Context, budget *proofbound.WorkBudget, selected []*sketch.Profile,
+	source func(prismcells.Origin) ([]provenance.Ref, bool, error), ring bool) (Payload, bool, error) {
+	ra, rb, s, coincident, sceneDelta, reexpress := c.ra, c.rb, c.scene, c.coincident, c.sceneDelta, c.reexpress
 	// A cut between two lines that Sketch certifies at an exact binary64
 	// point (a groove's wall meeting the shaft's rim) is restated as whole
 	// lines between exact points; only a cut it cannot state that way keeps
 	// the rounded parameter's charge.
 	profile, cutDelta, chain, resolved, err := prismcells.MergeWithChainExactLineCuts(budget, s, selected)
 	if err != nil || !resolved {
-		return Payload{}, false, false, err
+		return Payload{}, false, err
 	}
 	// A cut end that meets a corner one of the two records states (a groove's wall that ends on the rim, a rod whose end
 	// lies on the other's axis) is that corner where exact arithmetic proves it.
 	var pieces [][]int
 	if cutDelta != 0 && reexpress.Delta == 0 && sceneDelta.Crossing == 0 {
-		exact, from, ok, err := prismcells.ExactLineLoop(budget, s, tags, coincident, chain, profile.Outer.Segments)
+		exact, from, ok, err := prismcells.ExactLineLoop(budget, s, c.tags, coincident, chain, profile.Outer.Segments)
 		if err != nil {
-			return Payload{}, false, false, err
+			return Payload{}, false, err
 		}
 		if ok {
 			profile.Outer.Segments, cutDelta, pieces = exact, 0, from
 		}
 	}
 	if ring && cutDelta != 0 && reexpress.Delta == 0 && sceneDelta.Crossing == 0 {
-		exact, ok, err := prismcells.ExactLineCircleLoop(budget, tags, chain, profile.Outer.Segments)
+		exact, ok, err := prismcells.ExactLineCircleLoop(budget, c.tags, chain, profile.Outer.Segments)
 		if err != nil {
-			return Payload{}, false, false, err
+			return Payload{}, false, err
 		}
 		if ok {
 			profile.Outer.Segments, cutDelta = exact, 0
 		}
 	}
 	if err := prismcells.AuditMergeSection(budget, ra.Meridian(), profile); err != nil {
-		return Payload{}, false, false, err
+		return Payload{}, false, err
 	}
-	for entity, origin := range tags {
+	// The source faces are read by each operand's own segment numbers.
+	tags := make(map[sketch.Entity]prismcells.Origin, len(c.tags))
+	for entity, origin := range c.tags {
 		if !origin.IsB {
-			origin.Segment = ownerA[origin.Segment]
-		} else if origin.Segment = ownerB[origin.Segment]; mirrored {
+			origin.Segment = c.ownerA[origin.Segment]
+		} else if origin.Segment = c.ownerB[origin.Segment]; c.mirrored {
 			// The restated walk runs backwards; the source faces keep b's own order.
 			origin.Segment = len(rb.Profile.Outer.Segments) - 1 - origin.Segment
 		}
@@ -242,7 +311,7 @@ func reduceCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op mes
 	}
 	sources, ok, err := revolveBooleanSources(ctx, source, tags, coincident, chain)
 	if err != nil || !ok {
-		return Payload{}, false, false, err
+		return Payload{}, false, err
 	}
 	from := make([]prismcells.Origin, len(chain))
 	for i, edge := range chain {
@@ -250,7 +319,7 @@ func reduceCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op mes
 	}
 	if pieces != nil {
 		if sources, err = joinSources(budget, sources, pieces); err != nil {
-			return Payload{}, false, false, err
+			return Payload{}, false, err
 		}
 		joined := make([]prismcells.Origin, len(pieces))
 		for i, piece := range pieces {
@@ -259,7 +328,7 @@ func reduceCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op mes
 		from = joined
 	}
 	if profile.Outer, sources, err = joinCutArcs(budget, profile.Outer, sources, from); err != nil {
-		return Payload{}, false, false, err
+		return Payload{}, false, err
 	}
 	line := revolveaxis.Line2{
 		AU: ra.Ax.AU, AV: ra.Ax.AV, AUBound: ra.Ax.AUBound, AVBound: ra.Ax.AVBound,
@@ -267,7 +336,7 @@ func reduceCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op mes
 	}
 	ax, side, err := ResolveAxisSide(ctx, profile, line, freeform.NewFreeformWork())
 	if err != nil || side != 1 {
-		return Payload{}, false, false, err
+		return Payload{}, false, err
 	}
 	result := ra
 	result.Profile = profile
@@ -279,13 +348,13 @@ func reduceCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op mes
 	inA, inB := sceneDelta.Incoming(0, 0, reexpress.Delta)
 	result.SectionCutsOnly = max(inA, inB, sceneDelta.Crossing) == 0
 	if result.Carriers, err = exactOperandCarriers(chain, result, sceneDelta); err != nil {
-		return Payload{}, false, false, err
+		return Payload{}, false, err
 	}
 	result.RadialProof = ax.RadialProof
 	result.SourceSideOrigins = [][][]provenance.Ref{sources}
 	result.BlendSegs = nil
 	result.BlendKind = ""
-	return result, true, false, nil
+	return result, true, nil
 }
 
 func commonAxisKeep(op meshbool.OperationKind) func(bool, bool) bool {

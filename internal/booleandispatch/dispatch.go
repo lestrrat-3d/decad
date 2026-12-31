@@ -45,6 +45,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
+	"github.com/lestrrat-3d/decad/internal/revolveboretess"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
@@ -1783,16 +1784,32 @@ func commonAxisRevolve(ctx context.Context, op meshbool.OperationKind, env topo.
 		// A prism along the Revolve's axis that holds the Revolve's part between its caps stands for a Revolve too.
 		result, admitted, empty, err = revolveseat.Section(ctx, op, a, b)
 	}
+	restated := false
 	if err == nil && !admitted {
 		// Two Revolves about one line of space may be drawn on two planes, or have axes that start at two places.
 		result, admitted, empty, err = revolveseat.TurnedPair(ctx, op, a, b)
+		restated = admitted
+	}
+	// A restated pair whose meridian rounds keeps the mesh as its second recipe (Partial), which answers what the
+	// record refuses. The build of that recipe takes no such record.
+	if err == nil && restated && !empty && result.SectionDelta != 0 {
+		if !hooks.Inset || hooks.Ordinary || hooks.Partial == nil {
+			admitted, restated = false, false
+		}
 	}
 	if err == nil && !admitted {
 		// A ball whose centre lies on the other Revolve's axis is a Revolve about that axis.
 		result, admitted, empty, err = revolveseat.BallPair(ctx, op, a, b)
 	}
-	if err != nil || !admitted {
+	if err != nil {
 		return nil, false, err
+	}
+	if !admitted {
+		// The record of several solids keeps the ordinary result as its second shape, whose own build sets no Inset.
+		if !hooks.Inset {
+			return nil, false, nil
+		}
+		return commonAxisPieces(ctx, op, env, a, b)
 	}
 	if empty {
 		return nil, true, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedEmpty,
@@ -1800,9 +1817,44 @@ func commonAxisRevolve(ctx context.Context, op meshbool.OperationKind, env topo.
 	}
 	body, err := revolveplan.Build(ctx, env, result, freeform.NewFreeformWork())
 	if err != nil {
+		// A restated pair whose rounded meridian the build does not take is left to the mesh.
+		if restated && result.SectionDelta != 0 && errors.Is(err, decaderr.ErrUnsupported) {
+			return nil, false, ctx.Err()
+		}
 		return nil, false, err
 	}
+	if restated && result.SectionDelta != 0 {
+		*hooks.Partial = true
+	}
 	return body, true, nil
+}
+
+// commonAxisPieces builds a common-axis result that falls into several pieces: one turned solid each, joined where
+// their boxes prove them apart (agent-docs/coplanar-contact-design.md §29.5). A piece that has no record or no build
+// is a miss, and the pair keeps its later routes.
+func commonAxisPieces(ctx context.Context, op meshbool.OperationKind, env topo.Env,
+	a, b *topo.Body) (*topo.Body, bool, error) {
+	pieces, ok, err := revolveseat.Pieces(ctx, op, a, b)
+	// A piece sketch cannot record exactly is one of these misses: the mesh still states the pair.
+	if errors.Is(err, decaderr.ErrUnsupported) || errors.Is(err, decaderr.ErrUnrecordableProfile) {
+		return nil, false, ctx.Err()
+	}
+	if err != nil || !ok || len(pieces) > apartrecord.MaxParts {
+		return nil, false, err
+	}
+	scratch := env
+	scratch.Alloc = revolveboretess.ScratchAlloc{}
+	bodies := make([]*topo.Body, len(pieces))
+	for i, piece := range pieces {
+		bodies[i], err = revolveplan.Build(ctx, scratch, piece, freeform.NewFreeformWork())
+		if errors.Is(err, decaderr.ErrUnsupported) {
+			return nil, false, ctx.Err()
+		}
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	return apartrecord.UnionAll(ctx, env, bodies)
 }
 
 // AnalyticIntersect is the read-only twin of Body's analytic dispatch for

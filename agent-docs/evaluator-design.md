@@ -1293,12 +1293,16 @@ charges a mesh Boolean copies from that face (`booleaneval.FaceGroups`), and the
 similarity maps the tag (`agent-docs/modify-design.md` Part M §7). The result is
 not a new `prismPayload`.
 
-A solid `revolvePayload`, complete or partial, with zero section displacement
-takes the same transfer after its own `Tessellate(VerifyAll)` proves boundary
-and occupied volume. That tessellation's facet-pair contact audit supplies the
+A solid `revolvePayload`, complete or partial, takes the same transfer after
+its own `Tessellate(VerifyAll)` proves boundary and occupied volume. A nonzero
+`SectionDelta` is inside that proof: the mesher takes it out of the chord budget
+and adds it to every face bound, and adds `SectionAreaAllow` to the area slack
+and `SectionVolumeAllow` to the occupied-volume bound. That tessellation's
+facet-pair contact audit supplies the
 embedding evidence for the held mesh. The source mesh's occupied-volume bound
 already covers the partial sweep, and the image multiplies it by the factor
-cubed. A meridian of straight lines tries `nextafter(0.001/max(1, factor), 0)` mm
+cubed. A meridian of straight lines with no displacement tries
+`nextafter(0.001/max(1, factor), 0)` mm
 first, so the area bound of its image stays within `Verify`'s default tolerance
 at ordinary sizes. It does so only where the rounding of the moved coordinates,
 `2⁻⁵¹` of their size, is at most `2⁻¹⁰` of the scaled chord: past that the

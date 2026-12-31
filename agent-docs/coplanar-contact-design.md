@@ -1801,7 +1801,18 @@ winding, and segment `i` stands for the source's segment `n-1-i`. The restated r
 Both planes and both placements must have exactly unit, exactly square axes, both axis directions must be exactly unit, and
 every restated point must be exact floats; where one meridian rounds, the other is tried. A record reads an arc's radius
 from its start, so a loop is walked backwards only where both ends of each arc are exactly equally far from its centre.
-A result whose meridian carries a rounding is left to the mesh, because later operations refuse such a record.
+A result whose meridian carries a rounding keeps it as `SectionDelta`, as a result of two records drawn in one frame
+does. `ScaledAt` takes such a record through its mesh, which charges the displacement. A restated pair whose meridian
+rounds also keeps the recipe of the ordinary result (`Body.spare`), and a command the record refuses runs on that, as at a
+scale factor whose chord is finer than the displacement. That recipe's build takes no such record.
+
+**A result in several pieces.** Where the common-axis reduction of two records drawn in one frame, or restated by
+`TurnedPair`, keeps cells in two or more groups that share no edge, `revolveplan.ReducePieces` states one record for
+each group. Each builds as a Revolve, and `apartrecord.UnionAll` joins them into one body where their boxes prove every
+two apart. Like every record of solids that are apart, it keeps the ordinary result as its second shape, which the
+operations that read no such record take. That second shape's build takes none of these records. A pair this does not
+prove apart, such as a ring inside a ring about one stretch of the axis, is left to the mesh, and so is one whose piece
+has no exact record or no build.
 
 **A ball and another Revolve.** A cone, a turned cylinder or any other full Revolve whose axis passes exactly through
 the centre of a ball shares that axis with it. `BallPair` restates the ball's meridian in the other Revolve's plane and

@@ -179,6 +179,57 @@ func mergeSurvivors(budget *proofbound.WorkBudget, selected []*sketch.Profile) (
 	return survivors, true, nil
 }
 
+// EdgeGroups splits the selected cells into the groups that edges join: two cells are in one group where a chain of
+// cells that share a boundary edge leads from one to the other. The groups come in the order of their first cells, and
+// each keeps the cells' own order.
+func EdgeGroups(budget *proofbound.WorkBudget, selected []*sketch.Profile) ([][]*sketch.Profile, error) {
+	type edgeKey struct {
+		entity sketch.Entity
+		t0, t1 float64
+	}
+	parent := make([]int, len(selected))
+	find := func(i int) int {
+		for parent[i] != i {
+			parent[i] = parent[parent[i]]
+			i = parent[i]
+		}
+		return i
+	}
+	first := map[edgeKey]int{}
+	for i, p := range selected {
+		parent[i] = i
+		for _, loop := range append([][]sketch.BoundaryEdge{p.Outer}, p.Holes...) {
+			for _, e := range loop {
+				if err := budget.Step(); err != nil {
+					return nil, err
+				}
+				key := edgeKey{entity: e.Entity, t0: e.TStart, t1: e.TEnd}
+				if j, ok := first[key]; ok {
+					parent[find(i)] = find(j)
+				} else {
+					first[key] = i
+				}
+			}
+		}
+	}
+	var groups [][]*sketch.Profile
+	at := map[int]int{}
+	for i, p := range selected {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		root := find(i)
+		k, ok := at[root]
+		if !ok {
+			k = len(groups)
+			at[root] = k
+			groups = append(groups, nil)
+		}
+		groups[k] = append(groups[k], p)
+	}
+	return groups, nil
+}
+
 // errLoopOpen marks a chained loop whose recorded segments do not join (§9's
 // RB9). sketch gives two corners closer than its vertex-merge distance one
 // vertex, while each segment records its own coordinates. Each merge reads this

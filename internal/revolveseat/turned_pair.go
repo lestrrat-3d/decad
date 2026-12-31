@@ -25,13 +25,50 @@ var errRounds = fmt.Errorf("%w: a restated meridian is not exact", decaderr.ErrU
 // TurnedPair reduces a Boolean of two full Revolves about one line of space through the common-axis reduction, where
 // their planes, placements, axis anchors or axis directions differ: one meridian is restated in the other's plane
 // (agent-docs/coplanar-contact-design.md §29.5). The results are revolveplan.PrepareCommonAxis's.
-// A result whose meridian carries a rounding is a miss: Scale, Fillet, Chamfer and Shell refuse it, and the mesh takes
-// Scale and some of the others.
 func TurnedPair(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (revolveplan.Payload, bool, bool, error) {
+	pair, ok, err := restatePair(ctx, a, b)
+	if err != nil || !ok {
+		return revolveplan.Payload{}, false, false, err
+	}
+	return revolveplan.ReduceCommonAxis(ctx, op, pair.first, pair.second, pair.source)
+}
+
+// Pieces is revolveplan.ReducePieces over two full Revolves about one line of space, drawn in one frame or restated as
+// TurnedPair restates them.
+func Pieces(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) ([]revolveplan.Payload, bool, error) {
 	ra, aok := a.Payload.(revolveplan.Payload)
 	rb, bok := b.Payload.(revolveplan.Payload)
 	if !aok || !bok || a.Kind != topo.BodySolid || b.Kind != topo.BodySolid || !a.Solid || !b.Solid {
-		return revolveplan.Payload{}, false, false, nil
+		return nil, false, nil
+	}
+	pieces, ok, err := revolveplan.ReducePieces(ctx, op, ra, rb, func(origin prismcells.Origin) ([]provenance.Ref, bool, error) {
+		if origin.IsB {
+			return revolveplan.SourceFace(b, rb, origin)
+		}
+		return revolveplan.SourceFace(a, ra, origin)
+	})
+	if err != nil || ok {
+		return pieces, ok, err
+	}
+	pair, ok, err := restatePair(ctx, a, b)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	return revolveplan.ReducePieces(ctx, op, pair.first, pair.second, pair.source)
+}
+
+// restatedPair is two Revolves' records in one plane, about one recorded axis, and the faces their segments come from.
+type restatedPair struct {
+	first, second revolveplan.Payload
+	source        func(prismcells.Origin) ([]provenance.Ref, bool, error)
+}
+
+// restatePair restates one of two full Revolves about one line of space in the other's plane. ok is false for a miss.
+func restatePair(ctx context.Context, a, b *topo.Body) (restatedPair, bool, error) {
+	ra, aok := a.Payload.(revolveplan.Payload)
+	rb, bok := b.Payload.(revolveplan.Payload)
+	if !aok || !bok || a.Kind != topo.BodySolid || b.Kind != topo.BodySolid || !a.Solid || !b.Solid {
+		return restatedPair{}, false, nil
 	}
 	first, reversedA := ra, false
 	second, reversedB, ok, err := turnedInto(ctx, rb, ra)
@@ -40,23 +77,20 @@ func TurnedPair(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body)
 		first, reversedA, ok, err = turnedInto(ctx, ra, rb)
 	}
 	if err != nil || !ok {
-		return revolveplan.Payload{}, false, false, err
+		return restatedPair{}, false, err
 	}
-	result, ok, empty, err := revolveplan.ReduceCommonAxis(ctx, op, first, second, func(origin prismcells.Origin) ([]provenance.Ref, bool, error) {
-		body, source, reversed := a, ra, reversedA
+	source := func(origin prismcells.Origin) ([]provenance.Ref, bool, error) {
+		body, record, reversed := a, ra, reversedA
 		if origin.IsB {
-			body, source, reversed = b, rb, reversedB
+			body, record, reversed = b, rb, reversedB
 		}
 		if reversed {
 			// The restated walk runs backwards; the faces keep the source's own order.
-			origin.Segment = len(source.Profile.Outer.Segments) - 1 - origin.Segment
+			origin.Segment = len(record.Profile.Outer.Segments) - 1 - origin.Segment
 		}
-		return revolveplan.SourceFace(body, source, origin)
-	})
-	if err != nil || !ok || !empty && result.SectionDelta != 0 {
-		return revolveplan.Payload{}, false, false, err
+		return revolveplan.SourceFace(body, record, origin)
 	}
-	return result, true, empty, nil
+	return restatedPair{first: first, second: second, source: source}, true, nil
 }
 
 // turnedInto restates rp in other's plane, placement and axis. Both must be exactly orthonormal and the two axes

@@ -68,7 +68,9 @@ func prismScaleSource(ctx context.Context, b *Body, prism prismPayload, factor f
 // its own contact audit covers the held mesh. The similarity
 // then carries those proofs through the same faceted path as a prism.
 func revolveScaleSource(ctx context.Context, b *Body, source revolvePayload, factor float64) (facetedPayload, error) {
-	if source.SurfaceResult || !source.Xform.IsValid() || source.SectionDelta != 0 {
+	// A meridian displaced by SectionDelta is admitted: the mesh below charges it on every face, on the area and on the
+	// occupied volume.
+	if source.SurfaceResult || !source.Xform.IsValid() {
 		return facetedPayload{}, fmt.Errorf("%w: scale needs an exact solid Revolve", ErrUnsupported)
 	}
 	chord := math.Nextafter(0.05/math.Max(1, factor), 0)
