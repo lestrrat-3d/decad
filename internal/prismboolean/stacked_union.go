@@ -50,9 +50,6 @@ func TryStackedUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool
 	if !ok || err != nil {
 		return nil, false, err
 	}
-	if p.whole {
-		return onePrism(p), true, nil
-	}
 	if p.brepOnly {
 		// Holes that stay clear of the other operand pass through the stacked
 		// join unchanged; every other holed pair is the brep build's.
@@ -99,8 +96,6 @@ type stackedPair struct {
 	shift     *big.Rat
 	// brepOnly reports a holed or many-region slab, or a brep operand.
 	brepOnly bool
-	// whole reports that every slab records one holed section.
-	whole bool
 }
 
 // admitStackedPair admits a pair for A1. ok=false is a miss.
@@ -123,7 +118,6 @@ func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool
 	// A brep operand, or a slab holding several regions, is the brep build's
 	// alone: the stacked record states one region per slab.
 	brepOnly := va.Brep || vb.Brep
-	holed := false
 	for _, op := range []stackedunion.Operand{va, vb} {
 		for _, slab := range op.Slabs {
 			if len(slab.Regions) == 0 {
@@ -133,7 +127,11 @@ func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool
 				brepOnly = true
 			}
 			for _, region := range slab.Regions {
-				holed = holed || len(region.Holes) != 0
+				if len(region.Holes) != 0 {
+					// A holed region is the brep build's alone, which admits it
+					// only under the shared-span gate.
+					brepOnly = true
+				}
 				analytic, err := prismcells.ProfileAnalytic(budget, region) // G4
 				if err != nil || !analytic {
 					return miss, false, err
@@ -165,17 +163,30 @@ func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool
 		return miss, false, err
 	}
 
-	// Holed regions are the brep build's alone, which admits them only under the
-	// shared-span gate, unless every slab records one section.
-	whole := false
-	if holed && !brepOnly && reexpress.Identity {
-		if whole, err = oneSection(budget, va, vb); err != nil {
-			return miss, false, err
-		}
-	}
-	brepOnly = brepOnly || holed && !whole
 	return stackedPair{budget: budget, va: va, vb: vb, reexpress: reexpress, levels: levels, shift: shift,
-		brepOnly: brepOnly, whole: whole}, true, nil
+		brepOnly: brepOnly}, true, nil
+}
+
+// TryFusedBoreUnion is the Union of two prisms that record one holed section in
+// one frame and overlap or touch along it: the one prism over both intervals.
+// ok=false is a miss.
+func TryFusedBoreUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
+	pa, okA := a.(prismrecord.Payload)
+	_, okB := b.(prismrecord.Payload)
+	if !okA || !okB || len(pa.Profile.Holes) == 0 {
+		return nil, false, nil
+	}
+	p, ok, err := admitStackedPair(ctx, a, b)
+	if !ok || err != nil {
+		return nil, false, err
+	}
+	if p.va.Brep || p.vb.Brep || !p.reexpress.Identity {
+		return nil, false, nil
+	}
+	if same, err := oneSection(p.budget, p.va, p.vb); !same || err != nil {
+		return nil, false, err
+	}
+	return onePrism(p), true, nil
 }
 
 // onePrism is the union of slabs that all record one section and overlap or
@@ -196,6 +207,9 @@ func onePrism(p stackedPair) prismrecord.Payload {
 func oneSection(budget *proofbound.WorkBudget, va, vb stackedunion.Operand) (bool, error) {
 	first := va.Slabs[0].Regions[0]
 	for _, slab := range append(append([]stackedrecord.Slab{}, va.Slabs...), vb.Slabs...) {
+		if len(slab.Regions) != 1 {
+			return false, nil
+		}
 		region := slab.Regions[0]
 		if len(region.Holes) != len(first.Holes) {
 			return false, nil

@@ -888,7 +888,7 @@ regardless of who authored the input curves it was cut from.
 | Two carriers closer than `sketch`'s vertex-merge distance (`1e-7` of the scene's larger extent) but not one carrier at round-off, so a merged cell reports `Valid == false`: two boxes with a gap, overlap or side step of 1e-9 mm | unresolved, next route, ending at the mesh path. `sketch`'s invalid cell proves nothing about the operands, and the mesh path reads the held facets with exact predicates, so it neither closes the gap nor widens the bound to cover it (`prismcells.mergeSurvivors`). A scene that only matches whole loops keeps RB1 |
 | A `Union` whose two opposed line walls `sketch` reports as one shared span although a strip neither operand fills lies between them, wider than both operands' displacements and 8 ulps of the walls' largest coordinate: two boxes with a gap of 1e-12 mm, offset along the wall | unresolved, next route, ending at the mesh path. The check only rejects (`prismcells.SceneDelta.wallsApart`, on the pair and the group Union); shared arc spans are not checked |
 | `Intersect` with disjoint intervals | G5, mesh path (result is empty; unchanged `BooleanEmpty`) |
-| `Union` with a holed operand | one recorded holed section on every slab builds one prism (Part G §3 "One holed section"); a round plug that covers whole round holes clear of other walls builds exactly (§4.2); otherwise G6, mesh path; unequal intervals build exactly where a prism's holes stay clear of a hole-free partner (Part G §3 "Holes that stay clear"), or as an A1 brep with a hole sharing a span with the other outline (general-boolean §3 "A1 as a brep", holed operands) |
+| `Union` with a holed operand | two prisms of one recorded holed section build one prism (Part G §3 "One holed section"); a round plug that covers whole round holes clear of other walls builds exactly (§4.2); otherwise G6, mesh path; unequal intervals build exactly where a prism's holes stay clear of a hole-free partner (Part G §3 "Holes that stay clear"), or as an A1 brep with a hole sharing a span with the other outline (general-boolean §3 "A1 as a brep", holed operands) |
 | A split arranged boundary with a nonzero source displacement, a nonzero walk charge, or a nonidentity re-expression — any one of the three alone | §3.4 safety routing, mesh path; a future crossing-sensitivity proof may admit it |
 | `Cut` with a holed tool | G6, mesh path; the surviving material inside each tool hole is a separate lump, so it waits on the multi-lump prism payload of the row below |
 | `Intersect` with a holed operand outside §3.1's one-hole clean-nesting arm | G6, mesh path; the result may require several regions or a split boundary |
@@ -2395,15 +2395,16 @@ closed cavity, so this takes no pair from it.
   builds no mesh. A later Boolean of two solids with such a record as an operand
   takes the mesh path, which reads the kept mesh.
 
-**One holed section.** Where every slab of both operands records one region,
-outer loop and holes record for record in one order, under the identity
-re-expression, neither operand being a brep, the union is one prism of that
-region from the lowest level to the highest (`prismboolean.TryStackedUnion`).
-No level exposes a face, so no stack is stated. Each end takes its level's held
-float, displacement and denotation, and the section displacement is the larger
-of the operands'. A wall of the result takes the face names of every operand wall
-it shares area with (§11), a cylinder wall as a flat one. Two bored blocks joined end to end through equal bores are
-the case. Sections that differ anywhere fall to the rules below.
+**One holed section.** Where both operands of a `Union` are prisms that record
+one holed region, outer loop and holes record for record in one order, under the
+identity re-expression, and their intervals overlap or touch, the union is one
+prism of that region from the lowest level to the highest
+(`prismboolean.TryFusedBoreUnion`). Each end takes its level's held float,
+displacement and denotation, and the section displacement is the larger of the
+operands'. Each wall of the result holds the operand walls of its own role, so it
+takes the face names of both (`boolupstream.AttachFused`). Only the pair's own
+dispatch takes this route. Two bored blocks joined end to end through equal bores
+are the case. Sections that differ anywhere fall to the rules below.
 
 **Holed operands.** A union whose operand holds a region with holes builds
 here only where one of those holes shares a span with the other operand's
