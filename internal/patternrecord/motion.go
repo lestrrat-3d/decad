@@ -29,6 +29,19 @@ func Perpendicular(dir, normal r3.Vec) bool {
 	return ratVecDot(ratVecOf(dir), ratVecOf(normal)).Sign() == 0
 }
 
+// AlongSweep reports that axis is exactly parallel to the placed sweep of
+// frame, in either sense and at any length.
+func AlongSweep(axis r3.Vec, frame r3.Frame, xform r3.Transform) bool {
+	return proofarith.DvIsZero(proofarith.DvCross(proofarith.DyVec(axis), placedSweep(frame, xform)))
+}
+
+// placedSweep is the exact image of the held frame normal under the placement's
+// linear part.
+func placedSweep(frame r3.Frame, xform r3.Transform) proofarith.DyV3 {
+	return proofarith.DvSub(proofarith.DvTransform(xform, proofarith.DyVec(frame.N())),
+		proofarith.DyVec(xform.Translation()))
+}
+
 // ratVec is an exact rational 3-vector.
 type ratVec [3]*big.Rat
 
@@ -130,8 +143,9 @@ func (rp Spec) LinearMotion(frame r3.Frame, xform r3.Transform, i int) (PointMot
 // CircularMotion is instance i's in-plane rotation (§6.2) by i/Count of a
 // turn about the centre the pattern's axis passes through, read on the placed
 // frame axes as an exact rational. The sense is the world rotation's, carried
-// into the plane: reversed when Axis is −N, and reversed again when the
-// placement is a reflection, which conjugates a rotation into its inverse.
+// into the plane: reversed when Axis points against the placed sweep, by the
+// sign of their exact dot product, and reversed again when the placement is a
+// reflection, which conjugates a rotation into its inverse.
 //
 // A half turn and a quarter turn are the exact maps (u, v) ↦ (−u, −v) and
 // (−v, u) about the centre: the angle denotes exactly those, and no trig
@@ -144,7 +158,7 @@ func (rp Spec) CircularMotion(frame r3.Frame, xform r3.Transform, i int) PointMo
 	rel := ratVec{new(big.Rat).Sub(c[0], o[0]), new(big.Rat).Sub(c[1], o[1]), new(big.Rat).Sub(c[2], o[2])}
 	cu, cv := ratVecDot(rel, u), ratVecDot(rel, v)
 	sense := int64(1)
-	if rp.Axis != xform.ApplyDir(frame.N()) {
+	if proofarith.DvDot(proofarith.DyVec(rp.Axis), placedSweep(frame, xform)).Sign() < 0 {
 		sense = -sense
 	}
 	if xform.IsReflection() {

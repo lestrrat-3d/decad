@@ -477,7 +477,13 @@ that applies:
    slab holds `Count` regions, one per instance, on the receiver's frame and
    interval — the prism group of §6.3. A prism group receiver patterns every
    region at once. No boolean runs, and the result takes one producer
-   identity.
+   identity. A frame normal is unit only to rounding, so `Axis` can miss §4.3's
+   bit-identical test and still have the sweep's direction.
+   `patternassembly.ParallelGroup` takes such a prism or prism group here when
+   `Axis` is exactly parallel to the exact sweep `R·N` (zero exact cross
+   product, either sense, any length). Its misses, `PatternCopies` and every
+   multi-slab stack keep placed copies: moving the record would widen the bounds
+   of separate copies and of some overlapping rings.
 2. **Proven pairwise disjoint, any other receiver**: `ErrUnsupported` in this
    design. A multi-lump body of revolves, lofts, faceted lumps or multi-slab
    stacks needs a group payload no consumer reads today; the caller uses
@@ -530,7 +536,8 @@ under an in-plane motion of the section:
   are the exact maps `(u, v) ↦ (−u, −v)`, `(−v, u)` and `(v, −u)` about `c`,
   since the angle denotes exactly those and no trig is needed; a bolt circle
   of four holes on integer coordinates is `Exact`. The plane's rotation sense
-  is the world rotation's, reversed when `Axis` is `−N` and reversed again
+  is the world rotation's, reversed when the exact dot product of `Axis` with
+  the exact sweep `R·N` is negative, whatever their lengths, and reversed again
   when `xform` is a reflection, which conjugates a rotation into its inverse.
 - A point's charge is its two coordinates' errors summed (the one that
   rounded, when only one did). A segment's charge is its largest point

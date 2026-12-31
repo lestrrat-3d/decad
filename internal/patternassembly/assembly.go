@@ -2,6 +2,7 @@ package patternassembly
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 
@@ -46,6 +47,19 @@ func KeepsFrame(budget *proofbound.WorkBudget, rp patternrecord.Spec, payload to
 	if !ok {
 		return false, nil
 	}
+	if ok, err := keepableSegments(budget, regions); err != nil || !ok {
+		return false, err
+	}
+	n := xform.ApplyDir(frame.N())
+	if rp.Circular {
+		return rp.Axis == n || rp.Axis == n.Scale(-1), nil
+	}
+	return patternrecord.Perpendicular(rp.Dir, n), nil
+}
+
+// keepableSegments reports whether every segment of regions is a line, arc or
+// circle with no trimmed arc or circle, as §4.3's frame-keeping arm needs.
+func keepableSegments(budget *proofbound.WorkBudget, regions []momentinput.Profile) (bool, error) {
 	for _, region := range regions {
 		for _, loop := range append([]sectionrecord.LoopRecord{region.Outer}, region.Holes...) {
 			for _, seg := range loop.Segments {
@@ -64,11 +78,7 @@ func KeepsFrame(budget *proofbound.WorkBudget, rp patternrecord.Spec, payload to
 			return false, nil
 		}
 	}
-	n := xform.ApplyDir(frame.N())
-	if rp.Circular {
-		return rp.Axis == n || rp.Axis == n.Scale(-1), nil
-	}
-	return patternrecord.Perpendicular(rp.Dir, n), nil
+	return true, nil
 }
 
 func moveRegion(budget *proofbound.WorkBudget, region momentinput.Profile,
@@ -280,6 +290,29 @@ func Group(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (st
 		SectionDelta: math.Max(patternrecord.WithDelta(sectionDelta, delta), walk),
 		Rounded:      instanceRounding(rp, rounded, frame, xform, 0, rp.Count),
 	}, true, nil
+}
+
+// ParallelGroup is Group for a circular pattern that misses KeepsFrame only
+// because Axis, though exactly parallel to the placed sweep, is not
+// bit-identical to the rounded normal. It answers for a prism or a prism group
+// alone. A miss, or a proof that is unsupported here, leaves the pattern to
+// placed copies, so no other result changes.
+func ParallelGroup(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (stackedrecord.Payload, bool, error) {
+	if stack, ok := payload.(stackedrecord.Payload); ok && !stack.IsGroup() {
+		return stackedrecord.Payload{}, false, nil
+	}
+	frame, xform, regions, ok := frameOf(payload)
+	if !ok || !rp.Circular || !patternrecord.AlongSweep(rp.Axis, frame, xform) {
+		return stackedrecord.Payload{}, false, nil
+	}
+	if ok, err := keepableSegments(proofbound.NewWorkBudget(ctx), regions); err != nil || !ok {
+		return stackedrecord.Payload{}, false, err
+	}
+	group, ok, err := Group(ctx, rp, payload)
+	if errors.Is(err, decaderr.ErrUnsupported) {
+		return stackedrecord.Payload{}, false, nil
+	}
+	return group, ok, err
 }
 
 // instanceRounding is the blend rounding of a section that holds instances first to end-1 of the curves rounded names.
