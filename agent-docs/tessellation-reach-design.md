@@ -586,6 +586,25 @@ over the `twist + sagitta + skewGap + locusGap` displacement, with `twist` here 
 smaller height bound, whose proof is about distance and not area, plus `contourAllow + bandLevelAreaAllow` the
 payload already publishes per patch; the trimmed walls and caps charge the prism's own terms.
 
+#### Area of an inscribed band
+
+A circular patch with a proven zero window skew (`capblend.PatchWindowSkew`) and a zero `locusGap`, and every apex
+patch, takes the smaller of the allowance above and the bound below. The `contourAllow + bandLevelAreaAllow` term is
+unchanged. Every other patch keeps the allowance above alone: with unequal windows the cells can be flat and their
+chords parallel without being inscribed in one sector of the cone, and a curved miter locus trims the patch along a
+curve that moving a flat triangle's corners does not cover.
+
+Let the two directrix arcs be coaxial, with radii `r₀` and `r₁`, heights `h` apart, and one window. A cell is the
+planar trapezoid on their chords over an angle `α`, a triangle where one radius is zero. Send the point at fraction `u`
+along the chord at fraction `t` between the two chords to the point at angle fraction `u` along the arc at fraction `t`
+of the cone. The area factor is the product of two ratios, each at least 1: arc over chord, `α / (2·sin(α/2))`, and
+slant over trapezoid height, `√(h² + Δr²) / √(h² + Δr²·cos²(α/2))`. The cells map onto the patch without overlap, so on
+any part of the cells the patch is at least as large, and that difference is at most the difference on the whole patch.
+A Boolean that keeps part of a face therefore loses no more area than `|face.Area − held area|`, read with the face's
+own `AreaBound` (`tessellation.FilletMeshAreaDeficit`). The held corners lie within `band.delta + levelDelta +
+capRadiusRound` of such a trapezoid's, and `proofbound.PerturbedTriangleAreaAllow` over that displacement is charged
+twice: once for the whole patch and once for the kept part.
+
 ### Occupied volume — `volSymDiff` for an admitted band
 
 **Admission** (`capblend.OccupiedVolumeAdmission`, `internal/capblend/admit.go`) is decided from the record alone and
