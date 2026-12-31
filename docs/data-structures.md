@@ -452,7 +452,7 @@ outer edge or a hole's rim. It answers only where the two faces' outward normals
 bounds, on a line between two planes, a line between a plane and a parallel cylinder, or a circle or arc on a plane
 meeting a coaxial cylinder, cone, sphere or torus. Every other edge, such as a tangent junction or an edge of a
 `decad.Faceted` face, is `decad.WedgeUndecided`. `Edge.IsConvex` is a different reading: it follows the profile
-walk, so it calls a boss root convex and a hole's rim concave. The rim of a spline wall that bends both ways is
+walk, so it calls a boss root convex and a hole's rim concave, and an edge at a tangent junction is not convex, though `decad.Concave` does not pick it. The rim of a spline wall that bends both ways is
 neither: `Edge.IsConvex` is false and `Edge.ConvexityUndecided` is true.
 
 `Body.Faces`, `Body.Edges` and `Body.Vertices` return the same elements as flat lists. `Face.Origins` returns the

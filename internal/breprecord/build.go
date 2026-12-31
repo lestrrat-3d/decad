@@ -292,7 +292,7 @@ func buildEdge(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 	if !owner.Key.Closed {
 		end = vertexAt(owner.DirTo)
 	}
-	convex, err := edgeConvex(ctx, btopo, pair)
+	convex, tangent, err := edgeConvex(ctx, btopo, pair)
 	if err != nil {
 		return nil, err
 	}
@@ -308,6 +308,7 @@ func buildEdge(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 		height := proofbound.BoundedSub(proofbound.MeasuredScalar(hi, owner.SideDelta[1]), proofbound.MeasuredScalar(lo, owner.SideDelta[0]))
 		return topobuild.NewEdge(alloc, topo.Edge{
 			Convex:      convex,
+			Tangent:     tangent,
 			Length:      hi - lo,
 			LengthBound: height.Bound,
 			Curve:       surfacegeom.Line3{},
@@ -326,11 +327,14 @@ func buildEdge(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 			edge = top
 		}
 		edge.LengthBound = proofbound.AbsSumUpper(w.LengthBound, proofbound.SectionDisplacementLength(f.Delta, 1))
+		// The seam between two pieces of one wall turns neither way.
+		edge.Tangent = tangent
 		return edge, nil
 	default:
 		w := owner.Walk
 		return topobuild.NewEdge(alloc, topo.Edge{
 			Convex:      convex,
+			Tangent:     tangent,
 			Length:      w.Length,
 			LengthBound: proofbound.AbsSumUpper(w.LengthBound, proofbound.SectionDisplacementLength(f.Delta, 1)),
 			Curve:       surfacegeom.Line3{},
@@ -351,9 +355,9 @@ func buildEdge(ctx context.Context, alloc topo.Alloc, bp Payload, btopo *Topolog
 // restating a wall along the same axis, and a line two such planar faces
 // share (Face.sweep). Any other line reads the owner planar face's loop
 // role: outer convex, hole concave.
-func edgeConvex(ctx context.Context, btopo *Topology, pair [2]int) (bool, error) {
+func edgeConvex(ctx context.Context, btopo *Topology, pair [2]int) (convex, tangent bool, err error) {
 	if err := ctx.Err(); err != nil {
-		return false, err
+		return false, false, err
 	}
 	return brepgeom.Convex(pair, btopo.Uses, btopo.Embeds, btopo.Walls, decaderr.ErrUnsupported)
 }

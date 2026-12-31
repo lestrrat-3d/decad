@@ -260,6 +260,7 @@ func copyFacesUnder(ctx context.Context, alloc topo.Alloc, srcFaces []*topo.Face
 		ne := topobuild.NewEdge(alloc, topo.Edge{
 			Convex:             old.Convex,
 			ConvexityUndecided: old.ConvexityUndecided,
+			Tangent:            old.Tangent,
 			Length:             old.Length,
 			LengthBound:        lengthBound,
 			LengthUnbounded:    old.LengthUnbounded,

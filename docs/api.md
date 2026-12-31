@@ -650,7 +650,8 @@ Features choose edges and faces with queries.
   `decad.Reflex`, `decad.Salient`, `decad.Free`, `decad.LongerThan`, `decad.ParallelTo`, `decad.EndpointAt`,
   `decad.CreatedBy` and `decad.OuterLoopOf`.
 - `decad.Convex` and `decad.Concave` read `Edge.IsConvex`, the walked boundary, so a boss root on a `Union` result
-  is convex and a hole's rim is concave. `decad.Reflex` and `decad.Salient` read `Edge.Wedge`, the material angle
+  is convex and a hole's rim is concave. Neither picks an edge where two walls meet tangentially, though `Edge.IsConvex`
+  is false there. `decad.Reflex` and `decad.Salient` read `Edge.Wedge`, the material angle
   across the edge: `Edges(decad.Reflex())` picks boss roots and inside corners. `Convex` and `Concave` both skip a
   spline edge that bends both ways, which `Edge.ConvexityUndecided` reports. An edge whose wedge
   `Edge.Wedge` reports `decad.WedgeUndecided` matches neither.

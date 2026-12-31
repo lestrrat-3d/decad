@@ -424,7 +424,10 @@ func (e *Edge) Faces() []*Face { return faceHandles(e.n.Faces) }
 //
 //   - A JUNCTION edge, where two walls meet, is convex when the walk turns
 //     left there — the material wedge closes to less than a half turn — and
-//     concave when it turns right. This one is also the material angle.
+//     concave when it turns right. This one is also the material angle. A
+//     tangent junction, one that turns by no more than a sine of 1e-9, turns
+//     neither way: IsConvex is false there and neither Convex() nor Concave()
+//     picks it.
 //   - A RIM edge, a wall's own copy in a cap plane, takes the sense of the
 //     wall it runs along: a CIRCULAR wall by its own turn — walked
 //     counter-clockwise convex, clockwise concave — and a STRAIGHT wall, which
@@ -435,15 +438,15 @@ func (e *Edge) Faces() []*Face { return faceHandles(e.n.Faces) }
 //     faces, and the sweep is the angle between them.
 //
 // [Stitch] reads two kinds of edge anew: an edge it welded, and an edge
-// between two faces of a sheet it turned over. Where the faces decide the
-// material angle, such an edge is convex when that angle, on the side the body
-// keeps, is under a half turn. Where they do not, as at a smooth joint, a
-// welded edge can keep the rim flag of its first sheet, and a straight edge of
-// a turned sheet is convex only if it was concave before and its faces are
-// proven to meet at an angle. On a body whose every face is a [Plane] with
+// between two faces of a sheet it turned over. A line or circular edge whose
+// faces are proven to meet smoothly is a tangent junction. Otherwise, where the
+// faces decide the material angle, such an edge is convex when that angle, on
+// the side the body keeps, is under a half turn. Where they do not, a welded edge can keep the rim flag of its first sheet,
+// and a straight edge of a turned sheet is convex only if it was concave
+// before and its faces are proven to meet at an angle. On a body whose every face is a [Plane] with
 // straight edges and a normal bound of zero, the two held normals decide a
 // welded edge that its two faces walk in opposite directions. They do so
-// without that proof, and two equal ones make the edge concave.
+// without that proof, and two equal ones make a tangent junction.
 //
 // So a HOLE's rim edges are CONCAVE, and so are the rim edges of a concave
 // round bitten out of the outer boundary — even though the material across

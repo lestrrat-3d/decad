@@ -1204,14 +1204,14 @@ rim flag, and an edge a source sheet already held between two faces when that sh
 came out with its other side outwards. A side is compared through the two outward
 normals under the placement, so a mirrored copy is asked the same question.
 A body whose every face is a straight-edged plane with `NormalBound == 0` reads its welded edges from the sign of the two held
-normals' turn along the edge, with no bound on it (`fixWeldedEdgeConvexity`). There a turn of zero, as between two
-equal held normals, makes the edge concave, whatever its rim flag was. Every other edge
-read anew takes `internal/edgewedge`'s reading of the material angle, which answers only past its bounds.
-One `edgewedge.Reader` serves these edges, so each planar face is walked and each loop measured once for them.
-Where that reading decides nothing, a welded edge keeps its copied flag, so a smooth
-joint can keep the rim flag of the first sheet. A line whose sheet turned is convex
-only if it was concave before and the two normals are proven not parallel; a curved edge keeps its
-flag. Every other edge keeps its flag too: an edge of a sheet that kept its side, with a smooth
+normals' turn along the edge, with no bound on it (`fixWeldedEdgeConvexity`). There two normals that run the same way
+within a sine of 1e-9, as between two coplanar faces, make a tangent junction, whatever its rim flag was. Every other edge
+read anew is first asked whether it is a smooth joint: a line or circular edge whose two normals are proven to run the
+same way within that sine at both ends is a tangent junction (`facesMeetSmoothly`), so both routes agree on a turn
+inside the band. Any other edge takes `internal/edgewedge`'s reading of the material angle, which answers only past its
+bounds. One `edgewedge.Reader` serves these edges, so each planar face is walked and each loop measured once for them.
+Where that reading decides nothing, a welded edge keeps its copied flag, a line whose sheet turned is convex only if it was concave before and the two normals are proven
+not parallel, and a curved edge keeps its flag. Every other edge keeps its flag too: an edge of a sheet that kept its side, with a smooth
 joint inside that sheet, and a free edge. So a pocket lined with one sheet of
 walls has concave corners, whichever sheet came first, and an open tray
 reads the side its first sheet gave it.
@@ -3575,7 +3575,7 @@ The copy and revolve-tag obligations are:
 | T216 | hand-built faces over the same shape, looking out and looking in (`TestRac5e0d814de93087`, internal) | the audit of the recorded triangles is clean, their exact sum is positive and is the published volume; two faces over four bent corners refuse R47 |
 | T217 | two and three separate boxes in one `Stitch`, each with its walls first or its bottom first, equal and unequal (`TestRa1242ccd0526a21b`; internally `TestRb5982f3dc6c2cf8b`) | the volume is the sum of the boxes and `Exact`, every normal looks out, `Verify` is `Sound`, the mesh of each box holds its volume before and after a `Cut`, and a `Copy` and a `Transform` read the same |
 | T218 | a box of eight flat sheets with a thin facet whose corner the join moves across it, the facet given last or first, alone and beside a cube (`TestR5e190b72963b3840`); internally a bipyramid whose upper planes point down, with apexes of equal and unequal height, alone and beside a cube (`TestR29c618c63363496a`) | the facet given last refuses R48 and leaves its sheets alone, given first it answers and its mesh walks every edge both ways; every bipyramid refuses R48, and with the upper planes pointing up its volume is the drawn one |
-| T219 | a box with a blind pocket whose four walls are one sheet, in four orders of the sheets, with a copy, a moved and a mirrored body (`TestRf306cf5011c053a7`); a flat and a curved open tray, floor first and walls first (`TestR863f8130bbb60ac2`); a flat patch welded to a round wall where they are tangent, in both orders (`TestR47a0017da58bd454`); a wrong flag planted in a source sheet (`TestR4da809ebf1adcbb2`, internal) | the 8 inside edges are concave, the other 16 convex, and `Convex()`/`Concave()` each select 4 upright edges; every inside edge of a tray agrees with the side of its floor, a smooth joint inside the walls keeps their flag while they keep their side and is not convex once they turn, and free edges keep the walls' flags; the welded smooth joint has no decided angle and keeps the first sheet's flag; the planted flag stays while its sheet keeps its side and goes when the side turns |
+| T219 | a box with a blind pocket whose four walls are one sheet, in four orders of the sheets, with a copy, a moved and a mirrored body (`TestRf306cf5011c053a7`); a flat and a curved open tray, floor first and walls first (`TestR863f8130bbb60ac2`); a flat patch welded to a round wall where they are tangent, in both orders (`TestR47a0017da58bd454`); a wrong flag planted in a source sheet (`TestR4da809ebf1adcbb2`, internal) | the 8 inside edges are concave, the other 16 convex, and `Convex()`/`Concave()` each select 4 upright edges; every inside edge of a tray agrees with the side of its floor, a smooth joint inside the walls keeps their flag while they keep their side and is not convex once they turn, and free edges keep the walls' flags; the welded smooth joint has no decided angle and is a tangent junction; the planted flag stays while its sheet keeps its side and goes when the side turns |
 
 `.github/test-shards.txt` gains a row for every root-package test each
 increment adds, and `.github/test-shards-apitest.txt` one for every `apitest/` test, and

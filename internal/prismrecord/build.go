@@ -927,10 +927,10 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 	}
 
 	// Vertical edges at junctions, shared between side face i−1 and i.
-	// Convexity from the 2D turn: a positive cross of the incoming and
-	// outgoing tangents is a left turn — interior angle < π — which is a
-	// convex edge on the outer loop and works out identically for hole
-	// loops walked clockwise. A free-form walk's end tangent is the
+	// Convexity from the 2D turn (survey2d.TurnsLeft): a left turn — interior
+	// angle < π — is a convex edge on the outer loop and works out identically
+	// for hole loops walked clockwise, and a tangent junction turns neither
+	// way. A free-form walk's end tangent is the
 	// hodograph's own exact-rational leg (§5.1), rounded once into float64
 	// with its own stated bound (tanInBound/tanOutBound) — at least as well
 	// founded as the circular walk's own tangent, whose bound is +Inf by
@@ -949,7 +949,7 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 				return nil, nil, nil, proofbound.BoundedScalar{}, err
 			}
 			prev := walks[(i+n-1)%n]
-			cross := prev.TanOutU*walks[i].TanInV - prev.TanOutV*walks[i].TanInU
+			convex, tangent := survey2d.TurnsLeft(prev.TanOutU, prev.TanOutV, walks[i].TanInU, walks[i].TanInV)
 			if budget != nil {
 				if err := budget.SpendWork(ctx, 32); err != nil {
 					return nil, nil, nil, proofbound.BoundedScalar{}, err
@@ -962,7 +962,8 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 				}
 			}
 			vertical[i] = topobuild.NewEdge(env.Alloc, topo.Edge{
-				Convex:      cross > 0,
+				Convex:      convex,
+				Tangent:     tangent,
 				Length:      pp.Z1 - pp.Z0,
 				LengthBound: height.Bound,
 				Curve:       surfacegeom.Line3{},

@@ -364,7 +364,7 @@ func BuildHole(ctx context.Context, env topo.Env, p Holes) (*topo.Body, error) {
 	}
 	// The body lies on the other side of the floor and of its rim than the tool does.
 	rim := floor.Loops[0].CoEdges[0].Edge
-	rim.Convex = !rim.Convex
+	rim.Convex = !rim.Convex && !rim.Tangent
 	for _, f := range [2]*topo.Face{bore, floor} {
 		use := &f.Loops[0].CoEdges[0]
 		use.Forward = !use.Forward

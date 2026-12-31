@@ -360,7 +360,7 @@ func sew(ctx context.Context, alloc topo.Alloc, body *topo.Body, holes []Hole, s
 		}
 		for _, edge := range topobuild.Edges(h.Body) {
 			if _, seam := sewn[edge]; !seam && !h.Joined {
-				edge.Convex = !edge.Convex
+				edge.Convex = !edge.Convex && !edge.Tangent
 			}
 		}
 		for _, face := range topobuild.Faces(h.Body) {

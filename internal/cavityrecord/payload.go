@@ -117,7 +117,7 @@ func build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	shell := env.Alloc.NewFaceShell()
 	shell.Void = true
 	for _, edge := range topobuild.Edges(void) {
-		edge.Convex = !edge.Convex
+		edge.Convex = !edge.Convex && !edge.Tangent
 	}
 	for _, face := range topobuild.Faces(void) {
 		stitchrecord.ReverseFaceOrientation(face)

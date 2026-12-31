@@ -488,54 +488,68 @@ func ownerRank(p Part) int {
 // inner side of the other wall, whose outward normal is a swept wall's
 // tangent crossed with its axis or a planar face's own. Every vector but a
 // swept wall's tangent is a signed reference axis, so the sign is exactly the
-// tangent component's. A zero turn, a tangent-continuous junction, reads
-// concave, as the tangent cross of two swept walls does.
+// tangent component's. A tangent-continuous junction turns neither way and
+// reads tangent, as two swept walls do (survey2d.LeftTurn).
 //
 // Any other line — a planar cap meeting a planar wall, or two planar faces of
 // different sweeps — reads the owner's loop role: outer convex, hole concave.
 func Convex(pair [2]int, uses []Use, embeds []Embed, walls map[int]survey2d.SegmentWalk,
-	unsupported error) (bool, error) {
+	unsupported error) (convex, tangent bool, err error) {
 	owner, other := uses[pair[0]], uses[pair[1]]
 	switch owner.Part {
 	case Rim0, Rim1:
 		if IsRim(other.Part) {
-			return false, nil // two pieces of one wall: no turn, as a tangent junction reads
+			return false, true, nil // two pieces of one wall: no turn, a tangent junction
 		}
 		if owner.Walk.IsCircular() {
-			return owner.Walk.Th1 >= owner.Walk.Th0, nil
+			return owner.Walk.Th1 >= owner.Walk.Th0, false, nil
 		}
 		hole := other.Loop != 0
 		same := other.DirFrom == owner.DirFrom && other.DirTo == owner.DirTo
-		return !hole == same, nil
+		return !hole == same, false, nil
 	case Side0, Side1:
 		if other.Part != Side0 && other.Part != Side1 {
 			if other.Sweep != owner.Sweep {
-				return other.Loop == 0, nil
+				return other.Loop == 0, false, nil
 			}
-			return planarInward(other, embeds).Dot(sweptOutward(owner, embeds, walls)) < 0, nil
+			convex, tangent = inwardTurn(planarInward(other, embeds), sweptOutward(owner, embeds, walls))
+			return convex, tangent, nil
 		}
 		prev, next := owner, other
 		if prev.Part == Side0 {
 			prev, next = next, prev
 		}
 		if prev.Part != Side1 || next.Part != Side0 {
-			return false, fmt.Errorf(`%w: two swept faces meet at a junction both walk the same way`, unsupported)
+			return false, false, fmt.Errorf(`%w: two swept faces meet at a junction both walk the same way`, unsupported)
 		}
 		pe, ne := embeds[prev.Face], embeds[next.Face]
 		if pe.Axis[2] != ne.Axis[2] {
-			return false, fmt.Errorf(`%w: two swept faces meeting at a junction sweep along different axes`, unsupported)
+			return false, false, fmt.Errorf(`%w: two swept faces meeting at a junction sweep along different axes`, unsupported)
 		}
 		pw, nw := walls[prev.Face], walls[next.Face]
 		tOut := (vec(pe.Canon(pw.TanOutU, pw.TanOutV, 0)))
 		tIn := (vec(ne.Canon(nw.TanInU, nw.TanInV, 0)))
 		axis := (vec(pe.Canon(0, 0, 1)))
-		return tOut.Cross(tIn).Dot(axis) > 0, nil
+		convex, tangent = survey2d.LeftTurn(tOut.Cross(tIn).Dot(axis), tOut.Dot(tIn), tOut.Len()*tIn.Len())
+		return convex, tangent, nil
 	default:
 		if owner.Sweep == NoSweep || other.Sweep != owner.Sweep {
-			return owner.Loop == 0, nil
+			return owner.Loop == 0, false, nil
 		}
-		return planarInward(other, embeds).Dot(planarOutward(owner, embeds)) < 0, nil
+		convex, tangent = inwardTurn(planarInward(other, embeds), planarOutward(owner, embeds))
+		return convex, tangent, nil
 	}
+}
+
+// inwardTurn reads a junction from the direction one face runs away from the
+// line and the other face's outward normal: the edge is convex when the first
+// falls behind the second, and tangent when it runs along that face.
+func inwardTurn(inward, outward r3.Vec) (convex, tangent bool) {
+	d := inward.Dot(outward)
+	if math.Abs(d) <= survey2d.JunctionTol*inward.Len()*outward.Len() {
+		return false, true
+	}
+	return d < 0, false
 }
 
 // MaterialWedgeConvex reads the solid angle across a straight edge from the
