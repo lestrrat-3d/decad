@@ -101,6 +101,8 @@ type Hooks struct {
 	MitreOnMesh *bool
 	// BlendOnMesh prefers the retained mesh for a blend with the same selected edges.
 	BlendOnMesh *bool
+	// BlendFirst, not nil, is set for a result whose every blend runs on the retained mesh first.
+	BlendFirst *bool
 	// SplitPiece marks the private Cut that Split by a plane builds a piece with.
 	SplitPiece bool
 	// crossing is what splitCrossing proved of that Cut's operands, for the tilted evaluator.
@@ -902,6 +904,12 @@ func insideRoundWalls(ctx context.Context, op meshbool.OperationKind, env topo.E
 		return nil, false, nil
 	}
 	payload, ok, err := classbgeom.InsideRoundWalls(ctx, op, a, b, a.Transform())
+	corner := false
+	if err == nil && !ok && op == meshbool.OpUnion && hooks.Partial != nil {
+		// "Corner union": two prisms that overlap at a corner.
+		payload, ok, err = classbgeom.CornerUnion(ctx, a, b, a.Transform())
+		corner = ok
+	}
 	if err != nil || !ok {
 		return nil, false, ctx.Err()
 	}
@@ -911,6 +919,9 @@ func insideRoundWalls(ctx context.Context, op meshbool.OperationKind, env topo.E
 	}
 	if hooks.Partial != nil {
 		*hooks.Partial, *hooks.FinerMesh = true, true
+	}
+	if corner && hooks.BlendFirst != nil {
+		*hooks.BlendFirst = true
 	}
 	return body, true, nil
 }

@@ -324,8 +324,9 @@ func AdmitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 // (CoplanarFaces); the pair records both. bands is classBFaceView's, and
 // byCircle is ToolRecord.ByCircle and classBFaceView's.
 // slantedTool admits non-axis tool lines in the late Cut of a BRep, and displaced
-// a blended target with a section displacement (Pair.margin).
-type lifts struct{ flush, bands, byCircle, slantedTool, displaced bool }
+// a blended target with a section displacement (Pair.margin). holed admits a tool with holes, which only the corner
+// union proves clear of the target.
+type lifts struct{ flush, bands, byCircle, slantedTool, displaced, holed bool }
 
 // admitPair is AdmitPair with the caller's lifts.
 func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r3.Transform, delta float64, lift lifts) (Pair, bool, error) {
@@ -422,7 +423,7 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 		return Pair{}, false, nil
 	}
 	// G6: the tool is hole-free.
-	if len(y.Profile.Holes) != 0 {
+	if len(y.Profile.Holes) != 0 && !lift.holed {
 		return Pair{}, false, nil
 	}
 	shifted, ok := ShiftedTool(ref, y, g, lift.byCircle)

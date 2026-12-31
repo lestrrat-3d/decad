@@ -127,9 +127,11 @@ func selectEdgesOnShape(sel EdgeSelector, b *Body, blend bool) ([]*Edge, error) 
 }
 
 // askPocketBlend puts a blend of a blind pocket record on its kept mesh Boolean first, which decides every chamfer and
-// fillet of it; the record is tried only where that refuses (agent-docs/coplanar-contact-design.md §29.15).
+// fillet of it; the record is tried only where that refuses (agent-docs/coplanar-contact-design.md §29.15). A corner
+// union's record is read the same way (prism-boolean-design Part G §3 "Corner union").
 func askPocketBlend(ctx context.Context, b *Body) error {
-	if b == nil || b.spare == nil || !cutshape.Pocket(ownNode(b)) || onMeshes(ctx) || !topo.MayAskMeshRecipe(ctx) {
+	if b == nil || b.spare == nil || !b.spare.blendFirst && !cutshape.Pocket(ownNode(b)) || onMeshes(ctx) ||
+		!topo.MayAskMeshRecipe(ctx) {
 		return nil
 	}
 	return errAsksMeshes

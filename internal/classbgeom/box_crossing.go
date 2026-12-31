@@ -26,23 +26,56 @@ type boxCut struct {
 	frames [3]r3.Frame       // normal d, horizontal d+1, vertical d+2, cyclically
 	traces [6][]boxSpan      // low and high faces for each axis
 	exits  map[boxPoint]bool // crossing a box edge in increasing order leaves X
+	union  bool              // the corner union, which needs no box corner inside X
 }
 
 func crossBox(ctx context.Context, cp Pair) (breprecord.Payload, error) {
-	box, ok := cp.y.ExactBoxInFrame(cp.ref)
-	if !ok || len(cp.x.LoopBands) != 0 || cp.x.InsetRim || cp.x.CarrierCharge != 0 {
-		return breprecord.Payload{}, errCBMiss
+	b, err := newBoxCut(ctx, cp)
+	if err != nil {
+		return breprecord.Payload{}, err
 	}
-	b := boxCut{budget: proofbound.NewWorkBudget(ctx), box: box, exits: make(map[boxPoint]bool)}
+	out, err := b.trimTarget(ctx, cp)
+	if err != nil {
+		return breprecord.Payload{}, err
+	}
+	for side, edges := range b.traces {
+		if len(edges) == 0 {
+			continue
+		}
+		face, err := b.toolFace(side, edges)
+		if err != nil {
+			return breprecord.Payload{}, err
+		}
+		out.Faces = append(out.Faces, face)
+	}
+	out.AssignRoles()
+	return out, nil
+}
+
+func newBoxCut(ctx context.Context, cp Pair) (*boxCut, error) {
+	// The corner union proves a tool's holes clear of the target, so the box is the outer rectangle's.
+	outer := cp.y
+	outer.Profile.Holes = nil
+	box, ok := outer.ExactBoxInFrame(cp.ref)
+	if !ok || len(cp.x.LoopBands) != 0 || cp.x.InsetRim || cp.x.CarrierCharge != 0 {
+		return nil, errCBMiss
+	}
+	b := &boxCut{budget: proofbound.NewWorkBudget(ctx), box: box, exits: make(map[boxPoint]bool)}
 	axes := [3]r3.Vec{cp.ref.U(), cp.ref.V(), cp.ref.N()}
 	for d := range 3 {
 		u, v := axes[(d+1)%3], axes[(d+2)%3]
 		frame, err := r3.NewFrame(cp.ref.Origin(), u, v)
 		if err != nil || frame.U() != u || frame.V() != v || frame.N() != axes[d] {
-			return breprecord.Payload{}, errCBMiss
+			return nil, errCBMiss
 		}
 		b.frames[d] = frame
 	}
+	return b, nil
+}
+
+// trimTarget returns the target's faces outside the tool's box, and records in b.traces the edges that bound the
+// target's material on each box face.
+func (b *boxCut) trimTarget(ctx context.Context, cp Pair) (breprecord.Payload, error) {
 	tube, err := cp.tool.tube()
 	if err != nil {
 		return breprecord.Payload{}, err
@@ -70,17 +103,6 @@ func crossBox(ctx context.Context, cp Pair) (breprecord.Payload, error) {
 	if err := b.closeEdges(); err != nil {
 		return breprecord.Payload{}, err
 	}
-	for side, edges := range b.traces {
-		if len(edges) == 0 {
-			continue
-		}
-		face, err := b.toolFace(side, edges)
-		if err != nil {
-			return breprecord.Payload{}, err
-		}
-		out.Faces = append(out.Faces, face)
-	}
-	out.AssignRoles()
 	return out, nil
 }
 
@@ -109,16 +131,34 @@ func (b *boxCut) trim(ctx context.Context, cp Pair, i int, out *breprecord.Paylo
 		tool := momentinput.Profile{Outer: rectLoop([]sectionrecord.Point2{
 			{U: lo[u], V: lo[v]}, {U: hi[u], V: lo[v]}, {U: hi[u], V: hi[v]}, {U: lo[u], V: hi[v]},
 		})}
+		var holes []sectionrecord.LoopRecord
+		if b.union {
+			if face.Region, holes, err = clearHoles(face.Region, lo[u], hi[u], lo[v], hi[v]); err != nil {
+				return err
+			}
+		}
 		regions, err := b.cutRegions(ctx, face.Region, tool)
 		if err != nil {
 			return err
+		}
+		if len(holes) != 0 {
+			if len(regions) != 1 {
+				return errCBMiss // which piece holds each hole is not decided here
+			}
+			regions[0].Holes = append(regions[0].Holes, holes...)
 		}
 		for _, region := range regions {
 			if err := b.collect(region, d, slab); err != nil {
 				return err
 			}
-			out.Faces = append(out.Faces, breprecord.Face{Frame: b.frames[d], Region: &region, Outward: face.Outward,
-				Z0: slab.Level, Z1: slab.Level, Sweep: face.Sweep})
+			next := breprecord.Face{Frame: b.frames[d], Region: &region, Outward: face.Outward,
+				Z0: slab.Level, Z1: slab.Level, Sweep: face.Sweep}
+			if b.union && f.Planar() && f.Sweep == (r3.Vec{}) && r.Sign[2] < 0 {
+				if next, err = b.against(next, d); err != nil {
+					return err
+				}
+			}
+			out.Faces = append(out.Faces, next)
 		}
 		return nil
 	}
@@ -190,6 +230,9 @@ func (b *boxCut) collect(region momentinput.Profile, d int, slab Slab) error {
 					continue
 				}
 				along := 3 - k - d
+				if b.union && (max(a[along], z[along]) < b.box.Lo[along] || min(a[along], z[along]) > b.box.Hi[along]) {
+					continue // an earlier union's notch in the same plane, clear of this box
+				}
 				for _, p := range []boxPoint{a, z} {
 					if p[along] < b.box.Lo[along] || p[along] > b.box.Hi[along] {
 						return errCBMiss
@@ -303,6 +346,9 @@ func (b *boxCut) closeEdges() error {
 	}
 	// A slot with every corner outside can pass right through the target.
 	// Its subsequent cap chamfer keeps the tighter bound of the ordinary cut.
+	if b.union {
+		return nil
+	}
 	for _, in := range inside {
 		if in {
 			return nil
@@ -355,6 +401,15 @@ func (b *boxCut) toolFace(side int, edges []boxSpan) (breprecord.Face, error) {
 	if p != start || len(points) < 4 {
 		return breprecord.Face{}, errCBMiss
 	}
+	region := momentinput.Profile{Outer: counterclockwise(points)}
+	if err := prismcells.AuditMergeSection(b.budget, prismrecord.Payload{Profile: region}, region); err != nil {
+		return breprecord.Face{}, err
+	}
+	return breprecord.Face{Frame: b.frames[d], Region: &region, Z0: start[d], Z1: start[d], Outward: side%2 == 0}, nil
+}
+
+// counterclockwise is the loop through a rectilinear walk's points, wound counterclockwise.
+func counterclockwise(points []sectionrecord.Point2) sectionrecord.LoopRecord {
 	// At the bottom left corner the counterclockwise walk goes right.
 	first := 0
 	for i, q := range points {
@@ -366,12 +421,9 @@ func (b *boxCut) toolFace(side int, edges []boxSpan) (breprecord.Face, error) {
 	if points[(first+1)%len(points)].U <= points[first].U {
 		slices.Reverse(points)
 	}
-	region := momentinput.Profile{}
+	var loop sectionrecord.LoopRecord
 	for i, a := range points {
-		region.Outer.Segments = append(region.Outer.Segments, sectionrecord.LineSeg{Start: a, End: points[(i+1)%len(points)], TEnd: 1})
+		loop.Segments = append(loop.Segments, sectionrecord.LineSeg{Start: a, End: points[(i+1)%len(points)], TEnd: 1})
 	}
-	if err := prismcells.AuditMergeSection(b.budget, prismrecord.Payload{Profile: region}, region); err != nil {
-		return breprecord.Face{}, err
-	}
-	return breprecord.Face{Frame: b.frames[d], Region: &region, Z0: start[d], Z1: start[d], Outward: side%2 == 0}, nil
+	return loop
 }

@@ -696,8 +696,9 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	var ceiling, partial, finer bool
 	hooks := booleanHooks(cfg)
 	hooks.ConfirmEmpty = confirmEmpty(d)
-	var mitre, blendOnMesh bool
+	var mitre, blendOnMesh, blendFirst bool
 	hooks.Partial, hooks.FinerMesh, hooks.MitreOnMesh, hooks.BlendOnMesh = &partial, &finer, &mitre, &blendOnMesh
+	hooks.BlendFirst = &blendFirst
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}
 	hooks.Inset = !cfg.matchingFaces && d.defersBoolean(ctx)
 	ofStored := false
@@ -717,6 +718,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 			result.keepMesh(ctx, op, a, b, ref, cfg)
 			result.spare.finer = finer || a.finerSpare() || b.finerSpare()
 			result.spare.blendOnMesh = blendOnMesh
+			result.spare.blendFirst = blendFirst || a.blendFirst() || b.blendFirst()
 			result.spare.notches = heldNotches(op, ownNode(result), a, b, mitre)
 		}
 	}

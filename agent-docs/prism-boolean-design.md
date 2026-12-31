@@ -3956,6 +3956,22 @@ Every tool face must be empty or have one simple loop touching the perimeter. It
 normal points into the tool. The ordinary BRep build sews the identical coordinate triples
 and owns closure, orientation and cavity assignment. Unresolved faces take the mesh path.
 
+**Corner union.** After the other routes of a `Union` miss, `CornerUnion` takes an operand with a face view (X) and an
+undisplaced rectangular prism (Y) that overlaps it at a corner or along an edge, such as a machined clevis body drawn as
+a bridge and two cheeks. Y may have holes: each hole's swept box must be apart from every face box of X and reach beyond
+all of them, which puts the hole outside X. X's faces are trimmed by Y's box as in "Box crossing a BRep edge", with two
+additions. A hole of a face of X that the box does not reach stays out of the cut and returns to the one region left. An
+edge of X in a box plane but wholly outside the box, such as an earlier union's notch, is not an edge of this cut. A face
+of Y on a box side that X reaches is the side's rectangle less X's patch, chained from the exact corner points; a face
+of Y that X does not reach, and every hole wall, passes unchanged. decad chains that
+outline itself rather than ask `sketch`: the rectangle and the patch share whole stretches of their outlines, which
+cancel exactly on recorded corner points, while `sketch`'s arrangement of the coincident loops does not classify them. A cap
+that is rebuilt keeps the sense of its sweep, its frame normal unchanged, so a rim beside it reads the same convexity as
+on the mesh (`brepgeom.Convex`). The pair may share a plane between faces that are
+apart, as two cheeks on one bridge do; a shared plane in contact and a shared cap plane miss. The route needs no corner
+of Y inside X. The result keeps the mesh Boolean as its second shape, and `Fillet` and `Chamfer` try that shape first,
+as for a blind pocket (`agent-docs/coplanar-contact-design.md` §29.15). Any miss takes the mesh path.
+
 **Flanked pockets open across an edge.** After the other placed Cut routes miss, a turned polygonal prism
 may enter an undisplaced BRep across its front and bottom. The plate has an XY reference at a Z offset,
 the tool sweeps along +X, and the YZ outline has one or more separated teeth. Above the global supporting
