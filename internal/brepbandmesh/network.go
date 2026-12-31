@@ -520,6 +520,11 @@ func (bc *Band) shiftTerminals(bp breprecord.Payload, btopo *breprecord.Topology
 		if !ok {
 			return fmt.Errorf(`%w: a shifted terminal's walk is not straight`, decaderr.ErrUnsupported)
 		}
+		// The columns run in walk order; a line drawn against its loop walks
+		// from End to Start.
+		if line.TStart > line.TEnd {
+			line.Start, line.End = line.End, line.Start
+		}
 		e, f := btopo.Embeds[b.Face], bp.Faces[b.Face]
 		tf, te := bp.Faces[t.Face], btopo.Embeds[t.Face]
 		atStart := te.Local(e.Canon(line.Start.U, line.Start.V, f.Z0))[2] == tf.Z0
