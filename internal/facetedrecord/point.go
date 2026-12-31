@@ -33,6 +33,25 @@ type PointSectionRecord struct {
 	SourceRoundIssued   float64                // station error published with the original point loft
 	SourceArcUpper      []float64              // per-cell source curve speed in world millimetres
 	SourceMatched       []float64              // per-cell parameter-matched source departure in world millimetres
+	Gaps                PointGaps              // what the area and volume bounds of the whole point loft are made of
+}
+
+// PointGaps is what parts a point loft from its held fan, piece by piece, for the slabs cut from it.
+type PointGaps struct {
+	// Wall bounds, for each wall facet, the difference between its area and that of the true wall over its chord.
+	Wall []float64
+	// Lean bounds, for the same facet, half the integral of |(c − A) × c' − (h − A) × h'| over the true curve c and the
+	// held chord h at equal parameters, or is +Inf.
+	Lean []float64
+	// Region bounds the area, in the far plane, between the true section and the station polygon.
+	Region float64
+	// Cone bounds the volume of the cone from the apex over that region.
+	Cone float64
+	// Lift bounds how far a held far vertex lies from its station's exact image in the far plane, and Swept the volume
+	// the held far cap and walls sweep over that move.
+	Lift, Swept float64
+	// Height is at least the distance from the apex to the far plane.
+	Height float64
 }
 
 // PointSectionSource names the live Sketch entities authenticated when the

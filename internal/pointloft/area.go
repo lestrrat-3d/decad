@@ -16,8 +16,8 @@ type coneLift struct {
 	// The stored U and V are an exact affine map that need not be a rigid one. It stretches a length of
 	// the section by at least shrink and at most stretch, and an area by at most jacobian.
 	shrink, stretch, jacobian float64
-	// The apex lies at least height from the section plane.
-	height float64
+	// The apex lies at least height and at most heightUpper from the section plane.
+	height, heightUpper float64
 }
 
 func newConeLift(plane sectionrecord.PlaneRecord, apex r3.Vec) coneLift {
@@ -40,11 +40,15 @@ func newConeLift(plane sectionrecord.PlaneRecord, apex r3.Vec) coneLift {
 		stretch:  intervaljet.Up(math.Sqrt(intervaljet.Up(1 + defect))),
 		jacobian: proofbound.CrossProductUpper(plane.U, plane.V),
 	}
+	lift.heightUpper = math.Inf(1)
 	normal := intervaljet.Cross3V(u, v)
 	dot := intervaljet.Dot3V(rise, normal)
 	length, ok := intervaljet.Dot3V(normal, normal).Sqrt()
 	if ok && length.Hi > 0 {
 		lift.height = max(0, intervaljet.Down(max(dot.Lo, -dot.Hi)/length.Hi))
+	}
+	if ok && length.Lo > 0 {
+		lift.heightUpper = intervaljet.Up(max(math.Abs(dot.Lo), math.Abs(dot.Hi)) / length.Lo)
 	}
 	return lift
 }
@@ -64,37 +68,62 @@ func newConeLift(plane sectionrecord.PlaneRecord, apex r3.Vec) coneLift {
 // most half a circle is at most sag·arc before the map. So T − S ≤ cone ≤ (T + S)/sqrt(1 − k²), and
 // |cone − T| ≤ (T·k² + S)/sqrt(1 − k²).
 //
+// A spline piece states sag at equal parameters: with c(t) the chord's point, e = curve − c and Δ the chord,
+// |e| ≤ sag and |e'| ≤ 2·sag (freeform.SpanMatchedDeltaUpper). F = (c + L e − A) × L(Δ + e') is N = (c − A) × LΔ, the
+// same all along the chord, plus (c + L e − A) × L e' + L e × LΔ. Divided by |N| ≥ height·shrink·|Δ| that rest is at
+// most the k above with 2·sag/|Δ| in place of theta/2, and reach longer by stretch·sag. chord is a lower bound on |Δ|.
+// ½∫(F − N) dt is ½∫L e × L(Δ + (Δ + e')) dt, at most the map's jacobian times sag·arc, so S stands.
+//
+// The second result bounds ½∫|F − H| dt for H = (h − A) × (b − a) over the held chord h, at equal parameters; an arc
+// is walked at one speed. |e'| is at most turn, 2·sag for a spline and arc·theta for an arc: its velocity leaves the
+// chord's direction by at most arc·theta/2, and arc − |Δ| ≤ arc·theta²/24 adds less than as much again. The held ends
+// add at most reach·endBound for the chord and arc·endBound/2 for its place.
+//
 // Every other piece answers ok false.
-func (l coneLift) wallAreaGap(seg sectionrecord.CurveSegment, apex, a, b r3.Vec, endBound, arc, sag float64) (float64, bool) {
+func (l coneLift) wallAreaGap(seg sectionrecord.CurveSegment, apex, a, b r3.Vec, endBound, chord, arc, sag float64, spline bool) (float64, float64, bool) {
 	rounding := proofbound.PerturbedTriangleAreaAllow(apex, a, b, endBound)
-	if _, line := seg.(sectionrecord.LineSeg); line {
-		return rounding, true
-	}
-	radius, ok := circularRadius(seg)
-	if !ok || !(l.height > 0) || !(l.shrink > 0) {
-		return 0, false
-	}
-	theta := intervaljet.Up(arc / radius)
-	if !(theta <= 3) { // under half a turn
-		return 0, false
-	}
 	reach := proofbound.AbsSumUpper(max(proofbound.DvLenUpper(proofbound.HeldDelta(a, apex)),
 		proofbound.DvLenUpper(proofbound.HeldDelta(b, apex))), endBound)
+	ends := proofbound.ProductUpper(endBound, proofbound.AbsSumUpper(reach, proofbound.ProductUpper(l.stretch, arc)))
+	if _, line := seg.(sectionrecord.LineSeg); line {
+		return rounding, ends, true
+	}
+	if !(l.height > 0) || !(l.shrink > 0) {
+		return 0, 0, false
+	}
+	theta, turn, ok := 0.0, 0.0, false
+	if spline {
+		// eta halves theta, and a spline's tangent may differ from its chord by 2·sag.
+		theta, turn, ok = intervaljet.Up(4*sag/chord), 2*sag, chord > 0
+	} else if radius, circular := circularRadius(seg); circular {
+		theta = intervaljet.Up(arc / radius)
+		turn = proofbound.ProductUpper(arc, theta)
+		ok = theta <= 3 // under half a turn
+	}
+	if !ok {
+		return 0, 0, false
+	}
+	if spline {
+		reach = proofbound.AbsSumUpper(reach, proofbound.ProductUpper(l.stretch, sag))
+	}
 	eta := proofbound.ProductUpper(l.stretch, proofbound.AbsSumUpper(
 		proofbound.ProductUpper(reach, 0.5*theta), proofbound.ProductUpper(l.stretch, sag)))
 	k := intervaljet.Up(eta / intervaljet.Down(l.height*l.shrink))
 	if !(k < 1) {
-		return 0, false
+		return 0, 0, false
 	}
 	square := proofbound.ProductUpper(k, k)
 	q := intervaljet.Down(math.Sqrt(max(0, intervaljet.Down(1-square))))
 	if !(q > 0) {
-		return 0, false
+		return 0, 0, false
 	}
 	chordTriangle := proofbound.PerturbedTriangleAreaUpper(apex, a, b, endBound)
 	segment := proofbound.ProductUpper(l.jacobian, proofbound.ProductUpper(sag, arc))
 	cone := intervaljet.Up(proofbound.AbsSumUpper(proofbound.ProductUpper(chordTriangle, square), segment) / q)
-	return proofbound.AbsSumUpper(rounding, cone), true
+	lean := proofbound.ProductUpper(proofbound.ProductUpper(0.5, l.stretch), proofbound.AbsSumUpper(
+		proofbound.ProductUpper(proofbound.AbsSumUpper(reach, proofbound.ProductUpper(l.stretch, sag)), turn),
+		proofbound.ProductUpper(l.stretch, proofbound.ProductUpper(sag, arc))))
+	return proofbound.AbsSumUpper(rounding, cone), proofbound.AbsSumUpper(ends, lean), true
 }
 
 // circularRadius is a positive lower bound on the radius of a circle or arc
@@ -125,6 +154,9 @@ func circularRadius(seg sectionrecord.CurveSegment) (float64, bool) {
 // there. A circular piece that turns by at most half a circle (sag ≤ radius)
 // lies on one side of its chord and within sag of it, so that region sits in a
 // rectangle of the chord's length by sag; the chord is no longer than arc.
+// A spline cell lies in what the segments from chord to curve at equal parameters
+// sweep. Such a segment is at most min(t, 1−t)·2·sag long and its points move no
+// faster than arc, so the sweep covers at most half of sag·arc.
 // Second, what lies between those chords and the chords through the held
 // stations. Each held station is within round of its exact one, and of both
 // ends of a connector where two segments meet, so it is inside the tube
@@ -134,11 +166,15 @@ func circularRadius(seg sectionrecord.CurveSegment) (float64, bool) {
 // The point loft is the cone over this section from the apex, so the volume the
 // two solids disagree on is at most this area, mapped to the plane, times a
 // third of the apex's distance from it.
-func chordRegionArea(segments []sectionrecord.CurveSegment, cellSegment []int, arc, sag []float64,
+func chordRegionArea(segments []sectionrecord.CurveSegment, spline []bool, cellSegment []int, arc, sag []float64,
 	round, perimeter float64) (float64, bool) {
 	area := proofbound.SectionDisplacementArea(round, len(cellSegment), perimeter)
 	for j, i := range cellSegment {
 		if _, line := segments[i].(sectionrecord.LineSeg); line {
+			continue
+		}
+		if spline[i] {
+			area = proofbound.AbsSumUpper(area, proofbound.ProductUpper(proofbound.ProductUpper(0.5, sag[j]), arc[j]))
 			continue
 		}
 		radius, ok := circularRadius(segments[i])

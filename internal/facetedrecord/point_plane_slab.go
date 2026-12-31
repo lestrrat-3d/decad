@@ -137,6 +137,19 @@ func BuildPointPlaneSlab(ctx context.Context, env topo.Env,
 	trueUpper := proofbound.ProductUpper(trueArea,
 		proofbound.AbsSumUpper(1, proofbound.ProductUpper(2, capStretch)))
 	areaSlack := proofbound.AbsSumUpper(trueUpper, areaRound)
+	bordersInSlack := false
+	if volume, area, ok := slabGaps(base, record.Lower, record.Upper); ok {
+		volumeGap = min(volumeGap, proofbound.AbsSumUpper(volume, proofbound.SweptVolumeAllow(round, areaRound)))
+		// A held cap corner is its station's image, off it by the lift and the rounding.
+		corner := proofbound.AbsSumUpper(proofbound.ProductUpper(stretch, base.PointSection.Gaps.Lift), round)
+		for _, tri := range triangles {
+			area = proofbound.AbsSumUpper(area, proofbound.PerturbedTriangleAreaAllow(
+				vertices[tri[0]], vertices[tri[1]], vertices[tri[2]], corner))
+		}
+		if area < areaSlack {
+			areaSlack, bordersInSlack = area, true
+		}
+	}
 	if proofbound.IsNonFinite(volumeGap) || proofbound.IsNonFinite(areaSlack) {
 		return nil, fmt.Errorf("%w: planar split has no finite occupied-volume or area proof", decaderr.ErrUnsupported)
 	}
@@ -149,8 +162,9 @@ func BuildPointPlaneSlab(ctx context.Context, env topo.Env,
 		Verts: vertices, Tris: triangles, Src: sources, Groups: groups,
 		VertexBound: vertexBounds, MeshBound: meshBound,
 		VolSymDiff: volumeGap, AreaSlack: areaSlack,
-		DPair: base.DPair, Xform: r3.Identity(), PointPlane: &recordCopy,
+		DPair: min(base.DPair, SourceDiameterUpper(vertices, meshBound)), Xform: r3.Identity(), PointPlane: &recordCopy,
 		PointPlaneCapDisplacement: meshBound,
 		PointPlaneSourceEligible:  true,
+		BordersInSlack:            bordersInSlack,
 	})
 }
