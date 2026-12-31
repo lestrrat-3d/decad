@@ -538,6 +538,7 @@ func mouthEdge(alloc topo.Alloc, frame axes, scale float64, radius iv, cut Cut, 
 	return topobuild.NewEdge(alloc, topo.Edge{
 		Convex:          convex,
 		LengthUnbounded: true,
+		LengthLater:     laterLength(radius, cut),
 		Curve:           surfacegeom.CylinderCrossing3{Shaft: shaft, Bore: bore, Far: far, Bound: units.Millimeters(departure)},
 		Start:           v, End: v,
 		Faces: []*topo.Face{wall, face},

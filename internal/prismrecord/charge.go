@@ -62,5 +62,14 @@ func ChargeBodyAreas(body *topo.Body, c massmoment.MapCharge) {
 	}
 	for _, e := range topobuild.Edges(body) {
 		e.LengthBound = c.LengthBound(e.Length, e.LengthBound)
+		if later := e.LengthLater; later != nil {
+			e.LengthLater = func() (proofbound.BoundedScalar, bool) {
+				length, ok := later()
+				if ok {
+					length.Bound = c.LengthBound(length.Value, length.Bound)
+				}
+				return length, ok
+			}
+		}
 	}
 }
