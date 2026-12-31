@@ -301,6 +301,11 @@ func collinearOverlap(a, b, end, other pt2) bool {
 // their own: such a sliver is exact in the plane but can fold when a later
 // placement rounds its vertices.
 func earClip(ps []pt2, poly []int) ([][3]int, error) {
+	return earClipFrom(ps, poly, earGridMin)
+}
+
+// earClipFrom is earClip with the fewest corners it reads through an earGrid. Every gridMin gives the same result.
+func earClipFrom(ps []pt2, poly []int, gridMin int) ([][3]int, error) {
 	n := len(poly)
 	if n <= 3 {
 		return earClipLast(ps, poly, make([][3]int, 0, n))
@@ -313,6 +318,9 @@ func earClip(ps []pt2, poly []int) ([][3]int, error) {
 		prev[i], next[i], alive[i] = (i+n-1)%n, (i+1)%n, true
 	}
 	ring := &earRing{ps: ps, poly: poly, prev: prev, next: next, alive: alive}
+	if n >= gridMin {
+		ring.grid = newEarGrid(ps, poly)
+	}
 	tris := make([][3]int, 0, n)
 	// version[i] counts the changes to slot i's triangle. A heap or parked entry is current only when its version is.
 	version := make([]int, n)
@@ -357,6 +365,9 @@ func earClip(ps []pt2, poly []int) ([][3]int, error) {
 		tris = append(tris, [3]int{poly[p], poly[clip], poly[q]})
 		alive[clip] = false
 		next[p], prev[q] = q, p
+		if ring.grid != nil {
+			ring.grid.drop(clip, ps[poly[clip]])
+		}
 		// The ears the clipped slot blocked may be free now; the heap decides again when it reaches them.
 		for _, e := range waiting[clip] {
 			if alive[e.at] && e.version == version[e.at] {
@@ -444,29 +455,56 @@ type earRing struct {
 	poly       []int
 	prev, next []int
 	alive      []bool
+	// grid holds the slots still in the ring by place, or is nil where blocker scans them all.
+	grid *earGrid
 }
 
-// blocker returns the first slot, in ring order, that earBlocked finds in the triangle of the ear at slot at, or -1
-// when none does. It applies earBlocked's tests to the same vertices in the same order.
+// blocker returns a slot that earBlocked finds in the triangle of the ear at slot at, or -1 when none does. It applies
+// earBlocked's tests. Which of several blockers it returns does not change earClip's result: an ear parks on one and is
+// read again once that one leaves the ring, so it becomes free only when the last of its blockers has left.
 func (r *earRing) blocker(at int) int {
 	ps, poly := r.ps, r.poly
 	a, b, c := ps[poly[r.prev[at]]], ps[poly[at]], ps[poly[r.next[at]]]
 	finite := finitePt(a) && finitePt(b) && finitePt(c)
 	minU, maxU := math.Min(a.u, math.Min(b.u, c.u)), math.Max(a.u, math.Max(b.u, c.u))
 	minW, maxW := math.Min(a.w, math.Min(b.w, c.w)), math.Max(a.w, math.Max(b.w, c.w))
+	blocks := func(p pt2) bool {
+		if samePt(p, a) || samePt(p, b) || samePt(p, c) {
+			return false
+		}
+		return orient(a, b, p) >= 0 && orient(b, c, p) >= 0 && orient(c, a, p) >= 0
+	}
+	if g := r.grid; g != nil {
+		left, right := g.column(minU), g.column(maxU)
+		bottom, top := g.row(minW), g.row(maxW)
+		// A box over that many cells is read faster by the scan of the ring. The grid holds finite points alone.
+		if (right-left+1)*(top-bottom+1) <= len(poly)/4 {
+			for row := bottom; row <= top; row++ {
+				for cell := row*g.nu + left; cell <= row*g.nu+right; cell++ {
+					for _, v := range g.items[g.start[cell]:g.end[cell]] {
+						p := ps[poly[v]]
+						if p.u < minU || p.u > maxU || p.w < minW || p.w > maxW {
+							continue
+						}
+						if blocks(p) {
+							return int(v)
+						}
+					}
+				}
+			}
+			return -1
+		}
+	}
 	for v := range r.alive {
 		if !r.alive[v] {
 			continue
 		}
 		p := ps[poly[v]]
-		if samePt(p, a) || samePt(p, b) || samePt(p, c) {
-			continue
-		}
 		// Keep non-finite points on the exact-predicate path. The box proof only holds for finite coordinates.
 		if finite && finitePt(p) && (p.u < minU || p.u > maxU || p.w < minW || p.w > maxW) {
 			continue
 		}
-		if orient(a, b, p) >= 0 && orient(b, c, p) >= 0 && orient(c, a, p) >= 0 {
+		if blocks(p) {
 			return v
 		}
 	}
