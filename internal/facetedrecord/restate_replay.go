@@ -105,7 +105,7 @@ func restateReplay(ctx context.Context, body *topo.Body, fp Payload, chord float
 		return nil, err
 	}
 	m := &topo.Mesh{Vertices: fp.Verts, Triangles: fp.Tris, AreaSlack: fp.AreaSlack,
-		VolSymDiff: fp.VolSymDiff, Summed: fp.Summed, SymDiffOK: true, Source: sources,
+		VolSymDiff: fp.VolSymDiff, Reached: fp.Reached, SymDiffOK: true, Source: sources,
 		VertexBound: append([]float64(nil), fp.VertexBound...)}
 	if table {
 		var err error

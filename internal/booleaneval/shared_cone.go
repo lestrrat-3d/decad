@@ -239,7 +239,7 @@ func ordinaryVolumeError(ctx context.Context, a, b *topo.Body, meshes OperandMes
 		if err != nil {
 			return 0, err
 		}
-		sum += m.SummedSymDiff()
+		sum += m.VolSymDiff
 	}
 	return sum, nil
 }
@@ -335,7 +335,7 @@ func separateSharedCones(ctx context.Context, op meshbool.OperationKind, ma, mb 
 	if len(moves) == 0 {
 		return nil, errShiftDeclined
 	}
-	out, err := chargeMoved(budget, mb, moves, ma.SummedSymDiff(), ordinary)
+	out, err := chargeMoved(budget, mb, moves, ma.VolSymDiff, ordinary)
 	if err != nil {
 		return nil, err
 	}

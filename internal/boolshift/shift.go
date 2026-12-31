@@ -445,7 +445,7 @@ func shiftOperandMeshCore(ctx context.Context, m *topo.Mesh, pc Pieces, shifts m
 	}
 	next.AreaSlack = proofbound.AbsSumUpper(m.AreaSlack, areaRound, grown, proofbound.ProductUpper(widest, m.AreaSlack))
 	next.VolSymDiff = proofbound.AbsSumUpper(m.VolSymDiff, volume)
-	next.Summed = topo.NewSummedError(proofbound.AbsSumUpper(m.SummedSymDiff(), volume), next.VolSymDiff)
+	next.Reached = topo.NewReachedError(proofbound.AbsSumUpper(m.ReachedSymDiff(), volume), next.VolSymDiff)
 	if proofbound.IsNonFinite(next.AreaSlack) || proofbound.IsNonFinite(next.VolSymDiff) {
 		return nil, nil, 0, ErrShiftDeclined
 	}

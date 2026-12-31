@@ -80,19 +80,13 @@ func RefinedView(ctx context.Context, a *topo.Body, meshes OperandMesher, refine
 		Groups:      groups,
 		MeshBound:   facetproof.FacetBoundMax(m.Triangles, vertexBound),
 		VolSymDiff:  sym,
-		Summed:      m.Summed,
+		Reached:     m.Reached,
 		AreaSlack:   m.AreaSlack,
 		DPair:       dPair,
 		Xform:       r3.Identity(),
 	}
 	payload.BindWide(a.Wide)
-	if e := m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff); e != nil {
-		payload.Located = e.Moved(payload.Verts, payload.Tris, sym, 0)
-		// The view is a faceted record, which no longer says that a's own mesh proves its box.
-		if whole := enclosure(a, e, topo.BoxOf(m.Vertices...).Grown(m.Bound)); whole != nil {
-			payload.Located.Enclosing(*whole)
-		}
-	}
+	payload.Located = m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff).Moved(payload.Verts, payload.Tris, sym, 0)
 	payload.BindLateWide(a.LateWide)
 	audit, err := facetproof.AuditFacetedMesh(ctx, payload.Verts, payload.Tris)
 	if err != nil {

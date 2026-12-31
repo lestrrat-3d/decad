@@ -63,8 +63,8 @@ type Mesh struct {
 	// (agent-docs/surface-design.md §10), so SymDiffOK stays false permanently and
 	// VolSymDiff stays zero.
 	VolSymDiff float64
-	// Summed is the plain sum of operand errors behind VolSymDiff where a Boolean stated less (SummedSymDiff).
-	Summed SummedError
+	// Reached is a smaller proven figure for the same error, where a Boolean has one (ReachedSymDiff).
+	Reached ReachedError
 	// Located says where the error VolSymDiff bounds lies, or is nil. Read it
 	// through LocatedError.Of.
 	Located *LocatedError
@@ -218,46 +218,34 @@ type TessEntry struct {
 	Checks []*HeldCheck
 }
 
-// SummedError is the plain sum of the operands' volume errors, kept beside the smaller figure a Boolean states where less
-// of them can reach its result. Its zero value says that there is no larger sum.
-type SummedError struct {
-	sum float64
-	of  float64 // the figure sum was stated beside
+// ReachedError is a proven bound on a mesh's volume error below its VolSymDiff: the part of the operands' errors that can
+// reach a Boolean's result. Only the published volume reads it (Body.ReadVolume), directly or through a later Boolean's
+// own figure. Every centroid, area and later operation starts from VolSymDiff, so code that drops it only loses the gain.
+// Its zero value states nothing.
+type ReachedError struct {
+	less float64
+	of   float64 // the VolSymDiff less was stated beside
 }
 
-// NewSummedError is sum beside the stated figure of.
-func NewSummedError(sum, of float64) SummedError {
-	if !(sum > of) {
-		return SummedError{}
+// NewReachedError is less beside the VolSymDiff of.
+func NewReachedError(less, of float64) ReachedError {
+	if !(less < of) {
+		return ReachedError{}
 	}
-	return SummedError{sum: sum, of: of}
+	return ReachedError{less: less, of: of}
 }
 
-// Beside is the plain sum for a mesh that states volSymDiff: the sum itself for the figure it was stated beside. What an
-// operation has added to that figure since joins the sum too.
-func (s SummedError) Beside(volSymDiff float64) float64 {
+// Of is the smaller figure for a mesh that states volSymDiff. What an operation has added to VolSymDiff since joins it.
+func (r ReachedError) Of(volSymDiff float64) float64 {
 	switch {
-	case !(s.sum > s.of) || volSymDiff < s.of:
+	case !(r.less < r.of) || volSymDiff < r.of:
 		return volSymDiff
-	case volSymDiff == s.of:
-		return s.sum
+	case volSymDiff == r.of:
+		return r.less
 	default:
-		return proofbound.AbsSumUpper(s.sum, proofbound.UpRound(volSymDiff-s.of))
+		return min(volSymDiff, proofbound.AbsSumUpper(r.less, proofbound.UpRound(volSymDiff-r.of)))
 	}
 }
 
-// Unnarrowed is at least the volume bound of a body that states volSymDiff had it stated the plain sum. bound is its
-// bound. A reading that is skipped where the volume gains nothing compares with this, so that a smaller volSymDiff does
-// not also skip the centroid read with it.
-func (s SummedError) Unnarrowed(bound, volSymDiff float64) float64 {
-	sum := s.Beside(volSymDiff)
-	if !(sum > volSymDiff) {
-		return bound
-	}
-	// The factor covers the last places in which the sums were rounded.
-	return proofbound.ProductUpper(1+0x1p-48, proofbound.AbsSumUpper(bound, proofbound.UpRound(sum-volSymDiff)))
-}
-
-// SummedSymDiff is VolSymDiff as a plain sum of the operands' errors states it. The shared-cone join weighs its move
-// against this figure, so the smaller one declines no join.
-func (m *Mesh) SummedSymDiff() float64 { return m.Summed.Beside(m.VolSymDiff) }
+// ReachedSymDiff is the smaller figure for m's volume error, or VolSymDiff where there is none.
+func (m *Mesh) ReachedSymDiff() float64 { return m.Reached.Of(m.VolSymDiff) }

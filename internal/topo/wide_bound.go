@@ -71,10 +71,14 @@ func (b *Body) solidRead(ctx context.Context) SolidReading {
 	return *b.SolidRead
 }
 
-// PublishedVolume is the volume reading b publishes: the held one, unless b has a SolidReading of it.
+// PublishedVolume is the volume reading b publishes: the held one, unless b has a ReadVolume or a SolidReading
+// of it.
 func (b *Body) PublishedVolume(ctx context.Context) measurement.Measurement {
 	if v := b.solidRead(ctx).Volume; v != nil {
 		return *v
+	}
+	if b.ReadVolume != nil && b.StatedWide(ctx) == nil {
+		return *b.ReadVolume
 	}
 	return b.Volume
 }

@@ -81,7 +81,7 @@ func TiltedCut(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, 
 		AreaSlack:  proofbound.AbsSumUpper(ma.AreaSlack, mesh.AreaSlack),
 		DPair:      diameter, Xform: r3.Identity(), BooleanSimilaritySource: true,
 	}
-	payload.Summed = topo.NewSummedError(proofbound.AbsSumUpper(ma.SummedSymDiff(), swept), payload.VolSymDiff)
+	payload.Reached = topo.NewReachedError(proofbound.AbsSumUpper(ma.ReachedSymDiff(), swept), payload.VolSymDiff)
 	// The plane is exact, so the piece occupies other points than the true one only where the target's mesh differs from the target.
 	budget := proofbound.NewWorkBudget(ctx)
 	box, err := heldBox(budget, ma)
@@ -94,10 +94,6 @@ func TiltedCut(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, 
 			return Evaluation{}, false, err
 		}
 		payload.Located = topo.NewLocatedError(payload.Verts, payload.Tris, payload.VolSymDiff, cells, proofbound.AbsSumUpper(rest, swept))
-		// The piece lies in the target.
-		if whole := enclosure(a, held, box); whole != nil && payload.Located != nil {
-			payload.Located.Enclosing(whole.With(topo.BoxOf(payload.Verts...)))
-		}
 	}
 	volume, bound, exact, err := VolumeReading(ctx, audit, payload.VolSymDiff)
 	if err != nil {

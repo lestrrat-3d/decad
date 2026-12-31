@@ -30,8 +30,6 @@ var ErrDisagree = errors.New("two readings of one body disagree")
 type Reading struct {
 	Volume   measurement.Measurement
 	Centroid measurement.VecMeasurement
-	// VolumeOnly says that Centroid is not proven and is not to be read.
-	VolumeOnly bool
 }
 
 // Held is one closed oriented mesh.
@@ -58,12 +56,9 @@ type Source struct {
 // So V(C) is the held result's volume plus, over the Sources, the true volume
 // less the held one, within near, the Sources' own bounds and round, the volume
 // the held result's rounding swept. First moments about any point obey the same
-// sum, with every error volume at most as far from that point as the farthest
-// corner of box.
+// sum, with every error volume at most reach from that point.
 //
-// box holds the held operands and result and every point where the true shared
-// solid and the held one differ. A held box alone does not: both meshes can have
-// lost one true lump. Without such a box only the volume is proven. ok is false when no
+// box holds the true and held operands and result. ok is false when no
 // finite reading follows.
 func Boolean(ctx context.Context, sources []Source, result Held, near, round float64, box topo.Box) (Reading, bool, error) {
 	if len(sources) == 0 {
@@ -261,15 +256,14 @@ func read(volume, slack *big.Rat, moment [3]*big.Rat, momentSlack *big.Rat, abou
 	return newReading(v, dv, c, dc), true, nil
 }
 
-// gain is the most of its present size an area's bound may keep when a reading
-// replaces another. Two readings of one body state values up to both bounds
-// apart, so moving to one that is no tighter in effect would make the change
-// between a body and the next one built from it look larger than it is.
+// gain is the most of its present size a bound may keep when a reading replaces
+// another. Two readings of one body state values up to both bounds apart, so
+// moving to one that is no tighter in effect would make the change between a body
+// and the next one built from it look larger than it is.
 const gain = 63.0 / 64
 
 // Tighter replaces the volume and the centroid of body, each on its own, by r's
-// where r's bound is smaller. It takes no smaller gain: the published bound is then the smaller of the two, so
-// a body whose mesh bound shrinks never publishes a wider one. Two intervals of one quantity that do not meet are
+// where r's bound is smaller by the factor gain. Two intervals of one quantity that do not meet are
 // ErrDisagree, and body is left unchanged.
 func Tighter(body *topo.Body, r Reading) error {
 	v, held := r.Volume, body.Volume
@@ -277,21 +271,15 @@ func Tighter(body *topo.Body, r Reading) error {
 	if gap.Abs(gap).Cmp(sum(v.Bound.Base(), held.Bound.Base())) > 0 {
 		return fmt.Errorf("%w: %w: the volume", decaderr.ErrUnsupported, ErrDisagree)
 	}
-	if r.VolumeOnly {
-		if v.Bound.Base() < held.Bound.Base() {
-			body.Volume = v
-		}
-		return nil
-	}
 	c, own := r.Centroid, body.Centroid
 	apart := sum(c.Bound.Base(), own.Bound.Base())
 	if d := proof.DvDot(proofbound.HeldDelta(c.Value, own.Value), proofbound.HeldDelta(c.Value, own.Value)); d.Rat().Cmp(apart.Mul(apart, apart)) > 0 {
 		return fmt.Errorf("%w: %w: the centroid", decaderr.ErrUnsupported, ErrDisagree)
 	}
-	if v.Bound.Base() < held.Bound.Base() {
+	if v.Bound.Base() < gain*held.Bound.Base() {
 		body.Volume = v
 	}
-	if c.Bound.Base() < own.Bound.Base() {
+	if c.Bound.Base() < gain*own.Bound.Base() {
 		body.Centroid = c
 	}
 	return nil

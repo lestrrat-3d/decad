@@ -143,6 +143,9 @@ type Body struct {
 	// ReadArea is a proven reading of the same area with a tighter bound, or nil. Only PublishedArea reads it: every
 	// operation, every copy and every other verdict of the body starts from Area.
 	ReadArea *measurement.Measurement
+	// ReadVolume is a proven reading of the same volume with a tighter bound, or nil. Only PublishedVolume reads it: every
+	// operation, every copy and the centroid start from Volume.
+	ReadVolume *measurement.Measurement
 	// SolidRead holds readings of the true solid that do not come from the held mesh, or nil. Only the published
 	// readings read them: every operation and copy starts from Volume, Area and Bounds, which state the held mesh.
 	SolidRead *SolidReading

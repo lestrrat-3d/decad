@@ -141,18 +141,15 @@ func areaOperand(body *topo.Body, m *topo.Mesh, bm *meshbool.BoolMesh, box topo.
 // locatedPair is what the volume errors of two operand meshes give a Boolean
 // (agent-docs/evaluator-design.md §9 "Mass from the operands"): the errors of
 // both located for the result, and near, the part of them that can change the
-// volume the operands share, from the places proven for them. least and every mass reading charge near.
+// volume the operands share. box holds both operands, held and true.
 type locatedPair struct {
 	cells []topo.ErrorCell
 	rest  float64
 	near  float64
-	// least bounds the symmetric difference of the held and the true result, from the places proven for the errors.
-	least float64
-	// box holds both held operands and, where placed is set, every point where the true shared solid and the held one differ.
-	box    topo.Box
-	placed bool
-	// whole holds the true result, or is nil where nothing proves such a box.
-	whole *topo.Box
+	// reached bounds the symmetric difference of the held result and the true one from the places proven for the errors
+	// (reachedSymDiff). Only the published volume reads it.
+	reached float64
+	box     topo.Box
 }
 
 // locatePair reads the located errors of ma and mb. An error of one operand
@@ -168,13 +165,19 @@ func locatePair(budget *proofbound.WorkBudget, op meshbool.OperationKind, a, b *
 		return locatedPair{}, err
 	}
 	ea, eb := locatedError(a, ma, boxA), locatedError(b, mb, boxB)
-	if err := budget.SpendWork(2 * uint64(len(ea.Cells)+len(eb.Cells))); err != nil {
+	inB, err := ea.Within(budget, boxB)
+	if err != nil {
 		return locatedPair{}, err
 	}
-	wholeA, wholeB := enclosure(a, ea, boxA), enclosure(b, eb, boxB)
-	near := sharedSymDiff(ea, eb, boxA, boxB, wholeA, wholeB)
-	out := locatedPair{near: near, least: provenSymDiff(op, ma.VolSymDiff, near, eb, boxA, round), box: boxA.With(boxB)}
-	out.enclose(op, wholeA, wholeB)
+	inA, err := eb.Within(budget, boxA)
+	if err != nil {
+		return locatedPair{}, err
+	}
+	if err := budget.SpendWork(uint64(len(ea.Cells) + len(eb.Cells))); err != nil {
+		return locatedPair{}, err
+	}
+	out := locatedPair{near: proofbound.AbsSumUpper(inA, inB),
+		reached: reachedSymDiff(op, ma.ReachedSymDiff(), mb.ReachedSymDiff(), ea, eb, boxA, boxB, round)}
 	ca, restA := recorded(ea, a, ma, boxA)
 	cb, restB := recorded(eb, b, mb, boxB)
 	out.rest = proofbound.AbsSumUpper(restA, restB)
@@ -182,81 +185,48 @@ func locatePair(budget *proofbound.WorkBudget, op meshbool.OperationKind, a, b *
 	if out.cells, err = topo.MergeCells(budget, out.cells); err != nil {
 		return locatedPair{}, err
 	}
+	out.box = boxA.With(boxB)
 	return out, nil
 }
 
-// enclose states box, placed and whole from the operands' enclosures. The true shared solid lies in both true operands, and the held one in
-// both held ones, so a point where they differ lies in both enclosures. One enclosure is therefore enough for it. A Cut's
-// result lies in its target.
-func (p *locatedPair) enclose(op meshbool.OperationKind, wholeA, wholeB *topo.Box) {
-	shared := wholeA
-	switch {
-	case wholeA != nil && wholeB != nil:
-		shared = nil
-		if common, meet := wholeA.Common(*wholeB); meet {
-			shared = &common
-		}
-	case wholeB != nil:
-		shared = wholeB
-	}
-	p.placed = wholeA != nil || wholeB != nil
-	if shared != nil {
-		p.box = p.box.With(*shared)
-	}
-	switch op {
-	case meshbool.OpCut:
-		p.whole = wholeA
-	case meshbool.OpIntersect:
-		p.whole = shared
-	case meshbool.OpUnion:
-		if wholeA != nil && wholeB != nil {
-			both := wholeA.With(*wholeB)
-			p.whole = &both
-		}
-	}
-}
-
-// enclosure is a box proven to hold body and its mesh, whose error record is e, or nil. box is heldBox of that mesh, which is such a
-// box for an analytic body (wholeError).
-func enclosure(body *topo.Body, e *topo.LocatedError, box topo.Box) *topo.Box {
-	if _, faceted := body.Payload.(facetedrecord.Payload); !faceted {
-		return &box
-	}
-	if whole, ok := e.Enclosure(box); ok {
-		return &whole
-	}
-	return nil
-}
-
-// sharedSymDiff bounds the volume where the operands' true shared solid A∩B and the held one A′∩B′ differ. That is in
-// E_A∩B and in E_B∩A′, and as well in E_B∩A and in E_A∩B′ (provenSymDiff). B itself lies in B′ and E_B,
-// and in wholeB where that is set. A′ and B′ lie in boxA and boxB.
-func sharedSymDiff(ea, eb *topo.LocatedError, boxA, boxB topo.Box, wholeA, wholeB *topo.Box) float64 {
-	// The parts of E_B with no proven cell are in the second term whole, so the first may leave them out.
-	return min(proofbound.AbsSumUpper(eb.WithinProven(boxA, nil, nil), ea.WithinProven(boxB, eb, wholeB)),
-		proofbound.AbsSumUpper(eb.WithinProven(boxA, ea, wholeA), ea.WithinProven(boxB, nil, nil)))
-}
-
-// provenSymDiff bounds the symmetric difference of a Boolean's held solid and its true one, or is +Inf where the operands'
-// own sum is the bound, as for a Union (agent-docs/evaluator-design.md §9 "Held result"). A′ and B′ are the held meshes, A
-// and B the true operands, and E_A and E_B their errors, symA bounding E_A's volume. shared is sharedSymDiff.
+// reachedSymDiff bounds the symmetric difference of a Boolean's held solid and its true one, or is +Inf where the
+// operands' own sum is the bound, as for a Union (agent-docs/evaluator-design.md §9 "Held result"). A′ and B′ are the held
+// meshes, A and B the true operands, and E_A and E_B their errors, whose volumes symA and symB bound.
 //
 // Outside E_A, a point is in A exactly when it is in A′. So A−B and A′−B′ differ only in E_A and in E_B∩A′, and A∩B and
 // A′∩B′ only in E_A∩B and in E_B∩A′. B itself lies in B′ and E_B. No box has to hold a true operand: what a mesh misses is
 // in its error, whose cells say where.
-func provenSymDiff(op meshbool.OperationKind, symA, shared float64, eb *topo.LocatedError, boxA topo.Box, round float64) float64 {
+func reachedSymDiff(op meshbool.OperationKind, symA, symB float64, ea, eb *topo.LocatedError, boxA, boxB topo.Box, round float64) float64 {
+	inA := min(symB, eb.WithinProven(boxA, nil))
 	switch op {
 	case meshbool.OpCut:
-		return proofbound.AbsSumUpper(symA, eb.WithinProven(boxA, nil, nil), round)
+		return proofbound.AbsSumUpper(symA, inA, round)
 	case meshbool.OpIntersect:
-		return proofbound.AbsSumUpper(shared, round)
+		// The parts of E_B with no proven cell are in inA whole, unless symB is: then all of E_B is. So the first term may
+		// leave them out.
+		return proofbound.AbsSumUpper(min(symA, ea.WithinProven(boxB, eb)), inA, round)
 	default:
 		return math.Inf(1)
 	}
 }
 
-// heldBox is the box of the mesh grown by its bound. It holds the true body too, but for a lump that a faceted body's mesh
-// lost (enclosure).
+// PublishVolume makes the volume read with the errors that can reach the result the one body publishes, where its bound is
+// below body's own (topo.Body.ReadVolume). body's own volume and its centroid stay what the mesh and the operands'
+// readings give, so this refuses nothing. Call it once body.Volume is final.
+func (ev *Evaluation) PublishVolume(body *topo.Body) {
+	fp, ok := body.Payload.(facetedrecord.Payload)
+	if !ok || ev.VolumeRat == nil {
+		return
+	}
+	bound := proofbound.AbsSumUpper(fp.Reached.Of(fp.VolSymDiff), proofbound.RatAbsDiff(ev.VolumeRat, ev.Volume))
+	if bound < body.Volume.Bound.Base() {
+		read := measurement.CubicMillimeters(ev.Volume, bound)
+		body.ReadVolume = &read
+	}
+}
+
+// heldBox is a box holding both the mesh and the true body, whose boundary lies
+// within Bound of the mesh.
 func heldBox(budget *proofbound.WorkBudget, m *topo.Mesh) (topo.Box, error) {
 	if err := budget.SpendWork(uint64(len(m.Vertices))); err != nil {
 		return topo.Box{}, err
@@ -322,6 +292,5 @@ func (p locatedPair) mass(ctx context.Context, op meshbool.OperationKind, a, b *
 	if err != nil || !ok {
 		return nil, err
 	}
-	r.VolumeOnly = !p.placed
 	return &r, nil
 }

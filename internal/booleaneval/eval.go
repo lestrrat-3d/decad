@@ -1473,22 +1473,17 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	// read (agent-docs/evaluator-design.md §9 "Area beside a coplanar contact"). That read is extra, so under a
 	// carried work budget it is left out: its steps could run out what a later step needs.
 	flush := standing && coplanarKeys != nil && op != meshbool.OpIntersect && proofbound.CarriedWork(ctx) == nil
+	reached, _ := booleanProofBounds(ma.ReachedSymDiff(), mb.ReachedSymDiff(), roundVol, 0, 0, 0)
 	var pair locatedPair
 	if located {
 		pair, err = locatePair(proofbound.NewWorkBudget(ctx), op, a, b, ma, mb, roundVol)
 		if err != nil {
 			return Evaluation{}, err
 		}
-		// Less of an operand's error can reach a Cut's or an Intersect's volume than the sum holds.
-		volSymDiff = min(volSymDiff, pair.least)
-		payload.VolSymDiff = volSymDiff
 		payload.Located = topo.NewLocatedError(payload.Verts, payload.Tris, volSymDiff, pair.cells, proofbound.AbsSumUpper(pair.rest, roundVol))
-		if pair.whole != nil && payload.Located != nil {
-			payload.Located.Enclosing(pair.whole.With(topo.BoxOf(payload.Verts...)))
-		}
+		reached = min(reached, pair.reached)
 	}
-	summed, _ := booleanProofBounds(ma.SummedSymDiff(), mb.SummedSymDiff(), roundVol, 0, 0, 0)
-	payload.Summed = topo.NewSummedError(summed, volSymDiff)
+	payload.Reached = topo.NewReachedError(reached, volSymDiff)
 	if surface > 0 {
 		payload.BindBoundary(proofbound.AbsSumUpper(surface, stitched.Move))
 	}
@@ -1655,9 +1650,8 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if located {
 		held := heldmass.Held{Verts: payload.Verts, Tris: payload.Tris, Same: payload.Settled.SameOf(ma.Vertices, ma.Triangles)}
 		moved := payload.MeshBound
-		unnarrowed := payload.Summed.Unnarrowed(volumeBound, payload.VolSymDiff)
 		ev.mass = func(ctx context.Context) (*heldmass.Reading, error) {
-			return pair.mass(ctx, op, a, b, ma, mb, held, roundVol, moved, unnarrowed)
+			return pair.mass(ctx, op, a, b, ma, mb, held, roundVol, moved, volumeBound)
 		}
 	}
 	if hasShifts {

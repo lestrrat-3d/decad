@@ -2363,53 +2363,32 @@ then costs the chording of the hole, and not that of every other round face.
   bound adds the kept operands' own volume bounds and the volume the result's
   rounding swept. An `Intersect` keeps no operand, so its bound is the shared
   volume's alone.
-- **Held result.** The result's `VolSymDiff`, which a later Boolean reads as this
-  operand's error, takes only the errors that can reach it
-  (`booleaneval.provenSymDiff`). Let `A′` and `B′` be the held meshes of `A` and
-  `B`, and `E_A` and `E_B` their errors. Outside `E_A` a point is in `A` exactly
-  when it is in `A′`. So a `Cut` changes only in `E_A` and in `E_B ∩ A′`, and an
-  `Intersect` only in `E_A ∩ B` and in `E_B ∩ A′`, where `B` lies in `B′` and
-  `E_B`. The figure is therefore the target's whole error plus the tool's inside
-  the box of `A′`, or each error inside the other's held box, with the first
-  operand's also counted where it meets a cell of the second's. The operands may
-  change places in that, and the smaller figure counts. A `Union` keeps
-  the plain sum. Each adds the rounding's volume. No box has to hold a true
-  operand, so a true lump that a mesh lost is charged.
-- **Cells without a proven place.** An operand that states no record has its whole
-  error in its mesh's box. An analytic mesh proves that box (tessellation §1,
-  Deviation). A faceted body's mesh does not, so its cell is `Assumed` and counts
-  wherever it lies (`topo.LocatedError.WithinProven`).
-- **One figure for every reading.** The change of the volume `A` and `B` share is
-  the `Intersect` figure above, without the rounding (`booleaneval.sharedSymDiff`).
-  The mass reading of a `Cut`, a `Union` and an `Intersect` charges it, as the
-  mesh's reading of an `Intersect` does. An error cell clear of the other
-  operand's proven box (below) is left out. A lump that both meshes lost is in both.
-  The reading of a blended body counts a cell without a proven place too
-  (`topo.LocatedError.Within`).
-- **Where the error can lie.** A record states a box proven to hold the held solid
-  and the true one (`topo.LocatedError.Enclosure`). An analytic body's is its
-  mesh's box grown by the bound. A `Cut`'s is its target's, a `Union`'s holds both
-  operands', and an `Intersect`'s is what the two operands' boxes share, each joined with
-  the held result. A placement and a scale map it.
-- **Plain sum.** The result also keeps the operands' plain sum
-  (`topo.SummedError`). A placement and a scale map it as they map the error, and
-  a charge added later joins both. The shared-cone join weighs its move against
-  the sum. The test that skips the readings below where the volume gains nothing
-  compares with the bound the sum would give (`SummedError.Unnarrowed`), because
-  the centroid is read with the volume.
 - **Centroid.** First moments about a point near the centroid obey the same sum,
   with each error volume at most as far from the point as the farthest corner of
-  a box. The box holds both held operands and what their proven boxes share,
-  because a point where the true and the held shared solids differ is in both of
-  those. One proven box is enough. Where neither operand has one, the reading
-  gives the volume alone (`heldmass.Reading.VolumeOnly`).
+  the box of both operands.
 - **When.** The route runs on a plain pair and on one gap shift. A replay, a fixed
   operand, a shared cap or cone reading and a moved operand keep the mesh's
   reading.
 - **Publishing.** `heldmass.Tighter` replaces the volume and the centroid, each on
-  its own, only where the new bound is under the mesh's, so each published bound
-  is the smaller of the two and shrinks with either. Two readings that no value
-  satisfies are a refusal, because one of them is wrong.
+  its own, only where the new bound is under 63/64 of the mesh's. Two readings
+  that no value satisfies are a refusal, because one of them is wrong. A gain
+  below that keeps the mesh's value: readings may differ by both bounds, and the
+  change from one body to the next would show the difference.
+- **Held result.** `VolSymDiff` is the plain sum of both operands' errors and the rounding's volume. Less of it can
+  reach the result, and the record keeps that smaller figure beside it (`topo.ReachedError`,
+  `booleaneval.reachedSymDiff`). Let `A′` and `B′` be the held meshes of `A` and `B`, and `E_A` and `E_B` their errors.
+  Outside `E_A` a point is in `A` exactly when it is in `A′`. So a `Cut` changes only in `E_A` and in `E_B ∩ A′`, and
+  an `Intersect` only in `E_A ∩ B` and in `E_B ∩ A′`, where `B` lies in `B′` and `E_B`. The figure is the target's whole
+  error plus the tool's inside the box of `A′`, or each error inside the other's held box, with the first operand's also
+  counted where it meets a cell of the second's. A `Union` keeps the sum of its operands' smaller figures. No box has to
+  hold a true operand, so a true lump that both meshes lost is charged.
+- **Cells without a proven place.** An operand that states no record has its whole error in its mesh's box. An analytic
+  mesh proves that box (tessellation §1, Deviation). A faceted body's mesh does not, so its cell is `Assumed` and counts
+  wherever it lies (`topo.LocatedError.WithinProven`).
+- **What reads it.** Only the published volume does (`topo.Body.ReadVolume`, `booleaneval.PublishVolume`), where its bound
+  is below the one the body holds. The centroid, the operands' readings and every later operation start from
+  `VolSymDiff` and the held volume, because no box proves how far away a lost lump lies. A placement, a scale and a
+  gap shift carry the smaller figure with their own charges. A step that drops it states the plain sum.
 - **Union box.** The box of a union of two non-empty solids is the hull of their boxes. A `Union` that reads its
   operands' mass and shifts neither states that hull where its bound is smaller than the mesh box's.
 - **Later steps.** The result keeps both operands' cells, so the next cut reads
@@ -2643,9 +2622,8 @@ contact" covers the other case.
   is the held result's area, within the unclear parts and the error of the faces
   of `P` and `Q` (`heldmass.CommonArea`). No operand's stated or held area
   enters.
-- **Publishing.** `heldmass.TighterArea` replaces the mesh's area only under 63/64
-  of its bound: readings may differ by both bounds, and a smaller gain would let
-  the change from one body to the next show the difference. Two readings that no
+- **Publishing.** `heldmass.TighterArea` follows the volume's rule: the new area
+  replaces the mesh's only under 63/64 of its bound, and two readings that no
   value satisfies are a refusal. Face areas keep their own bounds.
 
 #### Area beside a coplanar contact

@@ -208,10 +208,10 @@ type Payload struct {
 	// allowance. Some sources supply the broader operand-pair diameter.
 	MeshBound  float64
 	VolSymDiff float64
-	// Summed is topo.Mesh.Summed.
-	Summed    topo.SummedError
-	AreaSlack float64
-	DPair     float64
+	AreaSlack  float64
+	DPair      float64
+	// Reached is topo.Mesh.Reached.
+	Reached topo.ReachedError
 	// Located says where the error VolSymDiff bounds lies, or is nil. Read it
 	// through LocatedVolume.
 	Located *topo.LocatedError

@@ -80,12 +80,12 @@ func chargeMoved(budget *proofbound.WorkBudget, mb *topo.Mesh, moves map[int]r3.
 	if proofbound.IsNonFinite(area) {
 		return nil, errShiftDeclined
 	}
-	if !(swept <= sharedConeVolumeLimit*proofbound.AbsSumUpper(other, mb.SummedSymDiff())) {
+	if !(swept <= sharedConeVolumeLimit*proofbound.AbsSumUpper(other, mb.VolSymDiff)) {
 		limit, err := ordinary()
 		if err != nil {
 			return nil, err
 		}
-		if !(proofbound.AbsSumUpper(other, mb.SummedSymDiff(), swept) <= limit) {
+		if !(proofbound.AbsSumUpper(other, mb.VolSymDiff, swept) <= limit) {
 			return nil, errShiftDeclined
 		}
 	}
@@ -96,7 +96,6 @@ func chargeMoved(budget *proofbound.WorkBudget, mb *topo.Mesh, moves map[int]r3.
 	}
 	out.CoordBound = proofbound.AbsSumUpper(mb.CoordBound, worst)
 	out.VolSymDiff = proofbound.AbsSumUpper(mb.VolSymDiff, swept)
-	out.Summed = topo.NewSummedError(proofbound.AbsSumUpper(mb.SummedSymDiff(), swept), out.VolSymDiff)
 	out.AreaSlack = proofbound.AbsSumUpper(mb.AreaSlack, area)
 	return &sharedConeMove{mesh: &out, unmoved: mb, distance: worst}, nil
 }
