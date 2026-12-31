@@ -82,7 +82,7 @@ func Tessellate(ctx context.Context, body *topo.Body, lp Payload, privateRoles .
 	for k, i := range out.SourceFaces {
 		src[k] = faces[i]
 	}
-	mesh := &topo.Mesh{Vertices: out.Vertices, Triangles: out.Triangles, Source: src}
+	mesh := &topo.Mesh{Vertices: out.Vertices, Triangles: out.Triangles, Source: src, LoftProof: true}
 	for _, f := range src {
 		topobuild.SetFaceBound(mesh, f, out.BoundMM)
 	}

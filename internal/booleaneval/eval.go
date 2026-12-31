@@ -1454,6 +1454,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		AreaSlack:   areaSlack,
 		DPair:       dPair,
 		Xform:       r3.Identity(),
+		LoftProof:   ma.LoftProof || mb.LoftProof,
 	}
 	// Between exact operands the held solid is the true one, so its corners are too.
 	exact := !slices.ContainsFunc(append(slices.Clone(bmA.VertexBound), bmB.VertexBound...), func(b float64) bool { return b != 0 })
