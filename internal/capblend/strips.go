@@ -72,7 +72,7 @@ const flatWindow = 1e-9
 
 // planStrips flags the corners whose pairing by index would put a cell farther
 // than chord from its cone, and the walls that then take strips. Below that, the
-// band is left exactly as it was: nothing it publishes may widen.
+// band is left exactly as it was.
 func planStrips(lm *LoopMesh, chord float64) stripPlan {
 	n := len(lm.Walks)
 	plan := stripPlan{flagged: make([]bool, n), strip: make([]bool, n)}

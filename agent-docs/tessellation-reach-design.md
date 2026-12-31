@@ -635,6 +635,9 @@ whole mesh over them, are then built off that budget. The index-paired mesh is b
 - any later check of the mesh refuses, such as the clearance between a cap's loops or its triangulation.
 
 So a body meshes with strips wherever it meshes without them at the same chord, and never for more of the caller's work.
+A face outside the band keeps its terms or gets smaller ones, but the strip wall's finer stations hold other rounding, so
+its bound can grow at that level (3.5e-15 mm measured on a cap whose sagitta another wall sets).
+
 Where only the strips' ring clears a cap's other loops, the chord still refuses as the index-paired mesh does: the retry
 at a finer chord tightens every face, and takes strips itself.
 
