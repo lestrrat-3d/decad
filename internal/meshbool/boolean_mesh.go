@@ -136,6 +136,9 @@ type BoolMesh struct {
 	// UnprovenCorner is set by the mesh pass on the first operand when a corner of the rim has no proven bound
 	// (settleRimCorners). The evaluator leaves it to verification, which cannot decide such a result.
 	UnprovenCorner bool
+	// raised records that RaiseFacets ran with a positive figure, so a facet's vertex bounds no longer say how far each
+	// of its points moves (cornerDrop).
+	raised bool
 	// NoExactCylinder records that ExactSurfaceOf answers no facet of this mesh with a cylinder, so besideWall
 	// reads no surface where this mesh would hold the wall. False states nothing.
 	NoExactCylinder bool

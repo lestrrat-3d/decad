@@ -2440,6 +2440,14 @@ contact" covers the other case.
   bounds owe the whole strip, and the reading is then not the tighter one.
   A pair of exact facets (`BoolMesh.Exact`) counts nothing: each is its own true
   piece, so neither moves and no point of one meets the other on its way.
+- **Corner bounds.** A facet's `δ` is the largest vertex bound of its three corners. Where its true piece is the
+  triangle on its corners' true points, the point with weights `λ` on the held corners moves to the point with the same
+  weights on the true ones, at most `Σλ β` away. Such a facet counts only the points within the other facet's `δ` plus
+  its own `Σλ β`, never more than with `δ`. This holds for a facet on a planar face that is clear of every chord of the
+  face's curved trims (`topo.PlanarRecord`), of an operand whose rims are settled (`Payload.RimsSettled`, or one that
+  is no faceted mesh), with no surface patch raising a bound. An edge shared with a facet off a planar face may stand
+  for an arc, so both its ends keep the larger of their two bounds (`meshbool` `cornerDrop`, `Shifted.CornerA` and
+  `CornerB`). A shifted call and one beside a coplanar contact read no corner bounds.
 - **Weights.** A caller that reads another integral over the skin than its area gives each facet a weight
   (`Shifted.WeightA`, `WeightB`). A facet of weight zero counts nothing and still moves the boundary of its solid. The
   parts are parts of the held facets, so a weight proves nothing about the area of a true face. The partial cap chamfer
@@ -2575,13 +2583,19 @@ contact" covers the other case.
     `3u` of the product of their lengths and is `s` of it long, so the corners read at most `10u·L/s` past the plane.
   - The reach along `n` rounds by `8u·L`, the sum of the limit by `4u·L`, and a dot product by `4u·L`.
   - A clipped corner is found from two corners read `4u·L` off, by a ratio that is off by `4u` of itself. It lies within
-    `5u·L` of a point of the edge, whose reading is within `20u·L` of the limit. After the first difference and six
-    clips a corner is off by at most `32u·L`. A strip's corners come from two more clips at the scale `W`, so
+    `5u·L` of a point of the edge, whose reading is within `20u·L` of the limit. After the first difference and seven
+    clips a corner is off by at most `36u·L`. A strip's corners come from two more clips at the scale `W`, so
     they are off by `11u·W` more.
-  - These add up to `(78u·L + 11u·W)/s`. The reach is widened by `256u·(L + W)/s` (`clipRound`), so no point within the
+  - These add up to `(82u·L + 11u·W)/s`. The reach is widened by `256u·(L + W)/s` (`clipRound`), so no point within the
     reach is cut off.
-  - Corners that each move by `32u·L + 11u·W` change the area by at most that times the outline, which is at most `2π·L`
-    long: `202u·L² + 70u·L·W`. The area is widened by `256u·L² + 128u·L·W`.
+  - Corners that each move by `36u·L + 11u·W` change the area by at most that times the outline, which is at most `2π·L`
+    long: `227u·L² + 70u·L·W`. The area is widened by `256u·L² + 128u·L·W`.
+  - A clip with corner bounds starts again from the whole facet and carries at each corner its drop, `δ - Σλ β`
+    (`clipDropped`). A clipped corner takes its place and its drop from one ratio, so both stand for the same weights
+    `λ`, however narrow the facet or far the other one. No slope of the drop is computed. A reach below `2L + δ` cuts
+    here, so the terms above grow by the same counts of `u·δ`: `8u·δ` for the reach, `4u·δ` for the limit, `4u·δ` for
+    the sum with the drop and `4u·δ` for the ratio. A carried drop is off by at most `3u·δ` a clip, `21u·δ` after
+    seven. Each corner's drop is `2⁻⁴⁰·δ`, or `8192u·δ`, below its exact value, which covers them.
 - **Limit.** The result still does not hold such an opening as a face. Where the
   wider bound stays within the tolerance `Verify` reads the body as `Sound`,
   although a narrow opening within the held bounds may be missing. The body's
