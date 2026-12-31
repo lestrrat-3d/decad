@@ -74,7 +74,9 @@ func newEarGrid(ps []pt2, poly []int) *earGrid {
 
 // column and row never decrease as their coordinate grows, so a point of a box lies in a cell between the cells of the
 // box's two corners. A coordinate off the grid reads a cell at its edge.
-func (g *earGrid) column(u float64) int { return int(max(0, min(float64(g.nu-1), (u-g.minU)*g.scaleU))) }
+func (g *earGrid) column(u float64) int {
+	return int(max(0, min(float64(g.nu-1), (u-g.minU)*g.scaleU)))
+}
 
 func (g *earGrid) row(w float64) int { return int(max(0, min(float64(g.nw-1), (w-g.minW)*g.scaleW))) }
 
