@@ -22,6 +22,8 @@ type AreaOperand struct {
 	// Slack is the mesh's area slack and Box holds the true body.
 	Slack float64
 	Box   topo.Box
+	// Runs says which facets hold which part of Slack, or is nil.
+	Runs *topo.SlackRuns
 	// Stated is the area the body states.
 	Stated measurement.Measurement
 }
@@ -44,7 +46,8 @@ type CloseArea func(boundA, boundB []float64) (float64, error)
 // area of all such parts. The rest is the difference between a face's true and
 // held area: the edges between two faces of an operand sweep at most their
 // length times the bound of their two facets, once for each face, and the
-// operand's area slack is added where a facet there is not Flat. A Flat facet
+// operand's area slack is added where a facet there is not Flat, less the
+// shares Runs gives to facets elsewhere. A Flat facet
 // adds only what its own corners' bound moves its area, and counts with that
 // bound.
 //
@@ -169,7 +172,7 @@ func operandPatch(budget *proofbound.WorkBudget, op AreaOperand, other topo.Box)
 		return patch{}, err
 	}
 	out := patch{bounds: make([]float64, len(op.Held.Tris))}
-	whole := 0.0
+	owesSlack := false
 	type side struct {
 		src   int
 		bound float64
@@ -192,7 +195,7 @@ func operandPatch(budget *proofbound.WorkBudget, op AreaOperand, other topo.Box)
 		if flat {
 			out.slack = proofbound.AbsSumUpper(out.slack, proofbound.PerturbedTriangleAreaAllow(a, b, c, bound))
 		} else {
-			whole = op.Slack
+			owesSlack = true
 		}
 		for k := range 3 {
 			p, q := tri[k], tri[(k+1)%3]
@@ -208,6 +211,8 @@ func operandPatch(budget *proofbound.WorkBudget, op AreaOperand, other topo.Box)
 			}
 		}
 	}
-	out.slack = proofbound.AbsSumUpper(out.slack, whole)
+	if owesSlack {
+		out.slack = proofbound.AbsSumUpper(out.slack, op.Runs.Charge(op.Held.Tris, op.Slack, out.bounds))
+	}
 	return out, nil
 }

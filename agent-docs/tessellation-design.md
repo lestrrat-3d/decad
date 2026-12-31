@@ -1484,6 +1484,13 @@ integral, any corresponding subset retained by a later boolean is bounded by
 the whole cell's `Ecell`; rim movement from the new boolean trim remains a
 separate allowance.
 
+A solid revolve mesh records that for each circular cell (`topo.SlackRuns`): one
+group per angular interval, holding the interval's facets and `Ecell`. An area
+reading of a part of the mesh subtracts from the mesh's slack only the shares of
+groups it reads no facet of. Line and free-form cells, partial caps, both
+coordinate stages and the section allowance are in no group, so every part owes
+them in full. A mesh placed from kept parts records the same groups.
+
 For a free-form cell strictly clear of the axis, bound the true patch area by
 `hPhi * arcLengthUpper * rhoUpper`, using the cell's proven arc-length upper
 bound and the walk's radial upper bound. Bound the held triangle areas from

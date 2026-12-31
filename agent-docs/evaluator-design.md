@@ -2498,7 +2498,10 @@ so `P` and `Q` are the two operands' patches and share only the rim.
   operand's box is read. That box is first grown by twice the largest bounds of
   both operands, so that it holds every unclear part and what it lies close to.
 - **Chord deficit.** Tessellation §2 makes an operand's `areaSlack` hold for any
-  part of its surface, so a patch owes at most the whole of it. A facet of a
+  part of its surface, so a patch owes at most the whole of it. Where the mesh
+  says which facets hold which part of the slack (`topo.SlackRuns`, tessellation
+  §10.2), a patch owes the whole less the shares of the groups with no facet
+  read. A facet of a
   planar face owes none of it where the part read is clear of every chord of the
   face's curved trims by the planar record's reach: there the true face is the
   triangle on the true points of the facet's corners. Such a facet counts with
