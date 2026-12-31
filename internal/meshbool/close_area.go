@@ -637,8 +637,8 @@ func (m *facetMove) along(d r3.Vec) float64 {
 //
 // The readings run in floats, on differences from the corner with the largest
 // sine s, opposite the longest edge. With L the lengths read, a plane and all
-// readings of it are off by less than 80·2⁻⁵³·L/s, and a clipped corner by less
-// than 32·2⁻⁵³·L (agent-docs/evaluator-design.md §9 "Area from the operands",
+// readings of it are off by less than 84·2⁻⁵³·L/s, and a clipped corner by less
+// than 36·2⁻⁵³·L (agent-docs/evaluator-design.md §9 "Area from the operands",
 // Rounding of a clip). pad widens the reach by clipRound·L/s. A triangle with no
 // usable normal has no planes and holds every point.
 //
@@ -659,7 +659,8 @@ type closeRegion struct {
 	// (cutStrips). count of them is strip.
 	strips [8]gapStrip
 	strip  int
-	// drop, set where dropped, is how far below the facet's bound each corner's own move stays (cornerDrop).
+	// drop, set where dropped, is how far below the facet's bound each corner's own move stays, less the rounding of a
+	// clip that carries it (cornerDrop).
 	drop    [3]float64
 	dropped bool
 	origin  r3.Vec
@@ -1008,8 +1009,9 @@ func (c *closeRegion) cornerDrop(bm *BoolMesh, f int, bound float64) {
 		}
 	}
 	for k := range own {
-		// The 2⁻⁴⁰ of the bound cover the rounding of the difference and of the clips' interpolations.
-		c.drop[k] = max(0, bound-own[k]-bound*0x1p-40)
+		// The 2⁻⁴⁰ of the bound cover the rounding of the difference and of clipDropped at the scale of the bound. A
+		// corner with the whole bound needs them too, so its drop is below zero.
+		c.drop[k] = bound - own[k] - bound*0x1p-40
 		c.dropped = c.dropped || c.drop[k] > 0
 	}
 }
@@ -1089,7 +1091,7 @@ func (c *closeRegion) partArea(t []r3.Vec, strip *closeRegion, drop []float64, r
 			return 0
 		}
 	}
-	// Each corner lies within 32·2⁻⁵³ of size from its exact place, and the part's outline is at most 2π·size long. A
+	// Each corner lies within 36·2⁻⁵³ of size from its exact place, and the part's outline is at most 2π·size long. A
 	// strip's corners are off by 11·2⁻⁵³ of its facet's size more.
 	off := size
 	if strip != nil {
@@ -1099,39 +1101,64 @@ func (c *closeRegion) partArea(t []r3.Vec, strip *closeRegion, drop []float64, r
 	if drop == nil {
 		return area
 	}
-	cut := c.clipDropped(part, d[:len(t)], drop, proofbound.AbsSumUpper(reach, pad))
+	wide := proofbound.AbsSumUpper(reach, pad)
+	cut := c.clipDropped(spare, d[:len(t)], drop, wide, [2]float64{proofbound.AbsSumUpper(across[0], pad), proofbound.AbsSumUpper(across[1], pad)})
 	if len(cut) < 3 {
 		return 0
 	}
-	// The cut part has more corners and so more rounding charges, which the part before the cut bounds too.
+	// Its corners may differ and so its rounding charges, which the part without drops bounds too.
 	return min(area, proofbound.AbsSumUpper(polygonAreaUpper(cut), size*off*clipRound))
 }
 
-// clipDropped is the part of the convex polygon part, inside the triangle tri, where each plane of the region holds
-// a point p with n·p at most its d plus wide less p's drop. drop gives the values at the corners of tri. The part is
-// cut in pieces of no more than 5 + 2·len(planes) corners.
-func (c *closeRegion) clipDropped(part, tri []r3.Vec, drop []float64, wide float64) []r3.Vec {
-	e1, e2 := tri[1].Sub(tri[0]), tri[2].Sub(tri[0])
-	a, b, cc := e1.Dot(e1), e1.Dot(e2), e2.Dot(e2)
-	det := a*cc - b*b
-	// A sliver's gradient rounds without limit; it keeps the whole bound.
-	if !(det > a*cc*0x1p-20) {
-		return part
+// droppedPoint is a point of a facet and its drop, the mean of the corners' drops with the point's weights on them.
+type droppedPoint struct {
+	p    r3.Vec
+	drop float64
+}
+
+// clipDropped appends to dst the part of the triangle tri where each plane of the region holds a point p with n·p at
+// most its d plus wide less p's drop, and where the two planes of a slab hold it with across in place of wide. drop
+// gives the values at the corners of tri.
+//
+// Each clipped corner takes its place and its drop from the same ratio on the same edge, so both stand for one point
+// of tri, and no gradient of the drop is read. A narrow tri or a far region costs no more than any other clip
+// (agent-docs/evaluator-design.md §9 "Area from the operands", Rounding of a clip).
+func (c *closeRegion) clipDropped(dst, tri []r3.Vec, drop []float64, wide float64, across [2]float64) []r3.Vec {
+	// Each clip of a convex polygon adds at most one corner.
+	var a, b [3 + 2 + len(c.planes)]droppedPoint
+	part, spare := a[:0], b[:0]
+	for k, p := range tri {
+		part = append(part, droppedPoint{p, drop[k]})
 	}
-	r1, r2 := drop[1]-drop[0], drop[2]-drop[0]
-	grad := e1.Scale((cc*r1 - b*r2) / det).Add(e2.Scale((a*r2 - b*r1) / det))
-	// The rounding of the gradient and of its readings moves a value by less than this.
-	slop := (drop[0] + drop[1] + drop[2]) * 0x1p-24
-	var x, y [5 + 2*len(c.planes)]r3.Vec
-	part, spare := append(x[:0], part...), y[:0]
-	for _, h := range c.planes[:c.count] {
-		next := clipWithin(spare, part, h.n.Add(grad), h.d+wide-drop[0]+grad.Dot(tri[0])+slop)
-		part, spare = next, part[:0]
+	for k, h := range c.planes[:c.count] {
+		if k < 2 && c.normal != (r3.Vec{}) {
+			part, spare = clipDroppedWithin(spare, part, h.n, h.d+across[k], 0), part[:0]
+		}
+		part, spare = clipDroppedWithin(spare, part, h.n, h.d+wide, 1), part[:0]
 		if len(part) < 3 {
-			return nil
+			return dst
 		}
 	}
-	return append([]r3.Vec(nil), part...)
+	for _, q := range part {
+		dst = append(dst, q.p)
+	}
+	return dst
+}
+
+// clipDroppedWithin is clipWithin for the part of poly where n·p plus share times the drop of p is at most d.
+func clipDroppedWithin(dst, poly []droppedPoint, n r3.Vec, d, share float64) []droppedPoint {
+	for k, p := range poly {
+		q := poly[(k+1)%len(poly)]
+		fp, fq := n.Dot(p.p)+share*p.drop-d, n.Dot(q.p)+share*q.drop-d
+		if fp <= 0 {
+			dst = append(dst, p)
+		}
+		if (fp < 0 && fq > 0) || (fp > 0 && fq < 0) {
+			t := math.Abs(fp) / (math.Abs(fp) + math.Abs(fq))
+			dst = append(dst, droppedPoint{p.p.Add(q.p.Sub(p.p).Scale(t)), p.drop + t*(q.drop-p.drop)})
+		}
+	}
+	return dst
 }
 
 // clipWithin appends to dst the part of the convex polygon poly where n·p is at
