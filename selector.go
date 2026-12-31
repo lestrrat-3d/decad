@@ -156,12 +156,17 @@ func (q *EdgeQuery) selectEdgesOn(body *Body) ([]*Edge, error) {
 	}
 	edges := body.Edges()
 	matched := make([]*Edge, 0, len(edges))
-	matches := EdgePredicate.matches
+	// One reader measures each face loop once for the whole query.
+	var wedges edgewedge.Reader
+	read := func(p EdgePredicate, e *Edge) bool {
+		return p.clause().Matches(edgewedge.View{Edge: edgeNode(e), Reader: &wedges})
+	}
+	matches := read
 	if own := body.exactEdges(); own != nil {
 		// A caller reads an end from the public body, whose exact edge this one stands for.
 		matches = func(p EdgePredicate, e *Edge) bool {
 			o := own[&e.n]
-			return p.matches(e) || o != nil && p.kind == selectorquery.EndpointAtKind && (o.Start.Position == p.point || o.End.Position == p.point)
+			return read(p, e) || o != nil && p.kind == selectorquery.EndpointAtKind && (o.Start.Position == p.point || o.End.Position == p.point)
 		}
 	}
 	if node := ownNode(body); len(node.HeldCorners) != 0 {
