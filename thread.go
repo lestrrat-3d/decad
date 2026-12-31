@@ -360,11 +360,12 @@ func threadOn(ctx context.Context, d *Document, b, shape *Body, spec threadSpec,
 
 // threadLeadInEdges lists the convex circular edges of face, the rims at its
 // ends where a lead-in chamfer bevels the thread's start. The foot of a rod on a
-// Union result reads convex and is a reflex wedge, so it is left alone.
+// Union result is a reflex wedge, so IsConvex reads it concave and it is left
+// alone.
 func threadLeadInEdges(face *Face) []*Edge {
 	var out []*Edge
 	for _, e := range face.Edges() {
-		if _, ok := e.Curve().(Circle3); ok && e.IsConvex() && e.Wedge() != WedgeReflex {
+		if _, ok := e.Curve().(Circle3); ok && e.IsConvex() {
 			out = append(out, e)
 		}
 	}

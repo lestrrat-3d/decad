@@ -422,10 +422,9 @@ result's tangent junctions refuse. The brep receiver's SB7 note is refusal text 
 
 #### 5.5.8 The root arcs of a brep union
 
-`bossRootEdges` takes an arc whose `Edge.Wedge` reads reflex, as well as one `IsConvex` reports concave. `IsConvex` is
-the walked convention, and by its own contract a Union's boss root walks the boss wall's sense and reads convex;
-`Wedge` reads the material angle, which is what a root is. A mesh result's arcs keep the `IsConvex` reading, where
-`Wedge` can be undecided. `edgesQuery` selects by each edge's own `IsConvex`.
+`bossRootEdges` takes an arc `IsConvex` reports concave. A reflex wedge is never `IsConvex` (core §6.1), so every
+boss root reads concave where `Edge.Wedge` decides it. A mesh result's arcs, whose wedge is undecided, keep the
+walked reading. `edgesQuery` selects by each edge's own `IsConvex`.
 
 #### 5.5.9 Tests
 

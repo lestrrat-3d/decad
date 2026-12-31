@@ -9,7 +9,7 @@
 // root on a Union convex, because the root is a cap line that reads its
 // owner's loop role. This package reads the angle between the two faces'
 // outward normals instead, and answers only where those normals decide it
-// beyond their own proven bounds.
+// beyond their own proven bounds. Convex combines the two for Edge.IsConvex.
 package edgewedge
 
 import (
