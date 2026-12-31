@@ -648,6 +648,9 @@ func (r *reader) ring(boundValue stepread.Value) (ring []r3.Vec, outer bool, err
 	switch loop.Name {
 	case "EDGE_LOOP":
 		edges, _ := loop.Params[1].(stepread.List)
+		if err := r.loopCloses(loop.ID, edges); err != nil {
+			return nil, false, err
+		}
 		for _, ev := range edges {
 			points, err := r.orientedEdgePoints(ev)
 			if err != nil {

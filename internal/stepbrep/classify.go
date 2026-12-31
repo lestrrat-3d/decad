@@ -173,6 +173,9 @@ func (c *classifier) loop(boundValue stepread.Value) (Loop, []classifyEdge, erro
 		return Loop{}, nil, fmt.Errorf("%w: #%d has no edges", ErrMalformed, loop.ID)
 	}
 	refs, _ := loop.Params[1].(stepread.List)
+	if err := c.r.loopCloses(loop.ID, refs); err != nil {
+		return Loop{}, nil, err
+	}
 	var edges []classifyEdge
 	for _, ev := range refs {
 		oe, err := c.r.entity(ev, "oriented edge")
