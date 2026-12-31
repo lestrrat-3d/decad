@@ -848,7 +848,7 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	// agent-docs/prism-boolean-design.md Part G §3 "A1 from remembered sources":
 	// a joined body whose own section no route above takes is built again from
 	// the prisms it came from.
-	if body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b); ok || err != nil || op != meshbool.OpCut && op != meshbool.OpUnion {
+	if body, ok, err := prismboolean.RebuildStacked(ctx, op, env, a, b); ok || err != nil {
 		return body, ok, err
 	}
 	if body, ok, err := ownPlaneRoute(ctx, op, env, target, b.Payload, hooks); ok || err != nil {
@@ -911,7 +911,7 @@ func classBRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env, a
 	return found(body, err)
 }
 
-// ownPlaneRoute is a Cut or Union with an operand on its own plane (agent-docs/prism-boolean-design.md §3.1 "Tool on its
+// ownPlaneRoute is a Boolean with an operand on its own plane (agent-docs/prism-boolean-design.md §3.1 "Tool on its
 // own plane"). Any other operation is a miss.
 // ownPlaneRoute runs the routes of a tool drawn on a plane of its own. A joined record with a displaced section
 // refuses some operations that the mesh of the pair takes, so it sets Partial and FinerMesh, and a caller that keeps no
@@ -923,6 +923,8 @@ func ownPlaneRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env,
 	case meshbool.OpCut:
 	case meshbool.OpUnion:
 		ownPlane = prismboolean.OwnPlaneUnion
+	case meshbool.OpIntersect:
+		ownPlane = prismboolean.OwnPlaneIntersect
 	default:
 		return nil, false, nil
 	}
@@ -935,7 +937,7 @@ func ownPlaneRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env,
 		return nil, false, nil
 	}
 	body, err := prismboolean.AnalyticBody(ctx, env, payload)
-	if op == meshbool.OpUnion && prismcells.TrialDeclined(err) {
+	if op != meshbool.OpCut && prismcells.TrialDeclined(err) {
 		// A record the build does not take keeps the mesh path, as a miss does.
 		return nil, false, ctx.Err()
 	}

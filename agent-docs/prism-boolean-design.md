@@ -270,7 +270,17 @@ two round outlines rounds where they meet. `Fillet`, `Chamfer` and `Shell` refus
 a record, so the pair keeps its mesh beside it, and a caller that keeps no mesh takes
 the mesh path. Every miss and every refusal of those routes or of the build
 (`prismcells.TrialDeclined`) keep the mesh path; a cancellation and any other error are
-returned. `Intersect` does not restate.
+returned.
+
+**Intersect on its own plane.** An `Intersect` restates its second operand the same way
+(`prismboolean.OwnPlaneIntersect`), or its first where only the second has holes, and then
+takes §4's `Intersect` of one frame. Every corner, center and level must have an exact image,
+as no operand may reach past the other. The result must carry no section displacement: an
+exact record of a crossing that rounds would split and name its faces unlike the mesh result,
+so that pair stays meshed. It takes two prisms, and neither may carry rounding outside
+`SectionDelta` (`Rounded`, a carrier record, an inset): a chamfer or fillet leaves its feet
+rounded at zero `SectionDelta`, and restating that held outline would not make it exact.
+It runs last too.
 
 A9 (Part G §3) restates its tool the same way, so a blind tool that crosses a wall
 builds from a plane of its own too.
@@ -284,7 +294,7 @@ other axes, as above. Another target takes a tool of one whole
 circle or of one rectangle along its sketch's axes (`drillOrBox`): the later modify steps of a slot's or another polygon's
 result may need the mesh path. A newly admitted pair also keeps the mesh path when the stacked or BRep section is
 displaced, or a displaced prism lacks a carrier record with an exact exterior loop. The mesh keeps the retained
-blends of an arc that breaks out of a prism's side. A `Union` and an `Intersect` keep the mesh path. The step is the last one before the mesh
+blends of an arc that breaks out of a prism's side. This step takes a `Cut` only. The step is the last one before the mesh
 path, after the exact routes of `Analytic` and `BodyScaled`; it keeps that path for every miss and refusal, and sets Partial
 as `insideRoundWalls` does, so the ordinary mesh stays beside the record for the operations that refuse it. The chamfer of a
 square pocket's rim is the one of the record: its band goes round the inside corners, as for a tool drawn in place.
