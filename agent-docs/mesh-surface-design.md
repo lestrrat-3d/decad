@@ -256,18 +256,17 @@ Internal errors use `decaderr` sentinels (the root re-exports the same values, `
   itself can fall one rounding step below the leaf bound when a gap squares to a subnormal or zero, so a dropped
   pair is not always one the slot test would skip; such a pair skips an exact evaluation the search would have
   counted toward G9's ceiling, and changes no verdict or witness.
-- Tie skip (`surfaceTieSkip`): once `best` exists, a popped node pair or a slot pair is skipped when its exact
-  squared box gap (`boxGapSquares`) exceeds `best.distance`, or equals it and no pair it holds at exactly
-  `best.distance` can have a witness lexicographically before `(best.a, best.b)` (`tiesNotBefore`). For such a
-  pair, `(A_k − B_k)² ≤ best.distance − Σ_{j≠k} gap_j²`, since its other two axis separations are at least their
-  box gaps. When the
-  squared box gap equals `best.distance`, `r_k` is the gap on axis `k`, so the facing box face bounds the coordinate
-  exactly and no root is taken. A negative residual means no pair ties. Otherwise `A_k ≥ max(alo_k, blo_k − r_k)` and
-  `B_k ≥ max(blo_k, alo_k − r_k)` with `r_k` the residual's square root rounded up, and `r_k = 0` when the residual
-  is exactly 0, as on two flush parallel faces: a long triangle whose own box starts left of the witness is still
-  ruled out by the facing box's corner. A corner pair not before `best`'s witness leaves G6's witness and the
-  reading unchanged. A float upper bound on the box gap (`boxPairUpper`) below `NextDown(bestUpper)`, a float no
-  greater than `best.distance`, rejects the skip before any exact arithmetic. The corner compare rounds `best`'s
+- Tie skip (`surfaceTieSkip`): once `best` exists, a popped node pair or a slot pair is skipped when its exact squared
+  box gap (`boxGapSquares`) exceeds `best.distance`, or equals it and no pair it holds at exactly `best.distance` can
+  have a witness lexicographically before `(best.a, best.b)` (`tiesNotBefore`). For such a pair, `(A_k − B_k)² ≤
+  best.distance − Σ_{j≠k} gap_j²`, since its other two axis separations are at least their box gaps. When the box skip
+  finds the squared box gap equal to `best.distance`, `r_k` is the gap on axis `k`, so the facing box face bounds the
+  coordinate exactly and no root is taken. A negative residual means no pair ties. Otherwise `A_k ≥ max(alo_k, blo_k −
+  r_k)` and `B_k ≥ max(blo_k, alo_k − r_k)` with `r_k` the residual's square root rounded up, and `r_k = 0` when the
+  residual is exactly 0, as on two flush parallel faces: a long triangle whose own box starts left of the witness is
+  still ruled out by the facing box's corner. A corner pair not before `best`'s witness leaves G6's witness and the
+  reading unchanged. A float upper bound on the box gap (`boxPairUpper`) below `NextDown(bestUpper)`, a float no greater
+  than `best.distance`, rejects the skip before any exact arithmetic. The corner compare rounds `best`'s
   witness coordinates down and up on first use after `best` changes, and reads the exact value only when a float
   corner falls between them; geometry that never reaches it allocates nothing more.
 - The heap keeps its plain `lower` order, and a skipped pair never changes `best`. The order among equal `lower`

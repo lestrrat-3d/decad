@@ -409,7 +409,7 @@ func (s *surfaceTieSkip) boxesDominated(alo, ahi, blo, bhi *[3]float64) bool {
 	case 1:
 		return true
 	}
-	return s.tiesNotBefore(alo, ahi, blo, bhi, sq, sum)
+	return s.tiesNotBefore(alo, ahi, blo, bhi, sq, sum, true)
 }
 
 // cornerNotBefore is tiesNotBefore for a pair whose distance is already
@@ -419,7 +419,7 @@ func (s *surfaceTieSkip) cornerNotBefore(alo, ahi, blo, bhi *[3]float64) bool {
 		return false
 	}
 	sq, sum := boxGapSquares(alo, ahi, blo, bhi)
-	return s.tiesNotBefore(alo, ahi, blo, bhi, sq, sum)
+	return s.tiesNotBefore(alo, ahi, blo, bhi, sq, sum, false)
 }
 
 // tiesNotBefore reports whether no point pair drawn from the boxes at
@@ -429,12 +429,12 @@ func (s *surfaceTieSkip) cornerNotBefore(alo, ahi, blo, bhi *[3]float64) bool {
 // separations are at least their box gaps. A negative residual means no pair
 // ties; otherwise A_k ≥ max(alo_k, blo_k − r_k) and B_k ≥ max(blo_k, alo_k − r_k)
 // for r_k at least the residual's square root, and r_k is 0 when the residual is
-// 0, as on two flush parallel faces. When sum is best's distance, r_k is the
-// gap on axis k itself, so the facing box face bounds that coordinate exactly.
+// 0, as on two flush parallel faces. exact states that sum is best's distance:
+// r_k is then the gap on axis k itself, so the facing box face bounds that
+// coordinate exactly. A caller that has not compared the two passes false.
 // Every coordinate of A and B is at least those corners, so a corner pair not
 // before best's witness rules out a smaller witness.
-func (s *surfaceTieSkip) tiesNotBefore(alo, ahi, blo, bhi *[3]float64, sq [3]proof.Dyadic, sum proof.Dyadic) bool {
-	exact := sum.Rat().Cmp(s.best.distance) == 0
+func (s *surfaceTieSkip) tiesNotBefore(alo, ahi, blo, bhi *[3]float64, sq [3]proof.Dyadic, sum proof.Dyadic, exact bool) bool {
 	var ca, cb [3]float64
 	for k := range 3 {
 		if exact {
