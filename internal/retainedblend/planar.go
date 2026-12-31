@@ -114,9 +114,10 @@ func insidePolygon(ps []pt2, loop []int, p pt2) bool {
 func triangulateRegion(ps []pt2, outer []int, holes [][]int) ([][3]int, error) {
 	merged := append([]int(nil), outer...)
 	remaining := append([][]int(nil), holes...)
+	var cands []bridgeCandidate // bridgeNearest's scratch, reused from hole to hole
 	for len(remaining) > 0 {
 		var err error
-		merged, remaining, err = bridgeNearest(ps, merged, remaining)
+		merged, remaining, err = bridgeNearest(ps, merged, remaining, &cands)
 		if err != nil {
 			return nil, err
 		}
@@ -129,10 +130,9 @@ func triangulateRegion(ps []pt2, outer []int, holes [][]int) ([][3]int, error) {
 }
 
 // bridgeNearest splices one hole into the merged polygon along the shortest
-// segment that crosses no edge and runs through the region.
-func bridgeNearest(ps []pt2, merged []int, holes [][]int) ([]int, [][]int, error) {
-	type candidate = bridgeCandidate
-	var cands []candidate
+// segment that crosses no edge and runs through the region. scratch holds the
+// candidate list between calls; its contents on entry do not matter.
+func bridgeNearest(ps []pt2, merged []int, holes [][]int, scratch *[]bridgeCandidate) ([]int, [][]int, error) {
 	count := 0
 	for _, hole := range holes {
 		var ok bool
@@ -142,75 +142,74 @@ func bridgeNearest(ps []pt2, merged []int, holes [][]int) ([]int, [][]int, error
 			break
 		}
 	}
-	var best candidate
+	best, bestD := 0, math.Inf(1)
 	unique := true
-	haveBest := false
-	for hi, hole := range holes {
-		for hk, hv := range hole {
-			for mi, mv := range merged {
+	id := 0
+	for _, hole := range holes {
+		for _, hv := range hole {
+			for _, mv := range merged {
 				du, dw := ps[hv].u-ps[mv].u, ps[hv].w-ps[mv].w
-				c := candidate{d: du*du + dw*dw, m: mi, h: hk, holeIdx: hi}
-				if !haveBest {
-					best, haveBest = c, true
-					continue
-				}
-				switch cmp.Compare(c.d, best.d) {
-				case -1:
-					best, unique = c, true
-				case 0:
+				d := du*du + dw*dw
+				// cmp.Compare orders NaN before every number. The plain test settles almost every candidate.
+				switch {
+				case d > bestD:
+				case id == 0 || cmp.Less(d, bestD):
+					best, bestD, unique = id, d, true
+				case cmp.Compare(d, bestD) == 0:
 					unique = false
 				}
+				id++
 			}
 		}
 	}
-	if haveBest && unique && bridgeClear(ps, merged, holes, best.holeIdx, best.m, best.h) {
-		hole := holes[best.holeIdx]
-		a, b := ps[merged[best.m]], ps[hole[best.h]]
-		mid := pt2{(a.u + b.u) / 2, (a.w + b.w) / 2}
-		if insidePolygon(ps, merged, mid) {
-			spliced, rest := spliceBridge(merged, holes, best.holeIdx, best.m, best.h)
+	accepts := func(c bridgeCandidate) ([]int, [][]int, bool) {
+		holeIdx, h, m := bridgeEnds(holes, len(merged), c.id)
+		a, b := ps[merged[m]], ps[holes[holeIdx][h]]
+		if !bridgeClear(ps, merged, holes, holeIdx, m, h) ||
+			!insidePolygon(ps, merged, pt2{(a.u + b.u) / 2, (a.w + b.w) / 2}) {
+			return nil, nil, false
+		}
+		spliced, rest := spliceBridge(merged, holes, holeIdx, m, h)
+		return spliced, rest, true
+	}
+	if id > 0 && unique {
+		if spliced, rest, ok := accepts(bridgeCandidate{d: bestD, id: best}); ok {
 			return spliced, rest, nil
 		}
 	}
-	if count > 0 {
-		cands = make([]candidate, 0, count)
+	if cap(*scratch) < count {
+		// The list grows while the first holes are spliced; the spare quarter saves most of those allocations.
+		*scratch = make([]bridgeCandidate, 0, count+min(count/4, math.MaxInt-count))
 	}
+	cands := (*scratch)[:0]
 	buildCandidates := func() {
 		cands = cands[:0]
-		for hi, hole := range holes {
-			for hk, hv := range hole {
-				for mi, mv := range merged {
+		for _, hole := range holes {
+			for _, hv := range hole {
+				for _, mv := range merged {
 					du, dw := ps[hv].u-ps[mv].u, ps[hv].w-ps[mv].w
-					cands = append(cands, candidate{d: du*du + dw*dw, m: mi, h: hk, holeIdx: hi})
+					cands = append(cands, bridgeCandidate{d: du*du + dw*dw, id: len(cands)})
 				}
 			}
 		}
-	}
-	accepts := func(c candidate) bool {
-		hole := holes[c.holeIdx]
-		a, b := ps[merged[c.m]], ps[hole[c.h]]
-		return bridgeClear(ps, merged, holes, c.holeIdx, c.m, c.h) &&
-			insidePolygon(ps, merged, pt2{(a.u + b.u) / 2, (a.w + b.w) / 2})
+		*scratch = cands
 	}
 	buildCandidates()
 	// Tied nearest candidates usually pass, and the sort below would then pick the one pdqsort leaves first. Pick
 	// that one without sorting everything; when it is rejected, sort in enumeration order as before.
 	if len(cands) > 0 {
 		bridgeFirstSort(cands)
-		if c := cands[0]; accepts(c) {
-			spliced, rest := spliceBridge(merged, holes, c.holeIdx, c.m, c.h)
+		if spliced, rest, ok := accepts(cands[0]); ok {
 			return spliced, rest, nil
 		}
 		buildCandidates()
 	}
 	// cmp.Compare orders NaN before every number, so the order stays total.
-	slices.SortFunc(cands, func(a, b candidate) int { return cmp.Compare(a.d, b.d) })
+	slices.SortFunc(cands, func(a, b bridgeCandidate) int { return cmp.Compare(a.d, b.d) })
 	for _, c := range cands {
-		if !accepts(c) {
-			continue
+		if spliced, rest, ok := accepts(c); ok {
+			return spliced, rest, nil
 		}
-		spliced, rest := spliceBridge(merged, holes, c.holeIdx, c.m, c.h)
-		return spliced, rest, nil
 	}
 	return nil, nil, fmt.Errorf("%w: no segment joins a hole of the face to its outer boundary", decaderr.ErrUnsupported)
 }

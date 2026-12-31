@@ -54,11 +54,22 @@ import (
 	"math/bits"
 )
 
-// bridgeCandidate is one hole-vertex to boundary-vertex segment, keyed by its squared length d.
+// bridgeCandidate is one hole-vertex to boundary-vertex segment, keyed by its squared length d. A face with many
+// holes sorts over a million of them, so id packs the segment's two ends into one word (bridgeEnds reads them back).
 type bridgeCandidate struct {
-	d       float64
-	m, h    int // position in merged, position in the hole
-	holeIdx int
+	d  float64
+	id int // the candidate's place in enumeration order: hole by hole, hole vertex by hole vertex, then merged position
+}
+
+// bridgeEnds returns the hole, the position in that hole and the position in merged of candidate id. mergedLen is
+// len(merged) at enumeration.
+func bridgeEnds(holes [][]int, mergedLen, id int) (holeIdx, h, m int) {
+	h, m = id/mergedLen, id%mergedLen
+	for h >= len(holes[holeIdx]) {
+		h -= len(holes[holeIdx])
+		holeIdx++
+	}
+	return holeIdx, h, m
 }
 
 func bridgeLess(a, b bridgeCandidate) bool { return cmp.Less(a.d, b.d) }
