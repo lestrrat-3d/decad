@@ -98,6 +98,7 @@ func BuildXCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, 
 		if !ok {
 			continue
 		}
+		line = walked(line) // prev and next, and the outward side, follow the walk
 		f := hooks.Carrier(0, i)
 		axis, level := hooks.Geometry(f)
 		prev, next := hooks.Carrier(0, (i+n-1)%n), hooks.Carrier(0, (i+1)%n)
@@ -168,6 +169,7 @@ func BuildYCrossingFaces[C comparable](ctx context.Context, x, y CrossingPrism, 
 		if !ok {
 			continue
 		}
+		line = walked(line)
 		f := hooks.Carrier(1, i)
 		axis, level := hooks.Geometry(f)
 		prev, next := hooks.Carrier(1, (i+n-1)%n), hooks.Carrier(1, (i+1)%n)
