@@ -699,7 +699,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	var mitre, blendOnMesh bool
 	hooks.Partial, hooks.FinerMesh, hooks.MitreOnMesh, hooks.BlendOnMesh = &partial, &finer, &mitre, &blendOnMesh
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}
-	hooks.Inset = !cfg.matchingFaces && d.n.DefersBuild(ctx)
+	hooks.Inset = !cfg.matchingFaces && d.defersBoolean(ctx)
 	ofStored := false
 	if !cfg.ordinary && !onMeshes(ctx) && (a.finerSpare() || b.finerSpare()) {
 		hooks.StoredMeshes, hooks.OfStored = storedMeshes(a, b), &ofStored
@@ -796,7 +796,7 @@ func (b *Body) apartSolids() bool {
 // result in such a record. It returns no body where the result is none.
 func booleanApart(ctx context.Context, op meshbool.OperationKind, x, y *Body, ref producerID, cfg booleanConfig) (*Body, error) {
 	d := documentHandle(x.n.Doc)
-	if cfg != (booleanConfig{}) || !x.apartSolids() && !y.apartSolids() || !d.n.DefersBuild(ctx) {
+	if cfg != (booleanConfig{}) || !x.apartSolids() && !y.apartSolids() || !d.defersBoolean(ctx) {
 		return nil, nil //nolint:nilnil // the caller takes the ordinary route
 	}
 	if x.cut != nil && x.cut.exact || y.cut != nil && y.cut.exact || x.meshRead() || y.meshRead() { // they read the cuts
