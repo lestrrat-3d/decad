@@ -588,11 +588,9 @@ payload already publishes per patch; the trimmed walls and caps charge the prism
 
 #### Area of an inscribed band
 
-A circular patch with a proven zero window skew (`capblend.PatchWindowSkew`) and a zero `locusGap`, and every apex
-patch, takes the smaller of the allowance above and the bound below. The `contourAllow + bandLevelAreaAllow` term is
-unchanged. Every other patch keeps the allowance above alone: with unequal windows the cells can be flat and their
-chords parallel without being inscribed in one sector of the cone, and a curved miter locus trims the patch along a
-curve that moving a flat triangle's corners does not cover.
+A circular patch with a zero `locusGap`, and every apex patch, takes the smaller of the allowance above and the bound
+below. The `contourAllow + bandLevelAreaAllow` term is unchanged. A patch with a curved miter locus keeps the allowance
+above alone: the locus trims it along a curve that moving a flat triangle's corners does not cover.
 
 Let the two directrix arcs be coaxial, with radii `r₀` and `r₁`, heights `h` apart, and one window. A cell is the
 planar trapezoid on their chords over an angle `α`, a triangle where one radius is zero. Send the point at fraction `u`
@@ -601,9 +599,18 @@ of the cone. The area factor is the product of two ratios, each at least 1: arc 
 slant over trapezoid height, `√(h² + Δr²) / √(h² + Δr²·cos²(α/2))`. The cells map onto the patch without overlap, so on
 any part of the cells the patch is at least as large, and that difference is at most the difference on the whole patch.
 A Boolean that keeps part of a face therefore loses no more area than `|face.Area − held area|`, read with the face's
-own `AreaBound` (`tessellation.FilletMeshAreaDeficit`). The held corners lie within `band.delta + levelDelta +
-capRadiusRound` of such a trapezoid's, and `proofbound.PerturbedTriangleAreaAllow` over that displacement is charged
-twice: once for the whole patch and once for the kept part.
+own `AreaBound` (`tessellation.FilletMeshAreaDeficit`).
+
+A patch with a corner skew up to `Φ` (`capblend.PatchWindowSkew`) is ruled between two windows that differ. Take as the
+reference the cone sector over the cap window, mapped as above. The patch at `(u, t)` and the reference at `(u, t)` have
+area factors whose difference `capband.SkewAreaAllow` bounds pointwise before integrating, so it bounds the difference
+in area over any part (`agent-docs/modify-design.md` Part R §8.4). The held side corners lie within `R0·Φ` more of the
+trapezoid's, `R0` the side radius. So on any kept part the true and held areas differ by at most the reference's
+deficit over its trapezoids, plus `SkewAreaAllow`, plus the corners' displacement.
+
+The held corners lie within `band.delta + levelDelta + capRadiusRound + R0·Φ` of such a trapezoid's.
+`proofbound.PerturbedTriangleAreaAllow` over that displacement is charged twice, once for the whole patch and once for
+the kept part, and `SkewAreaAllow` once for the kept part (`face.AreaBound` already carries it for the whole patch).
 
 ### Occupied volume — `volSymDiff` for an admitted band
 

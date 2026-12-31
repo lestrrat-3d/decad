@@ -35,7 +35,10 @@ type CapBlendBandPatch struct {
 	SideRadius float64
 	CapRadius  float64
 	Skew       float64
-	AreaAllow  float64
+	// SkewArea bounds the area between the ruled patch and the frustum sector
+	// at its cap window, over any part of them (capband.SkewAreaAllow).
+	SkewArea  float64
+	AreaAllow float64
 	// Area and AreaBound are the built face's own area and its error bound.
 	Area, AreaBound float64
 }
@@ -176,12 +179,12 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 			in.Delta, in.LevelDelta, in.Axial))
 		patchDelta := proofbound.AbsSumUpper(twist, sagitta, skewGap, locus, radiusRound)
 		allow := capBlendFacetAllow(mesh.Vertices(), mesh.Triangles(), first, patchDelta)
-		// Cells are inscribed in the patch's cone (inscribedBandAllow) only
-		// where both arcs have one window and each corner's rule is straight: a
-		// proven zero skew and no miter locus. A rounding-sized skew or a flat
-		// cell does not show it.
-		if w.IsCircular() && g.Skew == 0 && locus == 0 {
-			round := proofbound.AbsSumUpper(radiusRound, in.Delta, in.LevelDelta)
+		// Each cell's corners lie near an inscribed trapezoid at the cap window
+		// (inscribedBandAllow): the side corners move by the skew's chord. A
+		// miter locus trims the patch along a curve that this does not cover.
+		if w.IsCircular() && locus == 0 {
+			round := proofbound.AbsSumUpper(radiusRound, in.Delta, in.LevelDelta,
+				proofbound.ProductUpper(g.SideRadius, g.Skew))
 			allow = inscribedBandAllow(mesh.Vertices(), mesh.Triangles(), first, g, round, allow)
 		}
 		mesh.AddAreaSlack(g.AreaAllow, allow)
@@ -190,8 +193,10 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 }
 
 // inscribedBandAllow is the area allowance of one circular patch whose cells,
-// tris[first:], join two coaxial arcs over equal angular windows: the smaller of
-// old and the whole patch's area deficit, plus each corner's rounding, round.
+// tris[first:], lie within round of trapezoids joining two coaxial arcs over one
+// angular window: the smaller of old and the whole patch's area deficit, plus
+// that displacement, plus g.SkewArea, the ruled patch's distance in area from
+// the cone sector over that window.
 //
 // Such a cell is a trapezoid with parallel chords, or a triangle at a cone's
 // apex, inscribed in the cone. Mapping each chord onto its arc at equal
@@ -208,7 +213,7 @@ func inscribedBandAllow(verts []r3.Vec, tris [][3]int, first int, g CapBlendBand
 	// whole patch's deficit, and once for the part that is kept.
 	moved := capBlendFacetAllow(verts, tris, first, round)
 	deficit := FilletMeshAreaDeficit(verts, tris[first:], g.Area, g.AreaBound)
-	return math.Min(old, proofbound.AbsSumUpper(deficit, moved, moved))
+	return math.Min(old, proofbound.AbsSumUpper(deficit, moved, moved, g.SkewArea))
 }
 
 func capBlendFacetAllow(verts []r3.Vec, tris [][3]int, first int, delta float64) float64 {
