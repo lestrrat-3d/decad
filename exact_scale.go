@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -38,6 +39,12 @@ func exactImage(ctx context.Context, d *Document, ref producerID, shape *Body, a
 			return nil, false, nil
 		}
 		scaled, err = bodyResult(breprecord.Build(ctx, env, next))
+	case revolvePayload:
+		next, ok, scaleErr := exactscale.Revolve(ctx, payload, anchor, s)
+		if !ok {
+			return nil, false, scaleErr
+		}
+		scaled, err = bodyResult(revolveplan.Build(ctx, env, next, next.WorkCounter()))
 	default:
 		return nil, false, nil
 	}

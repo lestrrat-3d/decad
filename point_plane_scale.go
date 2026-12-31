@@ -8,14 +8,16 @@ import (
 	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
 // ScaledAt returns the command that scales b uniformly about anchor. Where b is
-// an unplaced, undisplaced solid prism or BRep with a curve and every number of
-// its image is exact, Do returns that image as a record of the same kind: its
-// faces are analytic and it reads as a body built at the new size does. Otherwise
+// an undisplaced solid Revolve, or solid prism or BRep with a curve, and every
+// number of its image is exact, Do returns that image as a record of the same
+// kind: its faces are analytic. Booleans of a scaled Revolve or placed body read
+// the mesh of the image. Otherwise
 // Do returns the positive uniform image of an authenticated point-loft
 // Split slab, line/circular solid prism, solid stack, solid BRep with
 // no blend face, solid Revolve (complete or partial), audited faceted Boolean result,
@@ -91,52 +93,28 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 	scaled, err := b.image(ctx, d, s*s, far, func(ctx context.Context, shape *Body) (*Body, error) {
 		if shape == b && b.cut == nil {
 			exact, ok, err := exactImage(ctx, d, ref, shape, anchor, s)
+			if ok && meshedBefore(ownNode(shape)) {
+				keepScaleMesh(ctx, exact, d, ref, shape, anchor, s, far)
+			}
 			if ok || err != nil {
 				return exact, err
 			}
 		}
-		image := func(ctx context.Context, fp facetedPayload) (*Body, error) {
-			next, err := facetedrecord.ScaleImage(ctx, ownNode(shape), fp, anchor, s)
+		if shape.spare != nil && shape.spare.booleans {
+			// An image that cannot stay exact scales the kept mesh, as the Booleans read it.
+			mesh, err := shape.shapeOf(ctx, shape.spare)
 			if err != nil {
 				return nil, err
 			}
-			scaled, err := bodyResult(facetedrecord.Build(ctx, envOf(documentNode(d), ref), next))
-			if err != nil {
-				return nil, err
-			}
-			return scaled, heldmass.ScaledFrom(ownNode(scaled), ownNode(shape), anchor, s)
+			shape = mesh
 		}
-		fp, ok := ownNode(shape).ReadPayload().(facetedPayload)
-		if !ok {
-			var err error
-			switch source := ownNode(shape).ReadPayload().(type) {
-			case prismPayload:
-				fp, err = prismScaleSource(ctx, shape, source, s)
-			case revolvePayload:
-				// A refusal of the finer mesh leaves the coarse one to try.
-				scaled, fineErr := fineRevolveImage(ctx, shape, source, s, far, image)
-				if ctxErr := ctx.Err(); ctxErr != nil {
-					return nil, ctxErr
-				}
-				if fineErr == nil {
-					return scaled, nil
-				}
-				fp, err = revolveScaleSource(ctx, shape, source, s)
-			case stackedPrismPayload:
-				fp, err = stackedScaleSource(ctx, shape, source)
-			case brepPayload:
-				fp, err = brepScaleSource(ctx, shape, source)
-			default:
-				return nil, fmt.Errorf("%w: this body has no certified similarity source", ErrUnsupported)
-			}
-			if err != nil {
-				return nil, err
-			}
-		}
-		return image(ctx, fp)
+		return facetedScaleImage(ctx, d, ref, shape, anchor, s, far)
 	})
 	if err != nil {
 		return nil, err
+	}
+	if _, faceted := ownNode(scaled).ReadPayload().(facetedPayload); faceted && scaled.spare != nil && scaled.spare.booleans {
+		scaled.spare = nil // it is the mesh already
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -146,4 +124,70 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 		return nil, err
 	}
 	return scaled, nil
+}
+
+// meshedBefore reports that the image of source is kept as a mesh too: a
+// Revolve, or a moved prism or BRep. Booleans read that mesh.
+func meshedBefore(source *topo.Body) bool {
+	switch p := source.ReadPayload().(type) {
+	case revolvePayload:
+		return true
+	case prismPayload:
+		return p.Xform != r3.Identity()
+	case brepPayload:
+		return p.Xform != r3.Identity()
+	}
+	return false
+}
+
+// keepScaleMesh gives exact, an exact image of shape, the recipe of its mesh image.
+func keepScaleMesh(ctx context.Context, exact *Body, d *Document, ref producerID, shape *Body, anchor r3.Vec, s, far float64) {
+	exact.spare = &cutShape{values: ctx, booleans: true, build: func(ctx context.Context) (*Body, error) {
+		ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), documentNode(d))
+		defer release()
+		return facetedScaleImage(ctx, d, ref, shape, anchor, s, far)
+	}}
+}
+
+// facetedScaleImage is shape scaled about anchor as a mesh.
+func facetedScaleImage(ctx context.Context, d *Document, ref producerID, shape *Body, anchor r3.Vec, s, far float64) (*Body, error) {
+	image := func(ctx context.Context, fp facetedPayload) (*Body, error) {
+		next, err := facetedrecord.ScaleImage(ctx, ownNode(shape), fp, anchor, s)
+		if err != nil {
+			return nil, err
+		}
+		scaled, err := bodyResult(facetedrecord.Build(ctx, envOf(documentNode(d), ref), next))
+		if err != nil {
+			return nil, err
+		}
+		return scaled, heldmass.ScaledFrom(ownNode(scaled), ownNode(shape), anchor, s)
+	}
+	fp, ok := ownNode(shape).ReadPayload().(facetedPayload)
+	if !ok {
+		var err error
+		switch source := ownNode(shape).ReadPayload().(type) {
+		case prismPayload:
+			fp, err = prismScaleSource(ctx, shape, source, s)
+		case revolvePayload:
+			// A refusal of the finer mesh leaves the coarse one to try.
+			scaled, fineErr := fineRevolveImage(ctx, shape, source, s, far, image)
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, ctxErr
+			}
+			if fineErr == nil {
+				return scaled, nil
+			}
+			fp, err = revolveScaleSource(ctx, shape, source, s)
+		case stackedPrismPayload:
+			fp, err = stackedScaleSource(ctx, shape, source)
+		case brepPayload:
+			fp, err = brepScaleSource(ctx, shape, source)
+		default:
+			return nil, fmt.Errorf("%w: this body has no certified similarity source", ErrUnsupported)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return image(ctx, fp)
 }

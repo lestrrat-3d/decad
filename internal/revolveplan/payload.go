@@ -140,6 +140,8 @@ type Payload struct {
 	// SourceSideOrigins records the source faces of an arranged meridian wall.
 	// A Boolean result retains them when Transform or Copy rebuilds its payload.
 	SourceSideOrigins [][][]provenance.Ref
+	// Upstream holds the roles each face inherits from the body this record is a scaled image of.
+	Upstream topo.UpstreamRoles
 	// SourceCapOrigins is set on the result of an axial clip alone (revolveseat.AxialClip): the names of the
 	// input's cap at Phi0 and of its cap at Phi1, which the result's caps keep
 	// (agent-docs/coplanar-contact-design.md §29.10). Its points are measured off the record.
@@ -248,7 +250,19 @@ func (rp Payload) WorkCounter() *freeform.FreeformWork {
 // Placed re-evaluates the same record under the composed motion.
 func (rp Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform) (*topo.Body, error) {
 	rp.Xform = composed
-	return BuildKept(ctx, env, rp, rp.Walks, rp.WorkCounter())
+	up := rp.Upstream
+	body, err := BuildKept(ctx, env, rp, rp.Walks, rp.WorkCounter())
+	if err != nil || len(up) == 0 {
+		return body, err
+	}
+	built, ok := body.Payload.(Payload)
+	if !ok {
+		return nil, fmt.Errorf(`%w: the revolve build did not retain its payload`, decaderr.ErrUnsupported)
+	}
+	built.Upstream = up
+	body.Payload = built
+	up.Apply(body)
+	return body, nil
 }
 
 // Lift is the record rp's sweep basis is built from: the plane frame and the

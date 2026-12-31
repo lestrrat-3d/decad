@@ -1199,16 +1199,24 @@ different topology split but must preserve role/query meaning.
 
 `ScaledAt` first tries the image as a record of the source's own kind, with no
 mesh (`internal/exactscale`, `exact_scale.go`). The source is a solid
-`prismPayload` or `brepPayload` that holds one shape. The map is
+`prismPayload`, `brepPayload` or `revolvePayload` that holds one shape. The map is
 `x -> anchor + s*(x - anchor)`: each frame origin takes the whole map, and each
 plane-local coordinate and level is multiplied by `s`. Every one of these
 operations must be exact in floats. One inexact number refuses the whole record,
-and the faceted image below answers.
+and the faceted image below answers. A placed source keeps its rotation: each
+frame origin is multiplied by `s`, and the translation `t` becomes
+`anchor + s*(t - anchor)`.
 
 | Source | Admitted |
 |---|---|
-| prism | unplaced, no section or level displacement, no blend or carrier record, whole lines, circles and arcs with at least one circle or arc |
-| BRep | unplaced, no displacement, carrier, blend face, loop band, shell record, stack or slab record, with at least one curved wall or curved face boundary |
+| prism | no section or level displacement, no blend or carrier record, whole lines, circles and arcs with at least one circle or arc |
+| BRep | no displacement, carrier, blend face, loop band, shell record, stack or slab record, with at least one curved wall or curved face boundary |
+| Revolve | complete or partial, no section displacement or carrier record, whole lines, circles and arcs, an axis with no bound, snap or allowance |
+
+A Revolve's axis is resolved again on the scaled section, because the distance
+within which an end counts as on the axis does not scale with it. The record is
+refused where the side, the axis, a wall kind, or whether an end or a circle's
+centre lies on the axis differs.
 
 A section or BRep of lines alone takes the faceted image: its held vertices can
 carry no bound, and `Stretch`, `MoveFace`, `Offset` and the orthogonal Shell
@@ -1219,7 +1227,22 @@ as `Upstream` roles keyed by its own role names, so a source role selects it and
 a later `Transform` or `Copy` keeps it. The volume, the centroid and the surface area
 are the source's, carried through the map, where they are tighter (`heldmass.ScaledFrom`).
 
-The image answers as a body built at its size does. Two answers therefore differ
+##### Kept mesh
+
+The image of a Revolve, and of a placed prism or BRep, keeps the recipe of the
+faceted image below beside its record (`Body.spare`, `cutShape.booleans`). It is
+built at the first operation that reads it, and it follows `Transform` and `Copy`.
+
+| Reader | Shape read |
+|---|---|
+| `Union`, `Cut`, `Intersect`, `IntersectionVolume` | mesh |
+| `Verify`'s pair work | mesh |
+| `PatternCopies`, `Patterned`, `MirroredJoin` | mesh, by the run on meshes (prism-boolean Part G §3) |
+| a `ScaledAt` that cannot stay exact | mesh |
+| a command the record refuses as `ErrUnsupported` | mesh, by the run on meshes |
+| every other reader | record |
+
+The image of an unplaced prism or BRep keeps no mesh. It answers as a body built at its size does. Two answers therefore differ
 from a faceted image of the same source. A `Cut` of the image by a solid that
 coincides with it is `ErrBooleanFailed`, because the result is empty.
 `IntersectionVolume` of the image and a solid that only touches one of its flat

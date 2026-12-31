@@ -71,6 +71,15 @@ func askMeshes(ctx context.Context, bodies ...*Body) error {
 	return nil
 }
 
+// askBooleans is errAsksMeshes where a command that joins copies of b, a body whose Booleans read its mesh, runs
+// on its record.
+func askBooleans(ctx context.Context, b *Body) error {
+	if onMeshes(ctx) || b == nil || b.spare == nil || !b.spare.booleans {
+		return nil
+	}
+	return errAsksMeshes
+}
+
 // withoutMeshRun is ctx for a build that a shape put off, which is no part of the command that needs it.
 func withoutMeshRun(ctx context.Context) context.Context {
 	if !onMeshes(ctx) {
@@ -397,7 +406,7 @@ func clippedDraft(b *Body) bool {
 // that mesh is refused the record stands. It returns only a context error.
 func readClipped(ctx context.Context, bodies ...**Body) error {
 	for _, b := range bodies {
-		if (*b).cut != nil || (*b).spare == nil || !clippedDraft(*b) {
+		if (*b).cut != nil || (*b).spare == nil || !(*b).spare.booleans && !clippedDraft(*b) {
 			continue
 		}
 		o, err := (*b).shapeOf(ctx, (*b).spare)
@@ -442,7 +451,7 @@ func (b *Body) keepChainMesh(ctx context.Context, d *Document, ref producerID, o
 
 // keepMeshImage gives out, the image of b that place built, the recipe of the image of b's mesh.
 func (b *Body) keepMeshImage(ctx context.Context, out *Body, ref producerID, place func(context.Context, *Body) (*Body, error)) {
-	out.spare = &cutShape{values: ctx, finer: b.finerSpare(), blendOnMesh: b.spare.blendOnMesh, notches: b.notches(), build: func(ctx context.Context) (*Body, error) {
+	out.spare = &cutShape{values: ctx, finer: b.finerSpare(), booleans: b.spare.booleans, blendOnMesh: b.spare.blendOnMesh, notches: b.notches(), build: func(ctx context.Context) (*Body, error) {
 		ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), b.n.Doc)
 		defer release()
 		o, err := b.shapeOf(ctx, b.spare)

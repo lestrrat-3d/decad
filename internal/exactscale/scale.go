@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -121,6 +122,29 @@ func (m *scaler) profile(p momentinput.Profile) momentinput.Profile {
 	return out
 }
 
+// place maps a frame and its placement. An unplaced frame's origin takes the
+// whole map. A placed one keeps its rotation: the origin is only multiplied by s
+// and the translation takes the rest.
+func (m *scaler) place(f r3.Frame, x r3.Transform) (r3.Frame, r3.Transform) {
+	if x == r3.Identity() {
+		return m.frame(f), x
+	}
+	origin := &scaler{s: m.s, exact: true}
+	moved := origin.frame(f)
+	t := x.Translation()
+	want := r3.NewVec(m.around(m.anchor.X, t.X), m.around(m.anchor.Y, t.Y), m.around(m.anchor.Z, t.Z))
+	shift, err := r3.Translation(want.Sub(t))
+	if err != nil {
+		m.exact = false
+		return f, x
+	}
+	out, err := x.Then(shift)
+	if err != nil || out.Basis() != x.Basis() || out.Translation() != want || !origin.exact {
+		m.exact = false
+	}
+	return moved, out
+}
+
 // level maps an undisplaced level. A denotation it carries must name the held
 // float itself, and the image names the mapped float.
 func (m *scaler) level(z float64, denoted prismplacement.LevelDenotation) (float64, prismplacement.LevelDenotation) {
@@ -136,12 +160,12 @@ func (m *scaler) level(z float64, denoted prismplacement.LevelDenotation) (float
 	return out, prismplacement.DenoteLevel(proof.FloatRat(out), out, 0)
 }
 
-// Prism is the image of an unplaced, undisplaced solid prism whose section has
+// Prism is the image of an undisplaced solid prism whose section has
 // a circle or an arc and only whole lines, circles and arcs. A section of lines
 // alone keeps the faceted image, which operations on meshes without a vertex
 // bound accept. The image states no Upstream roles; the caller sets them.
 func Prism(pp prismrecord.Payload, anchor r3.Vec, s float64) (prismrecord.Payload, bool) {
-	if pp.SurfaceResult || pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 || pp.Xform != r3.Identity() ||
+	if pp.SurfaceResult || pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 || !pp.Xform.IsValid() ||
 		pp.BlendSegs != nil || pp.BlendKind != "" || pp.ExactCarriers != nil || pp.Carriers != nil ||
 		pp.BlendCarriers != nil || pp.Rounded != nil || pp.InsetBlend {
 		return prismrecord.Payload{}, false
@@ -150,7 +174,8 @@ func Prism(pp prismrecord.Payload, anchor r3.Vec, s float64) (prismrecord.Payloa
 		return prismrecord.Payload{}, false
 	}
 	m := &scaler{anchor: anchor, s: s, exact: true}
-	out := prismrecord.Payload{Profile: m.profile(pp.Profile), Frame: m.frame(pp.Frame), Xform: pp.Xform}
+	out := prismrecord.Payload{Profile: m.profile(pp.Profile)}
+	out.Frame, out.Xform = m.place(pp.Frame, pp.Xform)
 	out.Z0, out.Z0Denoted = m.level(pp.Z0, pp.Z0Denoted)
 	out.Z1, out.Z1Denoted = m.level(pp.Z1, pp.Z1Denoted)
 	return out, m.exact
@@ -252,6 +277,9 @@ func CarryFaceRoles(image, source *topo.Body) bool {
 		p.Upstream = table
 		image.Payload = p
 	case breprecord.Payload:
+		p.Upstream = table
+		image.Payload = p
+	case revolveplan.Payload:
 		p.Upstream = table
 		image.Payload = p
 	default:
