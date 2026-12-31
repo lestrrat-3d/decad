@@ -89,6 +89,11 @@ type cbBuild struct {
 	// faces that lie wholly inside X and so go.
 	union  bool
 	inside int
+	// intersect keeps each operand's part inside the other
+	// (crossing_intersect.go).
+	intersect bool
+	// traces holds, by face, the section traces traceAhead has asked for.
+	traces map[cbCarrier]faceTrace
 }
 
 // errCBMiss marks a topology this increment's reach does not cover, decided
@@ -226,28 +231,35 @@ func (b *cbBuild) run(ctx context.Context) (breprecord.Payload, error) {
 		g := b.geom(c)
 		return g.axis, g.level
 	}
+	if b.intersect {
+		if err := b.traceAhead(ctx, geometry); err != nil {
+			return breprecord.Payload{}, err
+		}
+	}
 	hooks := CrossingFaceHooks[cbCarrier]{
 		Carrier:  cbCarrierOf,
 		Geometry: geometry,
 		Chords: func(ctx context.Context, op int, f cbCarrier) ([]cbChord, error) {
-			p, frame := b.x, b.fX
-			if op == cbY {
-				p, frame = b.cp.y, b.fG
+			t, ok := b.traces[f]
+			if !ok {
+				var err error
+				if t, err = b.faceTrace(ctx, op, f, geometry); err != nil {
+					return nil, err
+				}
 			}
-			return TraceCrossingChords(ctx, op, f, p.Profile.Outer.Segments,
-				CrossingFrame{Frame: frame.frame, Axis: frame.axis, Sign: frame.sign},
-				cbCarrierOf, geometry,
+			return pinChords(op, f, t.chords, t.line, b.sectionFrame(op), cbCarrierOf, geometry,
 				func(f, c1, c2 cbCarrier, at [3]float64, delta float64) ([3]float64, error) {
 					v, err := b.vertices.CanonicalPoint(f, c1, c2, at, delta, false)
 					return v.Point, err
-				}, errCBMiss)
+				})
 		},
 		Decide: func(ctx context.Context, c cbCarrier, frame int, level float64, outward bool,
 			own []cbSeg, other [][]cbSeg, cut bool) error {
 			return b.decide(ctx, c, []cbFrame{b.fX, b.fG, b.fE}[frame], level, outward, own, nil, other, cut)
 		},
-		Miss:  errCBMiss,
-		Union: b.union,
+		Miss:      errCBMiss,
+		Union:     b.union,
+		Intersect: b.intersect,
 	}
 	if b.steps != nil {
 		hooks.XSlice = func(ctx context.Context, f cbCarrier, frame CrossingFrame) ([][]cbSeg, error) {
@@ -342,7 +354,7 @@ func (b *cbBuild) run(ctx context.Context) (breprecord.Payload, error) {
 		func(c cbCarrier) (int, int, bool, int) {
 			g := b.geom(c)
 			return c.op, c.idx, g.cyl, g.axis
-		}, errCBMiss)
+		}, b.intersect, errCBMiss)
 	if err != nil {
 		return breprecord.Payload{}, err
 	}

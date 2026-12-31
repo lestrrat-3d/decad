@@ -37,10 +37,11 @@ type CylinderPiece struct {
 }
 
 // CylinderPieces pairs the planar faces that bound each surviving cylinder
-// fragment. An odd level count or a zero-height piece refuses the build.
+// fragment. A Cut turns Y's pieces over; keepTool leaves them as they face, for
+// an Intersect. An odd level count or a zero-height piece refuses the build.
 func CylinderPieces[C comparable](faces []CrossingPieceFace[C], frames [2]CrossingFrame,
 	segments [2][]sectionrecord.CurveSegment,
-	info func(C) (op, index int, cylinder bool, axis int), miss error) ([]CylinderPiece, error) {
+	info func(C) (op, index int, cylinder bool, axis int), keepTool bool, miss error) ([]CylinderPiece, error) {
 	type fragKey struct {
 		carrier  C
 		from, to [2]float64
@@ -106,7 +107,7 @@ func CylinderPieces[C comparable](faces []CrossingPieceFace[C], frames [2]Crossi
 			return nil, err
 		}
 		same := (ww.Th1 > ww.Th0) == (rw.Th1 > rw.Th0)
-		if (op == 0) != same {
+		if (op == 0 || keepTool) != same {
 			rev, err := offset2d.ReverseLoopRecord(sectionrecord.LoopRecord{
 				Segments: []sectionrecord.CurveSegment{wseg},
 			})
