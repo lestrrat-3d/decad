@@ -396,6 +396,22 @@ func narrowRoot(p polynomial.RatPoly, chain polynomial.SturmChainInt, a, b *big.
 	return low, high
 }
 
+// strictlyMonotone reports that each Bernstein control is strictly above the one
+// before it, or each strictly below. P' is then a Bernstein form with one strict
+// sign, so it has no root on the CLOSED span [0, 1].
+func strictlyMonotone(values []*big.Rat) bool {
+	if len(values) < 2 {
+		return false
+	}
+	direction := values[1].Cmp(values[0])
+	for i := 1; i < len(values); i++ {
+		if direction == 0 || values[i].Cmp(values[i-1]) != direction {
+			return false
+		}
+	}
+	return true
+}
+
 // SpanExtremeEnclosureContext is one span's own reading: a proven enclosure
 // of its minimum value and a proven enclosure of its maximum value, over the
 // linear functional gu·u + gv·v. work is the record's free-form work counter
@@ -436,6 +452,11 @@ func SpanExtremeEnclosureContext(ctx context.Context, span BezierSpan, gu, gv fl
 		}
 	}
 	fold(last, last)
+	// Strictly monotone controls put no stationary point on [0, 1], so the two
+	// endpoints folded above are the whole answer.
+	if strictlyMonotone(values) {
+		return polynomial.RatIv{Lo: minLo, Hi: minHi}, polynomial.RatIv{Lo: maxLo, Hi: maxHi}, nil
+	}
 
 	stationary := polynomial.RpSquareFree(polynomial.RpDeriv(RpFromBernstein(values)))
 	chain, err := polynomial.SturmChainIntContext(ctx, polynomial.RpTrim(stationary))

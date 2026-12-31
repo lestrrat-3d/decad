@@ -7,6 +7,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/polynomial"
+	"github.com/lestrrat-3d/decad/internal/proof"
 )
 
 // This file is agent-docs/spline-design.md §6.5: a proof of one wall edge's
@@ -215,8 +216,13 @@ func SpanConvexitySignContext(ctx context.Context, span BezierSpan, work *Freefo
 
 func proveSpanConvexity(ctx context.Context, span BezierSpan) (FreeformConvexitySign, error) {
 	du, dv := spanCoordinateDerivatives(span)
-	if err := requireSpeedRegular(ctx, du, dv); err != nil {
+	if err := ctx.Err(); err != nil {
 		return 0, err
+	}
+	if !spanAdvancesAlongChord(span) {
+		if err := requireSpeedRegular(ctx, du, dv); err != nil {
+			return 0, err
+		}
 	}
 	k := polynomial.RpTrim(curvatureNumerator(du, dv))
 	if len(k) == 0 {
@@ -227,6 +233,29 @@ func proveSpanConvexity(ctx context.Context, span BezierSpan) (FreeformConvexity
 	}
 	coeffs := RpToBernstein(k, StatedCurvatureDegree(span))
 	return BernsteinCurvatureSignContext(ctx, coeffs, FreeformLengthDepth)
+}
+
+// spanAdvancesAlongChord reports that every control edge of span has a strictly
+// positive dot product with its chord. C'(t) is a positive-weighted sum of those
+// edges, so its own dot product with the chord is positive on the CLOSED span
+// and the speed has no root there. False proves nothing: the caller then runs
+// the Sturm count.
+func spanAdvancesAlongChord(span BezierSpan) bool {
+	if len(span) < 2 {
+		return false
+	}
+	chordU, chordV := ControlEdgeVector(span[0], span[len(span)-1])
+	var alongU, alongV, du, dv big.Rat
+	for i := 1; i < len(span); i++ {
+		proof.SubRat(&du, span[i].U, span[i-1].U)
+		proof.SubRat(&dv, span[i].V, span[i-1].V)
+		proof.MulRat(&alongU, &du, chordU)
+		proof.MulRat(&alongV, &dv, chordV)
+		if proof.AddRat(&alongU, &alongU, &alongV).Sign() <= 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // CurvatureNumerator is §6.2's K = u'v" − v'u" for one polynomial span: the

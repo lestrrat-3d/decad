@@ -1126,6 +1126,11 @@ before reporting a `Box`, a through-all stop or a `ConcaveRadius`: a candidate s
 that misses an interior root understates the reading, which is the direction that
 breaks the proof rather than merely widening it.
 
+**A strictly monotone polynomial span is answered by its two ends.** Where each
+Bernstein coefficient of `g·C` is strictly above the one before it, or each
+strictly below, the derivative's own coefficients keep one strict sign, so it has
+no root on `[0, 1]` and no chain is built.
+
 An isolating interval can be most of the span, and the hull over it then says
 little. `narrowRoot` shortens it first: a linear derivative gives its root
 exactly, and otherwise floats propose an interval of width `2⁻²⁵` whose root the
@@ -1447,8 +1452,11 @@ carries no curvature sign at all, and the wall extruded through that point
 carries no normal either. `K` stays perfectly well behaved there, so the
 coefficient test cannot see the cusp on its own — it reads a strict sign off
 a span that has none and publishes `convex` for a wall edge the curve doubles
-back on. So run §6.3's own speed polynomial on the span first, and read no
-coefficient until it closes:
+back on. So prove the speed nonzero first, and read no coefficient until that
+closes. Where every control edge `ΔP_i` has a strictly positive dot product with
+the chord `P_p − P_0`, the hodograph hull lies in an open half-plane, so `C′` is
+nonzero on the CLOSED span and no root count is needed. That test only proves:
+where it fails, run §6.3's own speed polynomial on the span:
 
 - `S(t) = u′² + v′²` is a polynomial with exact rational coefficients (§6.3)
   and `S ≥ 0` by construction, so `S` with no root on the CLOSED span is
