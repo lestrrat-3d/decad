@@ -18,13 +18,13 @@ func (ev *Evaluation) TightenMass(ctx context.Context, body *topo.Body) error {
 	if ev.box != nil && ev.box.Bound.Base() < body.Bounds.Bound.Base() {
 		body.Bounds = *ev.box
 	}
+	if ev.mass == nil {
+		return nil
+	}
 	if ev.area != nil {
 		if err := heldmass.TighterArea(body, *ev.area); err != nil {
 			return err
 		}
-	}
-	if ev.mass == nil {
-		return nil
 	}
 	reading, err := ev.mass(ctx)
 	if err != nil || reading == nil {
@@ -34,14 +34,26 @@ func (ev *Evaluation) TightenMass(ctx context.Context, body *topo.Body) error {
 }
 
 // DropMass forgets the operands' readings, for a caller that changes ev's mesh.
-func (ev *Evaluation) DropMass() { ev.mass, ev.area, ev.box = nil, nil, nil }
+func (ev *Evaluation) DropMass() { ev.mass, ev.area, ev.box, ev.flushArea = nil, nil, nil, nil }
+
+// PublishFlushArea makes the area read beside a coplanar contact the one body publishes, where it is tighter than
+// body's own (topo.Body.ReadArea). body's own area stays what every copy and later operation reads, so this refuses
+// nothing. Call it once body.Area is final.
+func (ev *Evaluation) PublishFlushArea(body *topo.Body) {
+	if ev.flushArea != nil {
+		heldmass.PublishArea(body, *ev.flushArea)
+	}
+}
 
 // pairArea reads the area of a Cut or a Union from its operands' stated ones
 // (heldmass.BooleanArea), and that of an Intersect from the held result
 // (heldmass.CommonArea). ok is false where no reading follows. unclear is the
 // area of the close parts (meshbool.CloseArea).
+//
+// flush reads beside a coplanar contact: facets in one plane count only beside
+// their edges, and an operand's ReadArea, where it has one, is its stated area.
 func pairArea(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, ma, mb *topo.Mesh, bmA, bmB *meshbool.BoolMesh,
-	stitched *meshbool.StitchedMesh) (_ measurement.Measurement, unclear float64, ok bool, _ error) {
+	stitched *meshbool.StitchedMesh, flush bool) (_ measurement.Measurement, unclear float64, ok bool, _ error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	boxA, err := heldBox(budget, ma)
 	if err != nil {
@@ -52,14 +64,23 @@ func pairArea(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, m
 		return measurement.Measurement{}, 0, false, err
 	}
 	near := func(boundA, boundB []float64) (float64, error) {
-		return meshbool.CloseArea(ctx, bmA, bmB, boundA, boundB)
+		return meshbool.CloseAreaShifted(ctx, bmA, bmB, boundA, boundB, meshbool.Shifted{OnePlane: flush})
+	}
+	opA, opB := areaOperand(a, ma, bmA, boxA), areaOperand(b, mb, bmB, boxB)
+	if flush {
+		if a.ReadArea != nil {
+			opA.Stated = *a.ReadArea
+		}
+		if b.ReadArea != nil {
+			opB.Stated = *b.ReadArea
+		}
 	}
 	round := proofbound.AbsSumUpper(stitched.RoundingAreaBound(), stitched.MoveArea)
 	held := heldmass.Held{Verts: stitched.Verts, Tris: stitched.Tris}
 	if op == meshbool.OpIntersect {
-		return heldmass.CommonArea(budget, areaOperand(a, ma, bmA, boxA), areaOperand(b, mb, bmB, boxB), held, round, near)
+		return heldmass.CommonArea(budget, opA, opB, held, round, near)
 	}
-	return heldmass.BooleanArea(budget, op == meshbool.OpUnion, areaOperand(a, ma, bmA, boxA), areaOperand(b, mb, bmB, boxB), held, round, near)
+	return heldmass.BooleanArea(budget, op == meshbool.OpUnion, opA, opB, held, round, near)
 }
 
 // closeParts bounds the area of the facets of bmA and bmB whose side of the other true body the held meshes do not

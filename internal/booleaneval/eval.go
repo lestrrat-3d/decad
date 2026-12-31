@@ -83,6 +83,8 @@ type Evaluation struct {
 	// area is a reading of the surface area from a closed form or from the operands' stated areas, or nil.
 	// TightenMass uses it too.
 	area *measurement.Measurement
+	// flushArea is the area read from the operands beside a coplanar contact, or nil. PublishFlushArea publishes it.
+	flushArea *measurement.Measurement
 	// box is the hull of the two operands' boxes, the box of a Union, or nil. TightenMass states it where its bound
 	// is tighter.
 	box *measurement.Box
@@ -1468,8 +1470,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		capFace == nil && coneFace == nil && (hasShifts || mbDecide == mb) && !insetRim && !bmA.UnprovenCorner && !a.AssumesCorner() && !b.AssumesCorner() && !surfaces.whole
 	located := standing && coplanarKeys == nil
 	// A coplanar contact keeps a Cut's or a Union's volume errors from being located, but not its area from being
-	// read (agent-docs/evaluator-design.md §9 "Area beside a coplanar contact").
-	flush := standing && coplanarKeys != nil && op != meshbool.OpIntersect
+	// read (agent-docs/evaluator-design.md §9 "Area beside a coplanar contact"). That read is extra, so under a
+	// carried work budget it is left out: its steps could run out what a later step needs.
+	flush := standing && coplanarKeys != nil && op != meshbool.OpIntersect && proofbound.CarriedWork(ctx) == nil
 	var pair locatedPair
 	if located {
 		pair, err = locatePair(proofbound.NewWorkBudget(ctx), ma, mb)
@@ -1602,22 +1605,20 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		return Evaluation{}, err
 	}
 	defer payload.Settled.Release()
-	var area *measurement.Measurement
-	if (located || flush) && !hasShifts && len(bmA.Tris) == len(ma.Triangles) && len(bmB.Tris) == len(mb.Triangles) {
-		read, unclear, ok, err := pairArea(ctx, op, a, b, ma, mb, bmA, bmB, stitched)
+	var area, flushArea *measurement.Measurement
+	whole := !hasShifts && len(bmA.Tris) == len(ma.Triangles) && len(bmB.Tris) == len(mb.Triangles)
+	if located && whole {
+		read, unclear, ok, err := pairArea(ctx, op, a, b, ma, mb, bmA, bmB, stitched, false)
 		if err != nil {
 			return Evaluation{}, err
 		}
 		if ok {
 			area = &read
 		}
-		// Beside a coplanar contact the reading is the body's stated area alone: the record keeps its slack.
-		if located {
-			traceArea(ctx, ma, mb, bmA, bmB, stitched)
-			// The mesh's own bound moves the edges it holds. The true bodies can meet where it holds none, but only
-			// in the close parts. Copies and later Booleans read the record, not the body's stated area.
-			payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)
-		}
+		traceArea(ctx, ma, mb, bmA, bmB, stitched)
+		// The mesh's own bound moves the edges it holds. The true bodies can meet where it holds none, but only in
+		// the close parts. Copies and later Booleans read the record, not the body's stated area.
+		payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)
 	} else if hasShifts {
 		// The result holds the Boolean with the shifted second mesh. Where two walls lie on one another the shift
 		// leaves it strips that the Boolean of the operands themselves lacks, or takes some away. No reading is
@@ -1628,7 +1629,17 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		}
 		payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)
 	}
-	ev := Evaluation{area: area, Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
+	// Main's result stands without this read, so only cancellation stops the Boolean here.
+	if flush && whole {
+		read, _, ok, err := pairArea(ctx, op, a, b, ma, mb, bmA, bmB, stitched, true)
+		if cerr := ctx.Err(); cerr != nil {
+			return Evaluation{}, cerr
+		}
+		if err == nil && ok {
+			flushArea = &read
+		}
+	}
+	ev := Evaluation{area: area, flushArea: flushArea, Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
 	ev.bare = bareGroups(payload, tagged)
 	if located && !hasShifts && op == meshbool.OpUnion && len(ma.Triangles) > 0 && len(mb.Triangles) > 0 {
 		ev.box = unionBox(a.Bounds, b.Bounds)

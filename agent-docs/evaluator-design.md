@@ -2620,11 +2620,17 @@ their area from the operands.
   strips the edges sweep, which the face error charges. A side wall that rises
   from such an edge is read as its own pair. Where neither edge states a move,
   nothing says where the true trim runs, and the pair counts in full, as do
-  facets in planes that are not proven one. The rule applies to every unshifted,
-  unweighted reading of the unclear parts.
-- **Publishing.** The reading is the body's stated area, taken only where it is
-  tighter. The payload's `AreaSlack` does not change, so faces, copies and later
-  Booleans read what they read without it.
+  facets in planes that are not proven one. Only this reading applies the rule
+  (`meshbool.Shifted.OnePlane`).
+- **Publishing.** The reading is published alone (`topo.Body.ReadArea`), and
+  only where it is tighter and its interval meets the body's own. The body's own
+  area and the payload's `AreaSlack` are what they are without the reading, so
+  faces, copies, later operations and every other verdict read the same values.
+  A later reading beside a coplanar contact takes an operand's published area as
+  that operand's stated one.
+- **Never a refusal.** The `Boolean` stands without this reading. A reading that
+  fails or disagrees is dropped, cancellation aside, and no reading is made
+  under a carried work budget, whose steps a later pass may need.
 
 A cut that crosses a round wall still owes that operand's whole area slack. A
 tighter bound there needs each mesher to say where its area error lies.
