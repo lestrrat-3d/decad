@@ -704,6 +704,7 @@ func rewriteChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, c
 		en := entries[t]
 		tag, planar := w.chainTag(en, nP, tP, tW)
 		group := len(fp.Groups) + t
+		pieceFrom := len(w.out)
 		emit := func(a, b, c int) {
 			tri := [3]int{a, b, c}
 			pa, pb, pc := w.verts[a], w.verts[b], w.verts[c]
@@ -767,6 +768,11 @@ func rewriteChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, c
 		}
 		removedTrue += pa + wa
 		blendTrue += ba
+		// Only a closed chain without an area charge states each piece's exact area in closed form and closes each
+		// piece's triangles on its own junctions. areasFree estimates a free end's area, so an open chain records none.
+		if !open && !cc.charged {
+			w.pieces = append(w.pieces, stripPiece{from: pieceFrom, to: len(w.out), area: ba})
+		}
 		bg := facetedrecord.Group{
 			Origins: []provenance.Ref{{Producer: env.Ref, Role: fmt.Sprintf("%s(%d)", op, en.ord)}},
 			Source:  facetedrecord.BlendSource(env.Ref, en.ord),
@@ -802,6 +808,13 @@ func rewriteChain(ctx context.Context, env topo.Env, fp facetedrecord.Payload, c
 		w.chainPlanePieces(entries, tP, tW, spec, open)
 	}
 	return w.build(ctx, env, groups, stripFrom, blendTag{trueArea: blendTrue}, faceIndex)
+}
+
+// stripPiece is one chain entry's share of the strip: the triangles w.out[from:to] and the exact area of the blend
+// face they stand for.
+type stripPiece struct {
+	from, to int
+	area     float64
 }
 
 // chainSide is the side every entry of the chain blends on: −1 when the whole
