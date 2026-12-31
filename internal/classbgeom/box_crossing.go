@@ -91,15 +91,8 @@ func (b *boxCut) trim(ctx context.Context, cp Pair, i int, out *breprecord.Paylo
 	if len(f.Side0)+len(f.Side1) != 0 || !AxisAligned(r.loops()) {
 		return errCBMiss
 	}
-	// Across reads the direction from the stored endpoints. A reversed
-	// wall walks the same rectangle with the opposite outward normal.
-	wall := f.Wall
-	if line, ok := wall.(sectionrecord.LineSeg); ok && line.TStart > line.TEnd {
-		line.Start, line.End = line.End, line.Start
-		wall = line
-	}
 	for d := range 3 {
-		slab, ok := Across(AcrossFace{Planar: f.Planar(), Wall: wall, Z0: f.Z0, Outward: f.Outward, Axis: r.Axis, Sign: r.Sign}, d)
+		slab, ok := Across(AcrossFace{Planar: f.Planar(), Wall: f.Wall, Z0: f.Z0, Outward: f.Outward, Axis: r.Axis, Sign: r.Sign}, d)
 		if !ok {
 			continue
 		}

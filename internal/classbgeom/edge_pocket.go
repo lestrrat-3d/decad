@@ -260,14 +260,9 @@ func (c *pocketCut) supports(cp Pair, box Box3) (front, floor *pocketPatch) {
 		if len(f.Side0)+len(f.Side1) > 0 {
 			return nil, nil
 		}
-		wall := f.Wall
-		if l, ok := wall.(sectionrecord.LineSeg); ok && l.TStart == 1 {
-			l.Start, l.End = l.End, l.Start
-			wall = l
-		}
 		found := false
 		for _, d := range []int{0, 2} {
-			s, across := Across(AcrossFace{Planar: f.Planar(), Wall: wall, Z0: f.Z0, Outward: f.Outward, Axis: r.Axis, Sign: r.Sign}, d)
+			s, across := Across(AcrossFace{Planar: f.Planar(), Wall: f.Wall, Z0: f.Z0, Outward: f.Outward, Axis: r.Axis, Sign: r.Sign}, d)
 			if !across || s.Outward != -1 {
 				continue
 			}

@@ -175,6 +175,17 @@ type AcrossFace struct {
 	Sign        [3]float64
 }
 
+// walked states line in the order its loop walks it. A recorded line runs from
+// Start to End only when TStart < TEnd; a line drawn against its loop holds
+// TStart 1 and TEnd 0, and its walk starts at End.
+func walked(line sectionrecord.LineSeg) sectionrecord.LineSeg {
+	if line.TStart > line.TEnd {
+		line.Start, line.End = line.End, line.Start
+		line.TStart, line.TEnd = line.TEnd, line.TStart
+	}
+	return line
+}
+
 // Across reads a planar face normal to d or a straight wall at constant d.
 func Across(f AcrossFace, d int) (Slab, bool) {
 	if f.Planar {
@@ -191,6 +202,7 @@ func Across(f AcrossFace, d int) (Slab, bool) {
 	if !ok {
 		return Slab{}, false
 	}
+	line = walked(line)
 	start, end := [2]float64{line.Start.U, line.Start.V}, [2]float64{line.End.U, line.End.V}
 	for i := range 2 {
 		if f.Axis[i] != d || start[i] != end[i] {

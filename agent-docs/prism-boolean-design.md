@@ -3845,6 +3845,12 @@ Every miss takes the mesh path with no error. The arrangement cap
 (`prismcells.MaxArrangementSegments`) and cancellation are prism-boolean §10's,
 charged per scene.
 
+The material lies on the left of a loop's walk, so a straight wall's outward side is the right of the direction
+it is walked in. A recorded line runs from `Start` to `End` only when `TStart < TEnd`; a line drawn against its loop
+is walked from `End` to `Start`. Every reach of class B that takes a side or a neighbour from a line reads it in
+walk order (`walked` in `internal/classbgeom/reach.go`), so the result does not depend on the direction a line was
+drawn in.
+
 ##### B.2 What is refused, and stays refused
 
 | Shape | Why |
