@@ -811,6 +811,10 @@ func (r *State) terminalBeside(sel *Sel, s, lu, n int, level float64) (Beside, e
 	if !ok {
 		return Beside{}, refuse(`an earlier band's terminal walk is not straight`)
 	}
+	// A line drawn against its loop walks from End to Start.
+	if line.TStart > line.TEnd {
+		line.Start, line.End = line.End, line.Start
+	}
 	from, to := be.Canon(line.Start.U, line.Start.V, bf.Z0), be.Canon(line.End.U, line.End.V, bf.Z0)
 	for i := range 3 {
 		if i != n && from[i] != to[i] {
