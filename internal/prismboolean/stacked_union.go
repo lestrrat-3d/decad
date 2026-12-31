@@ -167,13 +167,13 @@ func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool
 		brepOnly: brepOnly}, true, nil
 }
 
-// TryFusedBoreUnion is the Union of two prisms that record one holed section in
-// one frame and overlap or touch along it: the one prism over both intervals.
+// TryFusedBoreUnion is the Union of two prisms that record one holed section
+// exactly (exactSection) in one frame and overlap or touch along it: the one prism over both intervals.
 // ok=false is a miss.
 func TryFusedBoreUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
 	pa, okA := a.(prismrecord.Payload)
-	_, okB := b.(prismrecord.Payload)
-	if !okA || !okB || len(pa.Profile.Holes) == 0 {
+	pb, okB := b.(prismrecord.Payload)
+	if !okA || !okB || len(pa.Profile.Holes) == 0 || !exactSection(pa) || !exactSection(pb) {
 		return nil, false, nil
 	}
 	p, ok, err := admitStackedPair(ctx, a, b)
@@ -187,6 +187,14 @@ func TryFusedBoreUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bo
 		return nil, false, err
 	}
 	return onePrism(p), true, nil
+}
+
+// exactSection reports that the recorded section is the denoted one. Two records
+// that hold the same floats may otherwise denote different walls, as where a
+// placed tool's bore rounds onto another bore's centre.
+func exactSection(p prismrecord.Payload) bool {
+	return p.SectionDelta == 0 && p.Rounded == nil && p.Carriers == nil && p.BlendCarriers == nil &&
+		p.ExactCarriers == nil && !p.InsetBlend
 }
 
 // onePrism is the union of slabs that all record one section and overlap or

@@ -2404,7 +2404,9 @@ displacement and denotation, and the section displacement is the larger of the
 operands'. Each wall of the result holds the operand walls of its own role, so it
 takes the face names of both (`boolupstream.AttachFused`). Only the pair's own
 dispatch takes this route. Two bored blocks joined end to end through equal bores
-are the case. Sections that differ anywhere fall to the rules below.
+are the case. Both records must state their section exactly: no section
+displacement, rounding, carrier or inset record. Equal held floats of an inexact
+record can denote different walls. Sections that differ anywhere fall to the rules below.
 
 **Holed operands.** A union whose operand holds a region with holes builds
 here only where one of those holes shares a span with the other operand's
