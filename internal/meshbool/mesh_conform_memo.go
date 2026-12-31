@@ -18,9 +18,10 @@ import (
 //     order and steps the budget the same number of times, S. The memo stores S
 //     and charges it with StepN, which is S calls of Step stopping at the first
 //     error, so a budget or context refusal falls at the same step.
-//   - Filter and predicate: the reject-only filter and the exact predicate are
-//     evaluated for both directions of the edge in the one walk, each with that
-//     direction's own arguments, so no symmetry of either is assumed. LineFilter
+//   - Filter and predicate: the reject-only filter is evaluated for both
+//     directions of the edge in the one walk, each with that direction's own
+//     arguments. The exact predicate reads "strictly inside the segment", which
+//     is the same for (lo, hi) and (hi, lo), so it is evaluated once. LineFilter
 //     proves a point off the whole line, which excludes it from both directions.
 //   - Exclusion: the walk drops only the edge's own endpoints, which every use
 //     drops; each use then drops its own triangle's vertices, which keeps the
@@ -107,10 +108,15 @@ func (s *ConformScan) walkEdge(budget *proofbound.WorkBudget, memo *conformEdgeM
 		if !nearFwd && !nearRev || line.Off(p) {
 			return nil
 		}
-		if nearFwd && OnSegmentInterior3(s.Verts[lo], s.Verts[hi], s.Verts[i]) {
+		// The predicate is symmetric in its endpoints: one reading serves
+		// both directions.
+		if !OnSegmentInterior3(s.Verts[lo], s.Verts[hi], s.Verts[i]) {
+			return nil
+		}
+		if nearFwd {
 			entry.fwd = append(entry.fwd, i)
 		}
-		if nearRev && OnSegmentInterior3(s.Verts[hi], s.Verts[lo], s.Verts[i]) {
+		if nearRev {
 			entry.rev = append(entry.rev, i)
 		}
 		return nil

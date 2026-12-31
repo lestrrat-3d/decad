@@ -670,6 +670,30 @@ type cylinderShape struct {
 type cornerMemo struct {
 	mu   sync.Mutex
 	poke map[[3]uint64]float64
+	// local is the shape's inverse maps composed into one, built on the
+	// first exact reading.
+	once  sync.Once
+	local exactAffine
+}
+
+// localMap is c.inv composed into the one map taking a world point to local
+// coordinates, exactly. c.inv must not be empty.
+func (c cylinderShape) localMap() exactAffine {
+	if len(c.inv) == 1 {
+		return c.inv[0]
+	}
+	compose := func() exactAffine {
+		out := c.inv[0]
+		for _, next := range c.inv[1:] {
+			out = out.then(next)
+		}
+		return out
+	}
+	if c.memo == nil {
+		return compose()
+	}
+	c.memo.once.Do(func() { c.memo.local = compose() })
+	return c.memo.local
 }
 
 func newCylinderShape(place Chain, r, z0, z1, displacement float64) (cylinderShape, error) {
@@ -761,8 +785,8 @@ func (c cylinderShape) cornerPoke(w r3.Vec, rr, twoR, z0, z1 *big.Rat) float64 {
 
 // exactCornerPoke is cornerPoke's exact reading.
 func (c cylinderShape) exactCornerPoke(w r3.Vec, rr, twoR, z0, z1 *big.Rat) float64 {
-	var pointStorage [2][3]big.Rat
-	point := xvec{&pointStorage[0][0], &pointStorage[0][1], &pointStorage[0][2]}
+	var pointStorage [3]big.Rat
+	point := xvec{&pointStorage[0], &pointStorage[1], &pointStorage[2]}
 	if point[0].SetFloat64(w.X) == nil {
 		point[0] = nil
 	}
@@ -772,32 +796,42 @@ func (c cylinderShape) exactCornerPoke(w r3.Vec, rr, twoR, z0, z1 *big.Rat) floa
 	if point[2].SetFloat64(w.Z) == nil {
 		point[2] = nil
 	}
-	for i, e := range c.inv {
-		dst := &pointStorage[(i+1)%len(pointStorage)]
-		point = e.applyInto(dst, point)
+	// No quotient below is reduced: proof.FracFloatUp rounds a value up from
+	// any terms of it.
+	var u [3]unreduced
+	if len(c.inv) == 0 {
+		u = unreducedOf(point)
+	} else {
+		u = c.localMap().applyUnreduced(point)
 	}
-	var q, y2 big.Rat
-	proof.MulRat(&q, point[0], point[0])
-	proof.MulRat(&y2, point[1], point[1])
-	proof.AddRat(&q, &q, &y2)
 	radial := 0.0
-	if q.Cmp(rr) > 0 {
+	// q = x² + y², as q.n/q.d.
+	var q unreduced
+	var term unreduced
+	q.n.Mul(&u[0].n, &u[0].n)
+	q.d.Mul(&u[0].d, &u[0].d)
+	term.n.Mul(&u[1].n, &u[1].n)
+	term.d.Mul(&u[1].d, &u[1].d)
+	q.add(&term)
+	if q.cmpRat(rr) > 0 {
 		// sqrt(q) − r = (q − r²)/(sqrt(q) + r) ≤ (q − r²)/(2r).
-		var numerator, bound big.Rat
-		proof.SubRat(&numerator, &q, rr)
-		proof.QuoRat(&bound, &numerator, twoR)
-		radial = ratUpper(&bound)
+		var bound unreduced
+		bound.sub(&q, rr)
+		bound.n.Mul(&bound.n, twoR.Denom())
+		bound.d.Mul(&bound.d, twoR.Num())
+		radial = proof.FracFloatUp(&bound.n, &bound.d)
 	}
 	axial := 0.0
-	if z0.Cmp(point[2]) > 0 {
-		var distance big.Rat
-		distance.Sub(z0, point[2])
-		axial = ratUpper(&distance)
+	if u[2].cmpRat(z0) < 0 {
+		var below unreduced
+		below.sub(&u[2], z0)
+		below.n.Neg(&below.n)
+		axial = proof.FracFloatUp(&below.n, &below.d)
 	}
-	if point[2].Cmp(z1) > 0 {
-		var distance big.Rat
-		distance.Sub(point[2], z1)
-		axial = max(axial, ratUpper(&distance))
+	if u[2].cmpRat(z1) > 0 {
+		var above unreduced
+		above.sub(&u[2], z1)
+		axial = max(axial, proof.FracFloatUp(&above.n, &above.d))
 	}
 	return proofbound.AbsSumUpper(radial, axial)
 }
@@ -805,21 +839,6 @@ func (c cylinderShape) exactCornerPoke(w r3.Vec, rr, twoR, z0, z1 *big.Rat) floa
 // pokeOf is the facet's poke from its corners' largest cornerPoke.
 func (c cylinderShape) pokeOf(worst float64) float64 {
 	return proofbound.AbsSumUpper(proofbound.UpRound(worst*c.stretch), c.displacement)
-}
-
-func ratUpper(x *big.Rat) float64 {
-	f, exact := x.Float64()
-	if !exact {
-		var rounded big.Rat
-		if rounded.SetFloat64(f) == nil {
-			// Preserve the prior nil-receiver panic when x overflows to infinity.
-			new(big.Rat).SetFloat64(f).Cmp(x)
-		}
-		if rounded.Cmp(x) < 0 {
-			f = math.Nextafter(f, math.Inf(1))
-		}
-	}
-	return f
 }
 
 // exactAffine is a rational affine map.
@@ -833,6 +852,28 @@ type exactAffine struct {
 // and equality go by cross-multiplication.
 type unreduced struct {
 	n, d big.Int
+}
+
+// add adds v to u.
+func (u *unreduced) add(v *unreduced) {
+	if u.d.Cmp(&v.d) == 0 {
+		u.n.Add(&u.n, &v.n)
+		return
+	}
+	var scaled big.Int
+	scaled.Mul(&v.n, &u.d)
+	u.n.Mul(&u.n, &v.d)
+	u.n.Add(&u.n, &scaled)
+	u.d.Mul(&u.d, &v.d)
+}
+
+// sub sets u to v − c.
+func (u *unreduced) sub(v *unreduced, c *big.Rat) {
+	var scaled big.Int
+	scaled.Mul(c.Num(), &v.d)
+	u.n.Mul(&v.n, c.Denom())
+	u.n.Sub(&u.n, &scaled)
+	u.d.Mul(&v.d, c.Denom())
 }
 
 // cmpRat compares u with c.
@@ -890,6 +931,31 @@ func (e exactAffine) applyInto(dst *[3]big.Rat, p xvec) xvec {
 	for i := range 3 {
 		out[i] = &dst[i]
 		proof.RatFrac(&dst[i], &u[i].n, &u[i].d)
+	}
+	return out
+}
+
+// then is the map that applies e and then next.
+func (e exactAffine) then(next exactAffine) exactAffine {
+	var out exactAffine
+	for j := range 3 {
+		column := next.linear(xvec{e.m[0][j], e.m[1][j], e.m[2][j]})
+		for i := range 3 {
+			out.m[i][j] = column[i]
+		}
+	}
+	out.t = next.apply(e.t)
+	return out
+}
+
+// linear applies e's matrix to p, without its translation.
+func (e exactAffine) linear(p xvec) xvec {
+	var out xvec
+	for i := range 3 {
+		out[i] = new(big.Rat)
+		for j := range 3 {
+			out[i].Add(out[i], new(big.Rat).Mul(e.m[i][j], p[j]))
+		}
 	}
 	return out
 }
