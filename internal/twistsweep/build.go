@@ -223,7 +223,7 @@ func Eval(ctx context.Context, env topo.Env, profile profileRecord,
 	if upper == 0 {
 		return nil, fmt.Errorf(`%w: the twisted sweep admits an angle up to one radian`, decaderr.ErrUnsupported)
 	}
-	cellLimit, err := maxTwistCellAngle(profile, plane, recordArea, theta)
+	cellLimit, err := maxTwistCellAngle(profile, plane, recordArea, theta, ctx.Err)
 	if err != nil {
 		return nil, err
 	}

@@ -31,7 +31,8 @@ const eachPollInterval = 50 * time.Millisecond
 //
 // fn must write only state owned by index i, and read only state that nothing
 // writes during the call. fn must not call poll, a WorkBudget, or any method
-// that fills a cache shared between indices.
+// that fills a cache shared between indices, unless that cache locks itself
+// and its values depend only on their keys.
 //
 // It returns the lowest index whose fn failed and that error, or n and nil.
 // No block starts at or past the lowest failure recorded so far, and every

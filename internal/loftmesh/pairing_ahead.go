@@ -1,9 +1,13 @@
 package loftmesh
 
 import (
+	"reflect"
+
+	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/orderedwork"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/splinebezier"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
@@ -22,6 +26,9 @@ type aheadCell struct {
 type aheadPair struct {
 	loop, seg int
 	w0, w1    survey2d.SegmentWalk
+	// identical says both records hold the pair bit for bit, so one walk of w0
+	// serves both, as in selfFreeformCell.
+	identical bool
 	cell      aheadCell
 }
 
@@ -62,12 +69,11 @@ func newAheadWalks(loops0, loops1 []sectionrecord.LoopRecord, offsets []int,
 		for j := range n {
 			k := (j + offsets[i]) % n
 			w0, w1 := walks0[i][j], walks1[i][k]
-			// An identical pair is walked once for both records (selfFreeformCell).
-			if w0.Kind != survey2d.WalkFreeform || w1.Kind != survey2d.WalkFreeform ||
-				sectionrecord.IdenticalRecord(loops0[i].Segments[j], loops1[i].Segments[k]) {
+			if w0.Kind != survey2d.WalkFreeform || w1.Kind != survey2d.WalkFreeform {
 				continue
 			}
-			pairs = append(pairs, aheadPair{loop: i, seg: j, w0: w0, w1: w1})
+			pairs = append(pairs, aheadPair{loop: i, seg: j, w0: w0, w1: w1,
+				identical: identicalPair(loops0[i].Segments[j], loops1[i].Segments[k], w0, w1)})
 		}
 	}
 	workers := orderedwork.EachWorkers(len(pairs), 2)
@@ -112,19 +118,104 @@ func (a *aheadWalks) walkBatch(target float64, maxCells int, work0, work1 freefo
 	_, _ = orderedwork.Each(len(batch), a.workers, 1, a.poll, func(n int) error {
 		pair := &batch[n]
 		trial := [2]freeform.FreeformWork{work0, work1}
-		cell, err := FreeformCellPoints(pair.w0, pair.w1, target, maxCells, &trial[0], &trial[1])
+		var cell FreeformCell
+		var err error
+		if pair.identical {
+			cell, err = FreeformCellPointsSelf(pair.w0, target, maxCells, &trial[0])
+		} else {
+			cell, err = FreeformCellPoints(pair.w0, pair.w1, target, maxCells, &trial[0], &trial[1])
+		}
 		if err != nil {
 			return err
 		}
-		pair.cell = aheadCell{
-			cell:  cell,
-			spent: [2]uint64{trial[0].Spent - work0.Spent, trial[1].Spent - work1.Spent},
-			reconstruction: [2]uint64{
-				trial[0].ReconstructionSpent - work0.ReconstructionSpent,
-				trial[1].ReconstructionSpent - work1.ReconstructionSpent,
-			},
-			ok: true,
+		spent := [2]uint64{trial[0].Spent - work0.Spent, trial[1].Spent - work1.Spent}
+		reconstruction := [2]uint64{
+			trial[0].ReconstructionSpent - work0.ReconstructionSpent,
+			trial[1].ReconstructionSpent - work1.ReconstructionSpent,
 		}
+		if pair.identical {
+			// The two records cost the same, so each is charged the one walk.
+			spent[1], reconstruction[1] = spent[0], reconstruction[0]
+		}
+		pair.cell = aheadCell{cell: cell, spent: spent, reconstruction: reconstruction, ok: true}
+		return nil
+	})
+}
+
+// identicalPair reports whether one walk serves both sides of a free-form pair:
+// the two records and the two walks are the same bit for bit.
+func identicalPair(seg0, seg1 sectionrecord.CurveSegment, w0, w1 survey2d.SegmentWalk) bool {
+	return sectionrecord.IdenticalRecord(seg0, seg1) && sectionrecord.IdenticalRecord(w0, w1)
+}
+
+// aheadLengths computes, on several goroutines, the arc-length brackets of the
+// free-form segments ValidateRecordWalks is about to walk. Its walks are thrown
+// away: a walk fills freeform's process-wide bracket cache, so the walk made in
+// record order reads the bracket there; that cache locks itself and keys each
+// bracket on the exact controls. Each runs on a copy of a counter, so
+// ValidateRecordWalks charges and refuses as it does without this.
+type aheadLengths struct {
+	segments []sectionrecord.CurveSegment // the segments to walk, in walk order
+	workers  int
+	at       int          // how many of segments the caller has reached
+	walked   int          // how many of segments a batch has covered
+	poll     func() error // reports a cancelled build; nil when it cannot be
+	stopped  bool         // poll has failed, so no further batch starts
+}
+
+// newAheadLengths collects the free-form segments that ValidateRecordWalks
+// resolves, in its order: each of loops0, then its partner in loops1 unless the
+// first walk serves it. It returns nil when there is nothing to gain.
+func newAheadLengths(loops0, loops1 []sectionrecord.LoopRecord, offsets []int, work0, work1 *freeform.FreeformWork, poll func() error) *aheadLengths {
+	if work0 == nil || work1 == nil || work0 == work1 {
+		return nil
+	}
+	var segments []sectionrecord.CurveSegment
+	for i := range loops0 {
+		n := len(loops0[i].Segments)
+		for j := range n {
+			seg0, seg1 := loops0[i].Segments[j], loops1[i].Segments[(j+offsets[i])%n]
+			if splinebezier.IsFreeformSegment(seg0) {
+				segments = append(segments, seg0)
+			}
+			if splinebezier.IsFreeformSegment(seg1) && !reflect.DeepEqual(seg0, seg1) {
+				segments = append(segments, seg1)
+			}
+		}
+	}
+	workers := orderedwork.EachWorkers(len(segments), 2)
+	if workers < 2 {
+		return nil
+	}
+	return &aheadLengths{segments: segments, workers: workers, poll: poll}
+}
+
+// reach is called before the walk of seg on work. At the first segment of a
+// batch it walks the batch, at most one segment per worker, so a refused loft
+// costs at most one batch of extra walks. It starts no walk once poll has
+// failed.
+func (a *aheadLengths) reach(seg sectionrecord.CurveSegment, work *freeform.FreeformWork) {
+	if a == nil || !splinebezier.IsFreeformSegment(seg) {
+		return
+	}
+	a.at++
+	if a.at <= a.walked {
+		return
+	}
+	batch := a.segments[a.walked:min(a.walked+a.workers, len(a.segments))]
+	a.walked += len(batch)
+	if !a.stopped && a.poll != nil {
+		a.stopped = a.poll() != nil
+	}
+	// The caller walks a single segment just as fast.
+	if a.stopped || len(batch) < 2 {
+		return
+	}
+	start := *work
+	_, _ = orderedwork.Each(len(batch), a.workers, 1, a.poll, func(n int) error {
+		trial := start
+		// A refusal is met again, and reported, by the walk in record order.
+		_, _ = boundarywalk.WalkOf(batch[n], &trial)
 		return nil
 	})
 }

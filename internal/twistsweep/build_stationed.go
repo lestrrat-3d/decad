@@ -183,7 +183,7 @@ func evalStationed(ctx context.Context, env topo.Env,
 	if err != nil {
 		return nil, err
 	}
-	cellLimit, err := maxTwistCellAngle(profile, plane, recordArea, theta)
+	cellLimit, err := maxTwistCellAngle(profile, plane, recordArea, theta, ctx.Err)
 	if err != nil {
 		return nil, err
 	}

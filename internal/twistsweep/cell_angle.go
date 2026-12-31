@@ -22,20 +22,21 @@ const cellAngleMargin = 15.0 / 16
 // and therefore its wall diagonals.
 //
 // It is a construction rule read from the section: nothing built is checked.
+// poll, when non-nil, stops the walks made ahead once the build is cancelled.
 func maxTwistCellAngle(profile profileRecord, plane planeRecord,
-	recordArea, theta float64) (float64, error) {
+	recordArea, theta float64, poll func() error) (float64, error) {
 	// Pairing needs two distinct section planes; the chord points it returns
 	// are plane-local, so which second plane it is does not matter.
 	far := plane
 	far.Origin.Z++
 	work0, work1 := freeform.NewFreeformWork(), freeform.NewFreeformWork()
 	offsets, walks0, walks1, target, err := loftmesh.ValidateLoftRecords(profile, profile,
-		plane, far, nil, [2]float64{recordArea, recordArea}, work0, work1)
+		plane, far, nil, [2]float64{recordArea, recordArea}, work0, work1, poll)
 	if err != nil {
 		return 0, err
 	}
 	pairs, _, _, _, err := loftmesh.PairRecords(profile, profile, offsets, walks0, walks1, //nolint:dogsled // only the loop pairs are read
-		target, work0, work1, nil)
+		target, work0, work1, poll)
 	if err != nil {
 		return 0, err
 	}

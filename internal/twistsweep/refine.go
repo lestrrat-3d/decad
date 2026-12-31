@@ -67,7 +67,7 @@ func refinedCellCount(poly TwistPolygon, angleUpper float64) (int, error) {
 // for a sweep the stationed build would refuse. A sweep that already holds a
 // stationed mesh refines to a finer one as well; RefinedDelta decides whether
 // the result is closer than the sweep's own.
-func (p Payload) refinable() (poly TwistPolygon, theta float64,
+func (p Payload) refinable(poll func() error) (poly TwistPolygon, theta float64,
 	thetaIv proofbound.RatInterval, cells int, ok bool) {
 	if p.Path == nil {
 		return poly, 0, thetaIv, 0, false
@@ -89,7 +89,7 @@ func (p Payload) refinable() (poly TwistPolygon, theta float64,
 	if err != nil {
 		return poly, 0, thetaIv, 0, false
 	}
-	cellLimit, err := maxTwistCellAngle(p.Profile, p.Plane, p.RecordArea, theta)
+	cellLimit, err := maxTwistCellAngle(p.Profile, p.Plane, p.RecordArea, theta, poll)
 	if err != nil || proofbound.DivUpper(upper, float64(cells)) > cellLimit {
 		return poly, 0, thetaIv, 0, false
 	}
@@ -106,7 +106,12 @@ const refineSlack = 1e-9
 // RefinedMesh refuses any refinement whose own proof exceeds it, so an
 // understatement here refuses and never admits.
 func (p Payload) RefinedDelta() (float64, bool) {
-	poly, theta, thetaIv, cells, ok := p.refinable()
+	return p.refinedDelta(nil)
+}
+
+// refinedDelta is RefinedDelta under a caller's cancellation check.
+func (p Payload) refinedDelta(poll func() error) (float64, bool) {
+	poly, theta, thetaIv, cells, ok := p.refinable(poll)
 	if !ok {
 		return 0, false
 	}
@@ -136,11 +141,11 @@ func (p Payload) RefinedDelta() (float64, bool) {
 // refinement, when the refinement's proven displacement is not the one
 // RefinedDelta promised, or when a role has no live face.
 func RefinedMesh(ctx context.Context, env topo.Env, p Payload, body *topo.Body, audit bool) (*topo.Mesh, error) {
-	poly, theta, thetaIv, cells, ok := p.refinable()
+	poly, theta, thetaIv, cells, ok := p.refinable(ctx.Err)
 	if !ok {
 		return nil, fmt.Errorf(`%w: this twisted sweep has no finer held boundary`, decaderr.ErrUnsupported)
 	}
-	promised, ok := p.RefinedDelta()
+	promised, ok := p.refinedDelta(ctx.Err)
 	if !ok {
 		return nil, fmt.Errorf(`%w: this twisted sweep's refinement is no closer than its held boundary`, decaderr.ErrUnsupported)
 	}
