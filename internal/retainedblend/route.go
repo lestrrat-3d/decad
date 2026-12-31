@@ -3,6 +3,7 @@ package retainedblend
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -711,11 +712,25 @@ func geomShortfall(oldGeom, newGeom map[int]float64) float64 {
 	return total
 }
 
+// errNoAreaTerm says that a payload keeps no area term for a face.
+var errNoAreaTerm = errors.New("no kept area term")
+
 // groupGeom sums the geometric area term AssembleBody charged each face of a
 // body (facetedrecord.FaceAreaGeom and BorderAreaTerms), as sumByGroup does.
 // faces numbers the body's faces as fp.FaceOf does.
 func groupGeom(ctx context.Context, faces map[*topo.Face]int, fp facetedrecord.Payload,
 	up bool) (map[int]float64, error) {
+	// The build of this body kept the terms; only a body it did not keep them for is read again.
+	kept, err := sumByGroup(faces, fp, up, func(f *topo.Face, _ int, _ []int) (float64, error) {
+		g, ok := fp.AreaTerm(f)
+		if !ok {
+			return 0, errNoAreaTerm
+		}
+		return g, nil
+	})
+	if !errors.Is(err, errNoAreaTerm) {
+		return kept, err
+	}
 	budget := proofbound.NewWorkBudget(ctx)
 	var border []float64
 	if fp.AreaByBorder {

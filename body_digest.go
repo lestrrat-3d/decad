@@ -212,7 +212,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	// LateBoundary is a bound the operation gives, for Tessellate and SectionOutline alone.
 	// Tee only lets a later cut mesh from the bars. It says nothing about this body.
 	// Settled holds what the stitch that built the mesh proved of it, for the next Boolean to read.
-	reflect.TypeFor[facetedPayload]():       {"HeldChecks", "Wide", "WideMesh", "Settled", "LateBoundary", "LateBoundaryMesh", "Tee"},
+	reflect.TypeFor[facetedPayload]():       {"HeldChecks", "Wide", "WideMesh", "Settled", "LateBoundary", "LateBoundaryMesh", "Tee", "AreaTerms"},
 	reflect.TypeFor[helicalsweep.Payload](): {"held"}, // made from the other fields
 	reflect.TypeFor[sweepmitre.Payload]():   {"Held"},
 	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "PointReading", "MassReading", "KeptMesh", "SweepRadii", "SizePoints", "ExactFaces", "GeometryPending", "HeldChecks",

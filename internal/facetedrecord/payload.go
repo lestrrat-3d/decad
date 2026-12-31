@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/big"
 	"slices"
+	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/occupancy"
 
@@ -20,6 +21,22 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
+
+// AreaTerms holds the geometric area term of each face of the body one build made, with the held mesh, vertex bounds
+// and AreaByBorder it read them from. The zero value holds none.
+type AreaTerms struct {
+	mesh     occupancy.Binding
+	bounds   *float64
+	nbounds  int
+	byBorder bool
+	faces    map[*topo.Face]float64
+}
+
+// areaTermsOf holds faces as the terms read from fp.
+func areaTermsOf(fp Payload, faces map[*topo.Face]float64) AreaTerms {
+	return AreaTerms{mesh: occupancy.Bind(fp.Verts, fp.Tris), bounds: unsafe.SliceData(fp.VertexBound),
+		nbounds: len(fp.VertexBound), byBorder: fp.AreaByBorder, faces: faces}
+}
 
 // Payload is the evaluator's own record of a mesh-built body: the
 // held mesh, its per-facet source grouping, and the proven error terms the
@@ -45,6 +62,8 @@ type Payload struct {
 	BordersInSlack bool
 	// AreaByBorder says that the area bounds of the body with this payload read BorderAreaTerms. The builders set it.
 	AreaByBorder bool
+	// AreaTerms keeps the geometric area term the build gave each face, for AreaTerm. It is a cache: the builders set it.
+	AreaTerms AreaTerms
 	// AxialSectionJoin marks a proven XY section swept through one axial
 	// interval. Its held vertical boundary chains retain a Z direction for
 	// selectors even though their curve type remains bounded FacetedCurve.
@@ -286,6 +305,19 @@ func (fp *Payload) BindWide(w *topo.WideBound) {
 // BindSettledRims states that every corner where two rims of the held mesh meet has a bound that reaches the true corner,
 // or is marked unplaced (agent-docs/faceted-vertex-bounds-design.md §3.2.1).
 func (fp *Payload) BindSettledRims() { fp.SettledRims = occupancy.Bind(fp.Verts, fp.Tris) }
+
+// AreaTerm is the geometric area term the build of this held mesh gave f, before any BordersInSlack left it out: the
+// smaller of FaceAreaGeom and, where AreaByBorder is set, f's entry of BorderAreaTerms. It is false for a face that
+// build did not make, and for a payload whose mesh, vertex bounds or AreaByBorder changed since.
+func (fp Payload) AreaTerm(f *topo.Face) (float64, bool) {
+	kept := fp.AreaTerms
+	if !kept.mesh.Matches(fp.Verts, fp.Tris) || kept.byBorder != fp.AreaByBorder ||
+		kept.bounds != unsafe.SliceData(fp.VertexBound) || kept.nbounds != len(fp.VertexBound) {
+		return 0, false
+	}
+	g, ok := kept.faces[f]
+	return g, ok
+}
 
 // RimsSettled reports that BindSettledRims stated this held mesh.
 func (fp Payload) RimsSettled() bool {
