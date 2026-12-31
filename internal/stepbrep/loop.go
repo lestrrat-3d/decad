@@ -44,13 +44,16 @@ func (r *reader) loopEdges(boundValue stepread.Value) ([]walkedEdge, error) {
 		return nil, fmt.Errorf("%w: #%d has no edges", ErrMalformed, loop.ID)
 	}
 	refs, _ := loop.Params[1].(stepread.List)
+	if err := r.loopCloses(loop.ID, refs); err != nil {
+		return nil, err
+	}
 	out := make([]walkedEdge, 0, len(refs))
 	for _, ev := range refs {
 		oe, err := r.entity(ev, "oriented edge")
 		if err != nil {
 			return nil, err
 		}
-		if oe.Name != "ORIENTED_EDGE" || len(oe.Params) < 5 {
+		if oe.Name != entityOrientedEdge || len(oe.Params) < 5 {
 			return nil, fmt.Errorf("%w: #%d is not an ORIENTED_EDGE", ErrMalformed, oe.ID)
 		}
 		edge, err := r.entity(oe.Params[3], "edge")
@@ -78,6 +81,55 @@ func (r *reader) loopEdges(boundValue stepread.Value) ([]walkedEdge, error) {
 		}
 	}
 	return out, nil
+}
+
+// loopCloses refuses an EDGE_LOOP whose oriented edges do not each end where the next one starts, the last where the
+// first one does: the same VERTEX_POINT, or one at exactly the same coordinates, compared in the file's own unit, since
+// the conversion to millimetres can round two coordinates into one. A reader that took the edges one by
+// one would close such a gap with a chord the file does not state, or count the loop as going all the way round. A
+// FACE_BOUND's orientation walks the whole loop backwards and moves no join, so it is not read here.
+func (r *reader) loopCloses(loop int, refs stepread.List) error {
+	ends := make([][2]stepread.Value, len(refs))
+	for i, ev := range refs {
+		oe, err := r.entity(ev, "oriented edge")
+		if err != nil {
+			return err
+		}
+		if oe.Name != entityOrientedEdge || len(oe.Params) < 5 {
+			return fmt.Errorf("%w: #%d is not an ORIENTED_EDGE", ErrMalformed, oe.ID)
+		}
+		edge, err := r.entity(oe.Params[3], "edge")
+		if err != nil {
+			return err
+		}
+		if edge.Name != "EDGE_CURVE" || len(edge.Params) < 5 {
+			return fmt.Errorf("%w: #%d is not an EDGE_CURVE", ErrMalformed, edge.ID)
+		}
+		ends[i] = [2]stepread.Value{edge.Params[1], edge.Params[2]}
+		if orientation, _ := oe.Params[4].(stepread.Enum); orientation == "F" {
+			ends[i][0], ends[i][1] = ends[i][1], ends[i][0]
+		}
+	}
+	for i := range ends {
+		to, from := ends[i][1], ends[(i+1)%len(ends)][0]
+		if a, ok := to.(stepread.Ref); ok {
+			if b, ok := from.(stepread.Ref); ok && a == b {
+				continue
+			}
+		}
+		p, err := r.vertexInFileUnits(to)
+		if err != nil {
+			return err
+		}
+		q, err := r.vertexInFileUnits(from)
+		if err != nil {
+			return err
+		}
+		if p != q {
+			return fmt.Errorf("%w: the edges of loop #%d do not meet end to start", ErrMalformed, loop)
+		}
+	}
+	return nil
 }
 
 // edgeVertices is the entity ids of an EDGE_CURVE's start and end vertex.

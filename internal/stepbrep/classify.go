@@ -173,13 +173,16 @@ func (c *classifier) loop(boundValue stepread.Value) (Loop, []classifyEdge, erro
 		return Loop{}, nil, fmt.Errorf("%w: #%d has no edges", ErrMalformed, loop.ID)
 	}
 	refs, _ := loop.Params[1].(stepread.List)
+	if err := c.r.loopCloses(loop.ID, refs); err != nil {
+		return Loop{}, nil, err
+	}
 	var edges []classifyEdge
 	for _, ev := range refs {
 		oe, err := c.r.entity(ev, "oriented edge")
 		if err != nil {
 			return Loop{}, nil, err
 		}
-		if oe.Name != "ORIENTED_EDGE" || len(oe.Params) < 5 {
+		if oe.Name != entityOrientedEdge || len(oe.Params) < 5 {
 			return Loop{}, nil, fmt.Errorf("%w: #%d is not an ORIENTED_EDGE", ErrMalformed, oe.ID)
 		}
 		edge, err := c.r.entity(oe.Params[3], "edge")
@@ -253,6 +256,15 @@ func (r *reader) edgeEnds(edge stepread.Entity) (walkedEdge, error) {
 
 // vertexPosition is the position of a VERTEX_POINT in millimetres.
 func (r *reader) vertexPosition(v stepread.Value) (r3.Vec, error) {
+	return r.vertexAt(v, r.scale)
+}
+
+// vertexInFileUnits is the position of a VERTEX_POINT as the file states it.
+func (r *reader) vertexInFileUnits(v stepread.Value) (r3.Vec, error) {
+	return r.vertexAt(v, 1)
+}
+
+func (r *reader) vertexAt(v stepread.Value, scale float64) (r3.Vec, error) {
 	e, err := r.entity(v, "vertex")
 	if err != nil {
 		return r3.Vec{}, err
@@ -260,7 +272,7 @@ func (r *reader) vertexPosition(v stepread.Value) (r3.Vec, error) {
 	if e.Name != entityVertexPoint || len(e.Params) < 2 {
 		return r3.Vec{}, fmt.Errorf("%w: #%d is not a VERTEX_POINT", ErrMalformed, e.ID)
 	}
-	return r.point(e.Params[1])
+	return r.pointAt(e.Params[1], scale)
 }
 
 // circleSweep is the signed sweep circleSamples gives an arc from start to end, computed the same way: a full turn
