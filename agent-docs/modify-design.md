@@ -7658,6 +7658,15 @@ shell does: RB7 charges the bound of its offset wall to the whole section. A rou
 boss turned about an axis is such a record: its centre is rounded, and the outline
 of the face it stands on is exact. Every refusal here leaves SB1 in charge.
 
+**Displacement away from the blend.** A blend of complete planar loops that
+`displacedLoops` declines takes route L with no charge where every face that
+holds a selected edge states a zero displacement
+(`brepmodify.exactLoops`, `breploop.Selection.TouchesDisplacedFace`). Each loop
+is judged by the faces its edges lie on, with no tolerance: any nonzero
+displacement there keeps the refusal. The record takes the same conditions on
+carriers and shells as above. Another face's displacement stays on that face,
+and LB5 and the blend's clearance audits charge it as they charge it anywhere.
+
 **Reflex corners.** A `Chamfer` of a displaced outline keeps the cone at every reflex corner, never the mitre of
 Part R §8.3. `loopmotion.Prove` bounds a reflex corner as the arc about it: its two feet move with one wall each. A
 mitre lies where the two offset lines cross, and it moves by up to `1/sin θ` times what one wall moves, `θ` the angle

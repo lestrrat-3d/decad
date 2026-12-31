@@ -377,6 +377,19 @@ func (s Selection) AdmitLoops() ([]Sel, error) {
 	return out, nil
 }
 
+// TouchesDisplacedFace reports whether a face that holds a selected edge states a section displacement: the faces a
+// blend along the selection rewrites are among them.
+func (s Selection) TouchesDisplacedFace() bool {
+	for i := range s.Len() {
+		for _, ui := range s.Uses(i) {
+			if s.State.Payload.Faces[s.State.Topology.Uses[ui].Face].Delta != 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // PartialSelectedLoop finds one planar loop containing this selection as a
 // proper subset. A Fillet of one route E edge whose endpoint-face corner has
 // the wrong material wedge may also reach this reading.

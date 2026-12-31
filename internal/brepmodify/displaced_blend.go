@@ -71,13 +71,16 @@ func pdRefusal(sb1 error, row, reason string) error {
 // asymmetric chamfer, an op with no corner construction, or a record carrying
 // route L bands is SB1's text alone, with no PD row; otherwise the displaced
 // reading, which is SB1 with PD1's or PD2's reason where no axis admits. Before
-// any of these refusals, complete planar loops take displacedLoops.
+// any of these refusals, complete planar loops take displacedLoops, then exactLoops.
 func displacedReceiver(ctx context.Context, env topo.Env, b *topo.Body, bp breprecord.Payload, req Request) (Route, error) {
 	sb1 := breprecord.RequireExactSection(bp, req.Op)
 	if req.Shell || req.Asym != nil || req.Blend == nil || bp.BoxBevel != nil {
 		return Route{}, sb1
 	}
 	if body, err := displacedLoops(ctx, env, bp, req); body != nil || err != nil {
+		return Route{Body: body}, err
+	}
+	if body, err := exactLoops(ctx, env, bp, req); body != nil || err != nil {
 		return Route{Body: body}, err
 	}
 	if bp.HasPatches() {
