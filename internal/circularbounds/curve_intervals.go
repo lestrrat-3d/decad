@@ -210,7 +210,7 @@ func circularAreaInterval(seg CurveSegment, anchor Point2) (proofbound.RatInterv
 		if dt.IsInt() {
 			// An integer number of turns has equal endpoint sine/cosine terms,
 			// leaving exactly dt·π·r².
-			scale := new(big.Rat).Mul(dt, new(big.Rat).Mul(r, r))
+			scale := proofarith.MulRat(new(big.Rat), dt, proofarith.MulRat(new(big.Rat), r, r))
 			return proofbound.IntervalScale(proofbound.Interval(proofbound.PiLower, proofbound.PiUpper), scale), true
 		}
 		t0, t1 := proofarith.FloatRat(seg.TStart), proofarith.FloatRat(seg.TEnd)
@@ -219,13 +219,13 @@ func circularAreaInterval(seg CurveSegment, anchor Point2) (proofbound.RatInterv
 		}
 		s0, c0 := proofbound.TurnSinCosInterval(t0)
 		s1, c1 := proofbound.TurnSinCosInterval(t1)
-		centerU := new(big.Rat).Sub(proofarith.FloatRat(seg.Center.U), anchorU)
-		centerV := new(big.Rat).Sub(proofarith.FloatRat(seg.Center.V), anchorV)
+		centerU := proofarith.SubRat(new(big.Rat), proofarith.FloatRat(seg.Center.U), anchorU)
+		centerV := proofarith.SubRat(new(big.Rat), proofarith.FloatRat(seg.Center.V), anchorV)
 		piIv := proofbound.Interval(proofbound.PiLower, proofbound.PiUpper)
-		dtheta := proofbound.IntervalScale(piIv, new(big.Rat).Mul(big.NewRat(2, 1), dt))
-		sector := proofbound.IntervalScale(dtheta, new(big.Rat).Mul(r, r))
-		uTerm := proofbound.IntervalScale(proofbound.IntervalSub(s1, s0), new(big.Rat).Mul(centerU, r))
-		vTerm := proofbound.IntervalScale(proofbound.IntervalSub(c1, c0), new(big.Rat).Mul(centerV, r))
+		dtheta := proofbound.IntervalScale(piIv, proofarith.MulRat(new(big.Rat), big.NewRat(2, 1), dt))
+		sector := proofbound.IntervalScale(dtheta, proofarith.MulRat(new(big.Rat), r, r))
+		uTerm := proofbound.IntervalScale(proofbound.IntervalSub(s1, s0), proofarith.MulRat(new(big.Rat), centerU, r))
+		vTerm := proofbound.IntervalScale(proofbound.IntervalSub(c1, c0), proofarith.MulRat(new(big.Rat), centerV, r))
 		// A = ½ ( r²·dθ + c_u·r·(sin θ1 − sin θ0) − c_v·r·(cos θ1 − cos θ0) ) —
 		// momentregion.State.AddCircular's own closed form, every non-trig
 		// factor exact and every trig factor enclosed.
@@ -242,13 +242,13 @@ func circularAreaInterval(seg CurveSegment, anchor Point2) (proofbound.RatInterv
 		// Arc endpoints may retain solver drift within the accepted radius join
 		// tolerance. The integrated path uses the start radius and endpoint angles,
 		// so the area interval charges the radial mismatch before it is published.
-		r2 := new(big.Rat).Add(
-			new(big.Rat).Mul(dx0, dx0),
-			new(big.Rat).Mul(dy0, dy0),
+		r2 := proofarith.AddRat(new(big.Rat),
+			proofarith.MulRat(new(big.Rat), dx0, dx0),
+			proofarith.MulRat(new(big.Rat), dy0, dy0),
 		)
-		endR2 := new(big.Rat).Add(
-			new(big.Rat).Mul(dx1, dx1),
-			new(big.Rat).Mul(dy1, dy1),
+		endR2 := proofarith.AddRat(new(big.Rat),
+			proofarith.MulRat(new(big.Rat), dx1, dx1),
+			proofarith.MulRat(new(big.Rat), dy1, dy1),
 		)
 		// The held angles read the same float-shifted coordinates the float
 		// evaluation does, so this bracket brackets THAT walk's sweep branch.
@@ -266,40 +266,40 @@ func circularAreaInterval(seg CurveSegment, anchor Point2) (proofbound.RatInterv
 			sweep = proofbound.IntervalAdd(sweep, proofbound.TwoPiInterval())
 		}
 		sign := big.NewRat(1, 1)
-		dx, dy := new(big.Rat).Sub(dx1, dx0), new(big.Rat).Sub(dy1, dy0)
+		dx, dy := proofarith.SubRat(new(big.Rat), dx1, dx0), proofarith.SubRat(new(big.Rat), dy1, dy0)
 		if reverse {
 			sign.Neg(sign)
 			dx.Neg(dx)
 			dy.Neg(dy)
 		}
-		sector := proofbound.IntervalScale(sweep, new(big.Rat).Mul(sign, r2))
+		sector := proofbound.IntervalScale(sweep, proofarith.MulRat(new(big.Rat), sign, r2))
 		// Only the centre carries the anchor: every radial term above is a
 		// difference the shift cancels out of.
-		centerU := new(big.Rat).Sub(proofarith.FloatRat(seg.Center.U), anchorU)
-		centerV := new(big.Rat).Sub(proofarith.FloatRat(seg.Center.V), anchorV)
-		centerTerm := new(big.Rat).Sub(
-			new(big.Rat).Mul(centerU, dy),
-			new(big.Rat).Mul(centerV, dx),
+		centerU := proofarith.SubRat(new(big.Rat), proofarith.FloatRat(seg.Center.U), anchorU)
+		centerV := proofarith.SubRat(new(big.Rat), proofarith.FloatRat(seg.Center.V), anchorV)
+		centerTerm := proofarith.SubRat(new(big.Rat),
+			proofarith.MulRat(new(big.Rat), centerU, dy),
+			proofarith.MulRat(new(big.Rat), centerV, dx),
 		)
 		areaProof := proofbound.IntervalAdd(sector, proofbound.PointInterval(centerTerm))
 		if endR2.Cmp(r2) != 0 {
 			if endR2.Sign() == 0 {
 				return proofbound.RatInterval{}, false
 			}
-			radialGap := new(big.Rat).Sub(endR2, r2)
+			radialGap := proofarith.SubRat(new(big.Rat), endR2, r2)
 			radialGap.Abs(radialGap)
-			radialRatioUpper := new(big.Rat).Quo(radialGap, endR2)
-			endpointScale := new(big.Rat).Add(
-				new(big.Rat).Mul(
+			radialRatioUpper := proofarith.QuoRat(new(big.Rat), radialGap, endR2)
+			endpointScale := proofarith.AddRat(new(big.Rat),
+				proofarith.MulRat(new(big.Rat),
 					new(big.Rat).Abs(centerU),
 					new(big.Rat).Abs(dy1),
 				),
-				new(big.Rat).Mul(
+				proofarith.MulRat(new(big.Rat),
 					new(big.Rat).Abs(centerV),
 					new(big.Rat).Abs(dx1),
 				),
 			)
-			correction := new(big.Rat).Mul(radialRatioUpper, endpointScale)
+			correction := proofarith.MulRat(new(big.Rat), radialRatioUpper, endpointScale)
 			correctionFloat, exact := correction.Float64()
 			if !exact {
 				correctionFloat = math.Nextafter(correctionFloat, math.Inf(1))
@@ -343,8 +343,8 @@ func narrowedArcAreaInterval(seg ArcSeg, anchor Point2) (proofbound.RatInterval,
 	if !ok {
 		return proofbound.RatInterval{}, false
 	}
-	centerU := new(big.Rat).Sub(proofarith.FloatRat(seg.Center.U), proofarith.FloatRat(anchor.U))
-	centerV := new(big.Rat).Sub(proofarith.FloatRat(seg.Center.V), proofarith.FloatRat(anchor.V))
+	centerU := proofarith.SubRat(new(big.Rat), proofarith.FloatRat(seg.Center.U), proofarith.FloatRat(anchor.U))
+	centerV := proofarith.SubRat(new(big.Rat), proofarith.FloatRat(seg.Center.V), proofarith.FloatRat(anchor.V))
 	sector := proofbound.IntervalScale(walk.dtheta, r2)
 	uTerm := proofbound.IntervalScale(proofbound.IntervalSub(walk.y1, walk.y0), centerU)
 	vTerm := proofbound.IntervalScale(proofbound.IntervalSub(walk.x1, walk.x0), centerV)

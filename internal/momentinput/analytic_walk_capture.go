@@ -3,6 +3,7 @@ package momentinput
 import (
 	"context"
 
+	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
@@ -14,6 +15,8 @@ type analyticWalkCapture struct {
 	source                         Profile
 	outer                          []survey2d.SegmentWalk
 	holes                          [][]survey2d.SegmentWalk
+	outerEnds                      []boundarywalk.DenotedEnds
+	holeEnds                       [][]boundarywalk.DenotedEnds
 	loopIndex, segmentIndex, count int
 	disabled                       bool
 }
@@ -26,6 +29,7 @@ func (c *analyticWalkCapture) disable() {
 	}
 	c.disabled = true
 	c.outer, c.holes = nil, nil
+	c.outerEnds, c.holeEnds = nil, nil
 	c.source = Profile{}
 	c.count = 0
 }
@@ -58,6 +62,28 @@ func (c *analyticWalkCapture) retain(w survey2d.SegmentWalk, before, beforeRecon
 	c.count++
 }
 
+// keepEnds keeps the denoted end bounds of the walk retain just kept.
+func (c *analyticWalkCapture) keepEnds(ends boundarywalk.DenotedEnds) {
+	if !c.active() {
+		return
+	}
+	if c.loopIndex == 0 {
+		if c.outerEnds == nil {
+			c.outerEnds = make([]boundarywalk.DenotedEnds, len(c.outer))
+		}
+		c.outerEnds[c.segmentIndex] = ends
+		return
+	}
+	if c.holeEnds == nil {
+		c.holeEnds = make([][]boundarywalk.DenotedEnds, len(c.holes))
+	}
+	hi := c.loopIndex - 1
+	if c.holeEnds[hi] == nil {
+		c.holeEnds[hi] = make([]boundarywalk.DenotedEnds, len(c.holes[hi]))
+	}
+	c.holeEnds[hi][c.segmentIndex] = ends
+}
+
 func (c *analyticWalkCapture) take(normalized Profile) *ProfileWalks {
 	if !c.active() {
 		return nil
@@ -78,7 +104,8 @@ func (c *analyticWalkCapture) take(normalized Profile) *ProfileWalks {
 		c.disable()
 		return nil
 	}
-	result := &ProfileWalks{Profile: normalized, Outer: c.outer, Holes: c.holes, Metered: true}
+	result := &ProfileWalks{Profile: normalized, Outer: c.outer, Holes: c.holes, Metered: true,
+		outerEnds: c.outerEnds, holeEnds: c.holeEnds}
 	// The zero charges were measured around every original WalkOf call, not
 	// inferred from the segment kind. Ownership of the arrays moves to result.
 	c.disable()

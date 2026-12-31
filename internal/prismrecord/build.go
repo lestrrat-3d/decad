@@ -695,6 +695,7 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 		return nil, nil, nil, proofbound.BoundedScalar{}, fmt.Errorf(`%w: a recorded loop holds no segments`, decaderr.ErrDegenerate)
 	}
 	var loopWalks []survey2d.SegmentWalk
+	var loopEnds []boundarywalk.DenotedEnds
 	if resolved != nil {
 		matches := false
 		if budget == nil {
@@ -709,7 +710,7 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 		if !matches {
 			return nil, nil, nil, proofbound.BoundedScalar{}, momentinput.ErrResolvedWalksMismatch
 		}
-		loopWalks = resolved.LoopWalks(roleLoop)
+		loopWalks, loopEnds = resolved.LoopWalks(roleLoop), resolved.LoopDenotedEnds(roleLoop)
 	}
 	// Every coordinate this loop's walks read sits within the payload's own
 	// section displacement of the section it denotes, so each walk's length, each
@@ -873,7 +874,7 @@ func buildLoopSidesAs(ctx context.Context, env topo.Env, body *topo.Body, pp Pay
 		if budget != nil {
 			return boundarywalk.JunctionVertexAtReplay(ctx, loop.Segments, prev, next, budget)
 		}
-		u, v, extra := boundarywalk.JunctionVertexAt(loop.Segments, prev, next)
+		u, v, extra := boundarywalk.JunctionVertexAtKept(loop.Segments, prev, next, loopEnds)
 		return u, v, extra, nil
 	}
 	if singleClosed {

@@ -115,7 +115,7 @@ func TranslateExactMoments(exact freeform.ExactMoments, anchor Point, order free
 
 // RatScale multiplies an exact rational by num/den.
 func RatScale(value *big.Rat, num, den int64) *big.Rat {
-	return new(big.Rat).Mul(value, big.NewRat(num, den))
+	return proofarith.MulRat(new(big.Rat), value, big.NewRat(num, den))
 }
 
 // RatLerp returns the exact rational value of P(t) = start + t·(end − start).
@@ -141,7 +141,7 @@ func RatLerp(start, end, t float64) *big.Rat {
 	if rs == nil || re == nil || rt == nil {
 		return nil
 	}
-	return new(big.Rat).Add(rs, new(big.Rat).Mul(rt, new(big.Rat).Sub(re, rs)))
+	return proofarith.AddRat(new(big.Rat), rs, proofarith.MulRat(new(big.Rat), rt, proofarith.SubRat(new(big.Rat), re, rs)))
 }
 
 // ExactLineMoments evaluates the polynomial line formulas over exact rationals,
@@ -163,10 +163,10 @@ func ExactLineMoments(seg Line, anchor Point, order freeform.MomentIntegralOrder
 	if u0 == nil || v0 == nil || u1 == nil || v1 == nil || anchorU == nil || anchorV == nil {
 		return freeform.ExactMoments{}
 	}
-	u0.Sub(u0, anchorU)
-	u1.Sub(u1, anchorU)
-	v0.Sub(v0, anchorV)
-	v1.Sub(v1, anchorV)
+	proofarith.SubRat(u0, u0, anchorU)
+	proofarith.SubRat(u1, u1, anchorU)
+	proofarith.SubRat(v0, v0, anchorV)
+	proofarith.SubRat(v1, v1, anchorV)
 	return ExactChordMoments(u0, v0, u1, v1, order)
 }
 
@@ -181,11 +181,11 @@ func ExactLineArea(seg Line, anchor Point) *big.Rat {
 	if u0 == nil || v0 == nil || u1 == nil || v1 == nil || anchorU == nil || anchorV == nil {
 		return nil
 	}
-	u0.Sub(u0, anchorU)
-	u1.Sub(u1, anchorU)
-	v0.Sub(v0, anchorV)
-	v1.Sub(v1, anchorV)
-	return RatScale(new(big.Rat).Sub(proofbound.RatMul(u0, v1), proofbound.RatMul(u1, v0)), 1, 2)
+	proofarith.SubRat(u0, u0, anchorU)
+	proofarith.SubRat(u1, u1, anchorU)
+	proofarith.SubRat(v0, v0, anchorV)
+	proofarith.SubRat(v1, v1, anchorV)
+	return RatScale(proofarith.SubRat(new(big.Rat), proofbound.RatMul(u0, v1), proofbound.RatMul(u1, v0)), 1, 2)
 }
 
 // ExactChordMoments evaluates the polynomial line formulas over exact
@@ -193,12 +193,12 @@ func ExactLineArea(seg Line, anchor Point) *big.Rat {
 // already taken about the walk anchor. It reads its arguments and never
 // writes them.
 func ExactChordMoments(u0, v0, u1, v1 *big.Rat, order freeform.MomentIntegralOrder) freeform.ExactMoments {
-	du := new(big.Rat).Sub(u1, u0)
-	dv := new(big.Rat).Sub(v1, v0)
+	du := proofarith.SubRat(new(big.Rat), u1, u0)
+	dv := proofarith.SubRat(new(big.Rat), v1, v0)
 
 	u0sq, u1sq := proofbound.RatMul(u0, u0), proofbound.RatMul(u1, u1)
 	v0sq, v1sq := proofbound.RatMul(v0, v0), proofbound.RatMul(v1, v1)
-	area := RatScale(new(big.Rat).Sub(proofbound.RatMul(u0, v1), proofbound.RatMul(u1, v0)), 1, 2)
+	area := RatScale(proofarith.SubRat(new(big.Rat), proofbound.RatMul(u0, v1), proofbound.RatMul(u1, v0)), 1, 2)
 	mu := RatScale(proofbound.RatMul(dv, proofbound.RatAdd(u0sq, proofbound.RatMul(u0, u1), u1sq)), 1, 6)
 	mv := RatScale(proofbound.RatMul(du, proofbound.RatAdd(v0sq, proofbound.RatMul(v0, v1), v1sq)), -1, 6)
 	if order < freeform.MomentSecondOrder {

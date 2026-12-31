@@ -24,7 +24,7 @@ func NewAxisFrame(aU, aV, aUBound, aVBound, dU, dV, dUBound, dVBound float64) Ax
 }
 
 func ratScale(value *big.Rat, num, den int64) *big.Rat {
-	return new(big.Rat).Mul(value, big.NewRat(num, den))
+	return proofarith.MulRat(new(big.Rat), value, big.NewRat(num, den))
 }
 
 // The interval readers integrate recorded circular segments for root region
@@ -227,8 +227,8 @@ func circularFirstMomentInterval(seg CurveSegment, anchor Point2) (proofbound.Ra
 		if r == nil {
 			return proofbound.RatInterval{}, proofbound.RatInterval{}, false
 		}
-		centerU := new(big.Rat).Sub(proofarith.FloatRat(seg.Center.U), anchorU)
-		centerV := new(big.Rat).Sub(proofarith.FloatRat(seg.Center.V), anchorV)
+		centerU := proofarith.SubRat(new(big.Rat), proofarith.FloatRat(seg.Center.U), anchorU)
+		centerV := proofarith.SubRat(new(big.Rat), proofarith.FloatRat(seg.Center.V), anchorV)
 		piIv := proofbound.Interval(proofbound.PiLower, proofbound.PiUpper)
 		if dt.IsInt() {
 			r2dt := proofbound.RatMul(r, r, dt)
@@ -240,7 +240,7 @@ func circularFirstMomentInterval(seg CurveSegment, anchor Point2) (proofbound.Ra
 		}
 		s0, c0 := proofbound.TurnSinCosInterval(t0)
 		s1, c1 := proofbound.TurnSinCosInterval(t1)
-		dtheta := proofbound.IntervalScale(piIv, new(big.Rat).Mul(big.NewRat(2, 1), dt))
+		dtheta := proofbound.IntervalScale(piIv, proofarith.MulRat(new(big.Rat), big.NewRat(2, 1), dt))
 		sin2_0 := proofbound.IntervalScale(proofbound.IntervalMul(s0, c0), big.NewRat(2, 1))
 		sin2_1 := proofbound.IntervalScale(proofbound.IntervalMul(s1, c1), big.NewRat(2, 1))
 		cube := func(x proofbound.RatInterval) proofbound.RatInterval {
@@ -256,9 +256,9 @@ func circularFirstMomentInterval(seg CurveSegment, anchor Point2) (proofbound.Ra
 			proofbound.IntervalSub(s1, proofbound.IntervalScale(cube(s1), big.NewRat(1, 3))),
 			proofbound.IntervalSub(s0, proofbound.IntervalScale(cube(s0), big.NewRat(1, 3))),
 		)
-		cu2 := new(big.Rat).Mul(centerU, centerU)
-		cur2 := ratScale(new(big.Rat).Mul(centerU, r), 2, 1)
-		r2 := new(big.Rat).Mul(r, r)
+		cu2 := proofarith.MulRat(new(big.Rat), centerU, centerU)
+		cur2 := ratScale(proofarith.MulRat(new(big.Rat), centerU, r), 2, 1)
+		r2 := proofarith.MulRat(new(big.Rat), r, r)
 		muInner := proofbound.IntervalAdd(
 			proofbound.IntervalAdd(proofbound.IntervalScale(intCos, cu2), proofbound.IntervalScale(intCos2, cur2)),
 			proofbound.IntervalScale(intCos3, r2),
@@ -274,8 +274,8 @@ func circularFirstMomentInterval(seg CurveSegment, anchor Point2) (proofbound.Ra
 			proofbound.IntervalSub(c0, proofbound.IntervalScale(cube(c0), big.NewRat(1, 3))),
 			proofbound.IntervalSub(c1, proofbound.IntervalScale(cube(c1), big.NewRat(1, 3))),
 		)
-		cv2 := new(big.Rat).Mul(centerV, centerV)
-		cvr2 := ratScale(new(big.Rat).Mul(centerV, r), 2, 1)
+		cv2 := proofarith.MulRat(new(big.Rat), centerV, centerV)
+		cvr2 := ratScale(proofarith.MulRat(new(big.Rat), centerV, r), 2, 1)
 		mvInner := proofbound.IntervalAdd(
 			proofbound.IntervalAdd(proofbound.IntervalScale(intSin, cv2), proofbound.IntervalScale(intSin2, cvr2)),
 			proofbound.IntervalScale(intSin3, r2),
@@ -288,8 +288,8 @@ func circularFirstMomentInterval(seg CurveSegment, anchor Point2) (proofbound.Ra
 			return proofbound.RatInterval{}, proofbound.RatInterval{}, false
 		}
 		p0x, p0y, p1x, p1y, dth := walk.x0, walk.y0, walk.x1, walk.y1, walk.dtheta
-		centerU := new(big.Rat).Sub(proofarith.FloatRat(seg.Center.U), anchorU)
-		centerV := new(big.Rat).Sub(proofarith.FloatRat(seg.Center.V), anchorV)
+		centerU := proofarith.SubRat(new(big.Rat), proofarith.FloatRat(seg.Center.U), anchorU)
+		centerV := proofarith.SubRat(new(big.Rat), proofarith.FloatRat(seg.Center.V), anchorV)
 		dy := proofbound.IntervalSub(p1y, p0y)
 		dx := proofbound.IntervalSub(p1x, p0x)
 		cross := proofbound.IntervalSub(proofbound.IntervalMul(p1y, p1x), proofbound.IntervalMul(p0y, p0x))
