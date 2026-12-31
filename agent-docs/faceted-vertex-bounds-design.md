@@ -1257,7 +1257,10 @@ rounded to the safe side.
 **By its border** (`facetedrecord.planeTerms`). `B_f` is read for a flat face whose true plane `P` is known. A
 mesh assembled under a bounded shared budget or by a replay reads none of `C_f`, `W_f` and `B_f`, and neither does one
 whose `AreaSlack` holds its borders. `Payload.AreaByBorder` says which bodies did, so the retained edge blend reads
-the very term a body was charged (`BorderAreaTerms`, `agent-docs/modify-design.md` Part E §6.3).
+the very term a body was charged (`BorderAreaTerms`, `agent-docs/modify-design.md` Part E §6.3). The build also keeps
+each face's term on the payload in `Faces()` order, bound to the held mesh, its vertex bounds, `FaceOf`
+and that flag (`Payload.AreaTerm`), and the blend computes one again only for
+a payload that keeps none.
 
 §2 makes each facet's true piece the triangle on its corners' true points, which lie in `P` and are shared by the facets
 around a corner. So the true area is the size of the sum of the facets' signed areas on those points. In that sum the edges

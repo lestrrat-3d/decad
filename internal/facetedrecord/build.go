@@ -56,6 +56,9 @@ func buildWithCarriers(ctx context.Context, env topo.Env, pp Payload,
 	audit *facetproof.MeshAudit, volume measurement.Measurement, volRat *big.Rat,
 	meshSlabs, placedSlabs bool, patchLabels []int, faceGeom map[*topo.Face]float64) (*topo.Body, error) {
 	in := meshOfPayload(pp)
+	if faceGeom == nil {
+		faceGeom = map[*topo.Face]float64{}
+	}
 	in.faceGeom = faceGeom
 	in.transferMeshSlabs, in.transferPlacedSlabs = meshSlabs, placedSlabs
 	in.patchLabels = patchLabels
@@ -68,6 +71,7 @@ func buildWithCarriers(ctx context.Context, env topo.Env, pp Payload,
 	pp.FaceOf = faceOf
 	pp.Enclosure = nil
 	pp.AreaByBorder = !pp.BordersInSlack
+	pp.AreaTerms = areaTermsOf(pp, orderedTerms(body, faceGeom))
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
 	body.Wide, body.LateWide = pp.WideBound(), pp.LateWideBound()
@@ -101,6 +105,7 @@ func BuildWithProofBounded(ctx context.Context, budget *proofbound.WorkBudget, e
 	pp.FaceOf = faceOf
 	pp.Enclosure = nil
 	pp.AreaByBorder = false
+	pp.AreaTerms = AreaTerms{}
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
 	body.Wide, body.LateWide = pp.WideBound(), pp.LateWideBound()
@@ -134,6 +139,7 @@ func BuildWithProofReplay(ctx context.Context, budget *proofbound.WorkBudget, en
 	pp.FaceOf = faceOf
 	pp.Enclosure = nil
 	pp.AreaByBorder = false
+	pp.AreaTerms = AreaTerms{}
 	body.Payload = pp
 	body.HeldChecks = slices.Clone(pp.HeldChecks)
 	body.Wide, body.LateWide = pp.WideBound(), pp.LateWideBound()
@@ -226,4 +232,18 @@ func markUnplaced(body *topo.Body, pp Payload) {
 			}
 		}
 	}
+}
+
+// orderedTerms lists faceGeom in body's Faces() order. It is nil when a face has no term.
+func orderedTerms(body *topo.Body, faceGeom map[*topo.Face]float64) []float64 {
+	faces := topobuild.Faces(body)
+	out := make([]float64, len(faces))
+	for i, f := range faces {
+		g, ok := faceGeom[f]
+		if !ok {
+			return nil
+		}
+		out[i] = g
+	}
+	return out
 }
