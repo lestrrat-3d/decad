@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/exactscale"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
@@ -91,9 +92,13 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 	ref := d.producerAt(ctx)
 	far := max(1, s) * (anchor.Len() + b.n.Bounds.Max.Len() + b.n.Bounds.Min.Len())
 	scaled, err := b.image(ctx, d, s*s, far, func(ctx context.Context, shape *Body) (*Body, error) {
-		if shape == b && b.cut == nil {
+		// A moved body with a recipe of another route stays a mesh, so that each command reads of it what it did.
+		ownRecipe := exactscale.KeepsMesh(ownNode(shape)) && b.spare != nil && !b.spare.booleans
+		if shape == b && b.cut == nil && !ownRecipe {
 			exact, ok, err := exactImage(ctx, d, ref, shape, anchor, s)
-			if ok && meshedBefore(ownNode(shape)) {
+			// Where b holds a kept mesh already, b.image replaces this recipe with the image of that mesh
+			// (keepMeshImage), so a second scale scales the held facets and tessellates nothing again.
+			if ok && exactscale.KeepsMesh(ownNode(shape)) {
 				keepScaleMesh(ctx, exact, d, ref, shape, anchor, s, far)
 			}
 			if ok || err != nil {
@@ -124,20 +129,6 @@ func scaledAt(ctx context.Context, b *Body, anchor r3.Vec, factor units.Value) (
 		return nil, err
 	}
 	return scaled, nil
-}
-
-// meshedBefore reports that the image of source is kept as a mesh too: a
-// Revolve, or a moved prism or BRep. Booleans read that mesh.
-func meshedBefore(source *topo.Body) bool {
-	switch p := source.ReadPayload().(type) {
-	case revolvePayload:
-		return true
-	case prismPayload:
-		return p.Xform != r3.Identity()
-	case brepPayload:
-		return p.Xform != r3.Identity()
-	}
-	return false
 }
 
 // keepScaleMesh gives exact, an exact image of shape, the recipe of its mesh image.

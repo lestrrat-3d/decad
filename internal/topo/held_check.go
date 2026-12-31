@@ -216,6 +216,8 @@ type AssumedChecks struct {
 	recipe atomic.Bool
 	// mayAsk is set by LetAskMeshRecipe.
 	mayAsk atomic.Bool
+	// booleans is set by MarkBooleanRecipe.
+	booleans atomic.Bool
 }
 
 func (a *AssumedChecks) add(checks []*HeldCheck) {
@@ -314,6 +316,22 @@ func MarkMeshRecipe(ctx context.Context) {
 func ReadMeshRecipe(ctx context.Context) bool {
 	a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks)
 	return ok && a.recipe.Load()
+}
+
+// MarkBooleanRecipe records in ctx's modeling operation that it read the exact
+// record of a body whose Booleans read its mesh. It does nothing under any
+// other context.
+func MarkBooleanRecipe(ctx context.Context) {
+	a, _ := ctx.Value(assumedChecksKey{}).(*AssumedChecks)
+	for ; a != nil; a = a.outer {
+		a.booleans.Store(true)
+	}
+}
+
+// ReadBooleanRecipe reports whether MarkBooleanRecipe was called in ctx's operation.
+func ReadBooleanRecipe(ctx context.Context) bool {
+	a, ok := ctx.Value(assumedChecksKey{}).(*AssumedChecks)
+	return ok && a.booleans.Load()
 }
 
 // LetAskMeshRecipe allows ctx's modeling operation to end itself and ask for a

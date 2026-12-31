@@ -223,7 +223,7 @@ Internal packages:
 - `classbgeom/`: Class B
 - `crossbore/`: Recognizes the perpendicular cylinder Cut
 - `cuptess/`: Builds a cup payload's chorded mesh node
-- `exactscale/`: Maps a prism, BRep or Revolve record under a uniform scale only where every number stays exact
+- `exactscale/`: Maps a prism
 - `extent/`: Unit bounds
 - `facetgroup/`: Faces and edges of a faceted body from per-triangle groups
 - `gatewitness/`: Selects payload witness prisms and their displacement for Verify's fallback diameter

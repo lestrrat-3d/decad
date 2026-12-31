@@ -288,3 +288,17 @@ func CarryFaceRoles(image, source *topo.Body) bool {
 	table.Apply(image)
 	return true
 }
+
+// KeepsMesh reports that the image of source keeps the mesh a scale of it takes
+// too: source is a Revolve, or a placed prism or BRep.
+func KeepsMesh(source *topo.Body) bool {
+	switch p := source.ReadPayload().(type) {
+	case revolveplan.Payload:
+		return true
+	case prismrecord.Payload:
+		return p.Xform != r3.Identity()
+	case breprecord.Payload:
+		return p.Xform != r3.Identity()
+	}
+	return false
+}

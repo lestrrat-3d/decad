@@ -35,6 +35,9 @@ type facesRunKey struct{}
 type facesRun struct {
 	read bool
 	met  atomic.Bool
+	// today notes that the run read a body whose Booleans read its mesh. The command answered on that mesh before
+	// the body was a record, so its refusal stands.
+	today atomic.Bool
 	// picked holds, per operand with a faces mesh, the shape the run read for it: that mesh, or the body itself
 	// where its build was refused. spareIn alone writes it.
 	picked sync.Map
@@ -74,7 +77,7 @@ func askMeshes(ctx context.Context, bodies ...*Body) error {
 // askBooleans is errAsksMeshes where a command that joins copies of b, a body whose Booleans read its mesh, runs
 // on its record.
 func askBooleans(ctx context.Context, b *Body) error {
-	if onMeshes(ctx) || b == nil || b.spare == nil || !b.spare.booleans {
+	if onMeshes(ctx) || !topo.MayAskMeshRecipe(ctx) || b == nil || b.spare == nil || !b.spare.booleans {
 		return nil
 	}
 	return errAsksMeshes
@@ -91,7 +94,9 @@ func withoutMeshRun(ctx context.Context) context.Context {
 // runOnShapes calls run under a modeling operation's context, and once more on meshes where the first call is
 // ErrUnsupported, or meets a section too thin to chord, and read a body with a recipe. A second run that refuses a
 // turned bore's mesh is followed by one that reads the mesh of its moved faces. A second refusal gives the first
-// one back, or the answer of a run that may not ask where the first one asked for meshes. An answer of the first call
+// one back, or the answer of a run that may not ask where the first one asked for meshes. A refused run on meshes that
+// read a body whose Booleans read its mesh gives its own refusal back, and every refusal of such a body's record is
+// read again on meshes. An answer of the first call
 // always stands, and such a call allocates nothing for the second one.
 func runOnShapes[T any](ctx context.Context, run func(context.Context) (T, error)) (T, error) {
 	first := topo.WithAssumedChecks(ctx)
@@ -102,7 +107,10 @@ func runOnShapes[T any](ctx context.Context, run func(context.Context) (T, error
 	}
 	asked := errors.Is(err, errAsksMeshes)
 	refused := errors.Is(err, ErrUnsupported) || tessellation.IsClearanceRefusal(err)
-	if !refused || !asked && !topo.ReadMeshRecipe(first) || ctx.Err() != nil {
+	// A body whose Booleans read its mesh answered every command on that mesh before it was a record, so any refusal
+	// of its record is read again there.
+	booleans := topo.ReadBooleanRecipe(first)
+	if !booleans && (!refused || !asked && !topo.ReadMeshRecipe(first)) || ctx.Err() != nil {
 		return out, err
 	}
 	// The refused run's checks are no part of the second one, which records its own.
@@ -113,6 +121,9 @@ func runOnShapes[T any](ctx context.Context, run func(context.Context) (T, error
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return again, ctxErr
+	}
+	if booleans || image.today.Load() {
+		return again, againErr
 	}
 	if asked { // the run that may not ask comes ahead of the moved faces: it answered before there was such a mesh
 		if out, err = run(topo.WithAssumedChecks(ctx)); err == nil || ctx.Err() != nil {
@@ -160,9 +171,16 @@ func orElse[T any](ctx context.Context, run, other func(context.Context) (T, err
 func (b *Body) spareIn(ctx context.Context) (*Body, error) {
 	if !onMeshes(ctx) {
 		topo.MarkMeshRecipe(ctx)
+		if b.spare.booleans {
+			topo.MarkBooleanRecipe(ctx)
+		}
 		return b, nil
 	}
-	if r, ok := ctx.Value(facesRunKey{}).(*facesRun); ok && b.faces != nil {
+	r, ok := ctx.Value(facesRunKey{}).(*facesRun)
+	if ok && b.spare.booleans {
+		r.today.Store(true)
+	}
+	if ok && b.faces != nil {
 		if r.read {
 			o, err := b.shapeOf(ctx, b.faces)
 			if err == nil {

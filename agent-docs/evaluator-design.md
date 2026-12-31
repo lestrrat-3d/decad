@@ -1242,6 +1242,10 @@ built at the first operation that reads it, and it follows `Transform` and `Copy
 | a command the record refuses as `ErrUnsupported` | mesh, by the run on meshes |
 | every other reader | record |
 
+Where a command refuses the record and then the mesh, the mesh's refusal is
+returned. A second exact scale scales the kept mesh. A placed prism or BRep that
+already holds a mesh recipe of another route takes the faceted image.
+
 The image of an unplaced prism or BRep keeps no mesh. It answers as a body built at its size does. Two answers therefore differ
 from a faceted image of the same source. A `Cut` of the image by a solid that
 coincides with it is `ErrBooleanFailed`, because the result is empty.
