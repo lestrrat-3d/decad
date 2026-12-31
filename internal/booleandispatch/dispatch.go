@@ -1280,6 +1280,12 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		return n, nil
 	}
 
+	if n, ok, err := counterboreCut(ctx, op, env, a, b, hooks); err != nil {
+		return nil, err
+	} else if ok {
+		return n, nil
+	}
+
 	// The mesh that an earlier step gives is finer than one of the whole record at this pair's chord. A tilted cut of a prism
 	// reads the record itself.
 	if hooks.StoredMeshes != nil && (op == meshbool.OpUnion || !tiltedcut.Candidate(a, b)) {
@@ -1319,6 +1325,38 @@ func roundWallCut(ctx context.Context, op meshbool.OperationKind, env topo.Env, 
 	if hooks.BlendOnMesh != nil {
 		*hooks.BlendOnMesh = true // a blend of the same edges states a tighter bound on the ordinary mesh
 	}
+	return body, true, nil
+}
+
+// counterboreCut widens one circular hole of a brep body with blended loops down to a floor inside the hole's wall
+// (agent-docs/prism-boolean-design.md Part G §3 "Counterbore of a banded body"). It takes only a pair that every other
+// route misses. A record that does not build is a miss. The ordinary mesh stays beside the record for the operations
+// that refuse it, so a result sets Partial.
+func counterboreCut(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, bool, error) {
+	target, brep := a.Payload.(breprecord.Payload)
+	if !brep || op != meshbool.OpCut || hooks.Ordinary || hooks.MatchingFaces || hooks.Partial == nil || MeshOnly(ctx) ||
+		len(target.LoopBands) == 0 || needsInsetMesh(a, b) {
+		return nil, false, nil
+	}
+	tool := b.Payload
+	if placed, ok, err := prismboolean.ToolInFrame(ctx, a.Payload, b.Payload); err != nil {
+		return nil, false, ctx.Err()
+	} else if ok {
+		tool = placed
+	}
+	record, ok, err := classbgeom.Counterbore(ctx, a.Payload, tool)
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	body, err := prismboolean.AnalyticBody(ctx, env, record)
+	if err != nil {
+		return nil, false, ctx.Err()
+	}
+	if err := boolupstream.Attach(ctx, op, body, a, b); err != nil {
+		return nil, false, err
+	}
+	*hooks.Partial, *hooks.FinerMesh = true, true
 	return body, true, nil
 }
 

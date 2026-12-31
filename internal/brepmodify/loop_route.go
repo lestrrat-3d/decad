@@ -632,6 +632,30 @@ func displacedLoops(ctx context.Context, env topo.Env, bp breprecord.Payload, ca
 	return body, nil
 }
 
+// exactLoops is route L for a brep or stacked receiver whose section displacement lies away from the blend: a
+// symmetric Fillet or Chamfer of complete planar loops, where every face that holds a selected edge states a zero
+// displacement (agent-docs/modify-design.md Part L §5.11). The rewrite's audits of the other faces take their
+// displacements. A nil body leaves the receiver's own refusal in charge; the only error is the context's.
+func exactLoops(ctx context.Context, env topo.Env, bp breprecord.Payload, call Request) (*topo.Body, error) {
+	if bp.CarrierCharge != 0 || bp.InsetRim || bp.BossShell != nil || bp.PocketShell != nil || bp.BoxBevel != nil || len(bp.Junctions) > 0 {
+		return nil, ctx.Err()
+	}
+	r, err := newBrepLoopRead(ctx, bp, call)
+	if err != nil || r.matchEdges() != nil {
+		return nil, ctx.Err()
+	}
+	s := r.fullSelection()
+	loops, err := s.admitLoops()
+	if err != nil || s.view.TouchesDisplacedFace() {
+		return nil, ctx.Err()
+	}
+	body, err := r.buildCompleteLoops(ctx, env, loops)
+	if err != nil {
+		return nil, ctx.Err()
+	}
+	return body, nil
+}
+
 // matchEdges matches each selected edge to the one record edge whose ends,
 // lifted through the reference frame and placement, lie within 1e-6 of its
 // vertices: a line to a line, an arc to an arc about the same centre, and a

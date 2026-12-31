@@ -4174,6 +4174,40 @@ reflex corner keeps the mesh path, which admits it on the prism's own record.
   class B or the BRep build of a banded record then does not support, takes the
   mesh path.
 
+##### Counterbore of a banded body
+
+A `Cut` that every other exact route misses widens one circular hole of a brep
+record with loop bands (`classbgeom.Counterbore`,
+`booleandispatch.counterboreCut`). The route edits the record alone and solves
+nothing: the record's own entities state every result entity.
+
+- **Operands.** The target is a brep record with at least one band, every band
+  one whole loop, with no shell, box-bevel or carrier record and no
+  displacement on any face. The tool is an undisplaced prism of one whole
+  counterclockwise circle with no hole, stated in the target's frame and
+  placement, itself or restated by `prismboolean.ToolInFrame`.
+- **Hole and wall.** One planar face in the tool's frame has a hole that is a
+  whole circle about the tool's exact center with a smaller radius, and the
+  tool passes through the face's level from outside. One swept face of that
+  circle, a whole wall with no splits, runs from the face's level to a level
+  strictly past the tool's inner end.
+- **Clearances.** Every other face stands apart from the tool's closed tube.
+  The tool's closed disk meets no other loop of the widened face. Every band
+  clears the tube as "Clear of the bands" states, the widened face's own bands
+  by their recorded outlines. A band on the widened hole or on its wall is a
+  miss. So the tube holds material outside the hole down to the tool's inner
+  end, and nothing past the face.
+- **Record.** The face's hole takes the tool's circle. The wall ends at the
+  tool's inner end. A wall of the tool's circle from there to the face, and a
+  planar ring between the two circles at the inner end, follow all faces. Every
+  face keeps its index, so the bands stay. `AssignRoles` names the faces.
+- **Mesh path.** The result keeps the recipe of the mesh path's body
+  ("Operations that cannot read the record"). A pair this rule misses, or a
+  record that does not build, takes the mesh path.
+
+A tool that reaches past the hole's far end, a cross-shaped or polygonal tool,
+a tool off the hole's center and a `Union` keep their own routes.
+
 ##### Operations that cannot read the record
 
 Some operations, such as a scaling, refuse a record that this route builds and

@@ -94,6 +94,15 @@ func PlacedTool(ctx context.Context, a, b topo.Payload, cut bool) (prismrecord.P
 	return statedTool(ctx, a, b, cut, true)
 }
 
+// ToolInFrame states b in a's frame, whether b is drawn on its own plane or moved there (agent-docs/prism-boolean-design.md
+// Part G §3 "Counterbore of a banded body"). It misses wherever ownPlaneTool cannot state b exactly.
+func ToolInFrame(ctx context.Context, a, b topo.Payload) (prismrecord.Payload, bool, error) {
+	if a == nil || b == nil {
+		return prismrecord.Payload{}, false, nil
+	}
+	return statedTool(ctx, a, b, true, true)
+}
+
 // ownPlaneTool states b in a's frame. It misses unless b is an undisplaced,
 // hole-free prism of whole analytic segments whose every center, corner and level
 // has an exact image there, and unless the routes before it could not read b. The two may be placed differently, as a tool
