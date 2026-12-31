@@ -12,6 +12,17 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
+// queriedDeferringKey carries the document whose IntersectionVolume query stands for an Intersect that may defer its
+// build.
+type queriedDeferringKey struct{}
+
+// defersBoolean reports whether a Boolean under ctx takes the routes of one that may defer its build: it does, or ctx is
+// an IntersectionVolume query that stands for one that would.
+func (d *Document) defersBoolean(ctx context.Context) bool {
+	queried, _ := ctx.Value(queriedDeferringKey{}).(*Document)
+	return queried == d || d.n.DefersBuild(ctx)
+}
+
 // IntersectionVolume runs the evaluation Intersect runs on a and b, in that operand order, and returns the volume
 // of the body Intersect would build. It commits nothing: Bodies, the operation history, producer numbering,
 // containers, the level, curve and producer counters and every body are unchanged, and both operands stay live.
@@ -50,6 +61,10 @@ func (d *Document) intersectionVolume(ctx context.Context, a, b *Body) (Measurem
 		defer release()
 	}
 	ctx = topo.WithAssumedChecks(ctx) // Intersect builds under it, and this answer is Intersect's
+	if defers {
+		// Some routes answer only where a build may be deferred, and the query context says it may not.
+		ctx = context.WithValue(ctx, queriedDeferringKey{}, d)
+	}
 	if err := d.requireMemberIn(ctx, a); err != nil {
 		return Measurement{}, err
 	}

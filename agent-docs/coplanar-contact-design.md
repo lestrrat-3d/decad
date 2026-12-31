@@ -1782,6 +1782,14 @@ section displacement, a cardinal frame and axis, and an axis stated with no roun
 A point the meridian leaves open, as one on an arc's chord is, goes to the operands through the operation history
 (`agent-docs/point-containment-design.md` §8).
 
+A restated pair of two Revolves (`revolveseat.TurnedPair`) takes `ReduceRing` too, for a ball inside another off its
+centre: its meridian is one whole arc and a cut piece of the outer ball's axis line, and the arc's two ends state the
+points that line piece runs between. A whole arc stays as it is, and a line meets it at the end it states.
+
+**A query takes the routes of its operation.** `IntersectionVolume` builds under transient ids, where no build may be
+put off, yet it stands for an `Intersect` that may put one off. It takes the routes that need that
+(`defersBoolean`), so the two answer alike.
+
 **A ball about another line.** The Revolve of a half disc about its own diameter is a ball, and the same solid about
 any line through its centre. Where the prism's normal is not the Revolve's axis, `ballAlong` restates such a Revolve
 about the line through its centre along that normal. The meridian is one whole arc whose centre and two ends lie on

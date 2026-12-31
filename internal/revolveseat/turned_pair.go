@@ -30,7 +30,8 @@ func TurnedPair(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body)
 	if err != nil || !ok {
 		return revolveplan.Payload{}, false, false, err
 	}
-	return revolveplan.ReduceCommonAxis(ctx, op, pair.first, pair.second, pair.source)
+	// The restated meridian cuts a line at a point the other record states, so ReduceRing restates that loop exactly.
+	return revolveplan.ReduceRing(ctx, op, pair.first, pair.second, pair.source)
 }
 
 // Pieces is revolveplan.ReducePieces over two full Revolves about one line of space, drawn in one frame or restated as
