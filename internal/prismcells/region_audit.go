@@ -1,10 +1,14 @@
 package prismcells
 
 import (
+	"errors"
 	"math"
 	"math/big"
+	"runtime"
+	"sync"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
+	"github.com/lestrrat-3d/decad/internal/orderedwork"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -68,32 +72,157 @@ func (arr *Arrangement) Stable(budget *proofbound.WorkBudget, floor float64) (bo
 	for i, e := range edges {
 		boxes[i], boxed[i] = widenedBox(e)
 	}
+	// check is the geometry of one pair. It reads only the pair's edges and the
+	// vertex reading, so auditAhead may run many at once.
+	check := func(p auditPair, budget *proofbound.WorkBudget) (bool, error) {
+		a, b := &edges[p.i], &edges[p.j]
+		if len(p.shared) == 0 {
+			return gapAbove(a.walk, b.walk, a.c, b.c, floor), nil
+		}
+		return auditShared(budget, a, b, p.shared, vr, floor)
+	}
+	// pairAt lists pair (i, j) where it needs a check.
+	pairAt := func(i, j int) (auditPair, bool) {
+		a, b := &edges[i], &edges[j]
+		if a.origin.Region == b.origin.Region || (!displaced[a.origin.Region] && !displaced[b.origin.Region]) {
+			return auditPair{}, false
+		}
+		shared := sharedEndpoints(a, b)
+		if len(shared) == 0 && boxed[i] && boxed[j] && boxGapLower(boxes[i], boxes[j]) > floor {
+			return auditPair{}, false
+		}
+		return auditPair{i: i, j: j, shared: shared}, true
+	}
+	// Where the checks may run at once, the candidates are read in windows:
+	// auditAhead checks one window's pairs, then the loop below steps through
+	// that window before the next one is read.
+	parallel := budget.ErrFn != nil && runtime.GOMAXPROCS(0) > 1
+	var ahead []auditResult
+	left, next := 0, 0
+	// The verdict and every budget step are taken here, in pair order, on the
+	// calling goroutine, with or without results computed ahead.
 	for i := range edges {
 		for j := i + 1; j < len(edges); j++ {
+			if parallel {
+				if left == 0 {
+					var err error
+					if left, ahead, err = auditAhead(budget, len(edges), i, j, pairAt, check); err != nil {
+						return false, err
+					}
+					next = 0
+				}
+				left--
+			}
 			if err := budget.Step(); err != nil {
 				return false, err
 			}
-			a, b := &edges[i], &edges[j]
-			if a.origin.Region == b.origin.Region || (!displaced[a.origin.Region] && !displaced[b.origin.Region]) {
+			p, needed := pairAt(i, j)
+			if !needed {
 				continue
 			}
-			shared := sharedEndpoints(a, b)
-			if len(shared) == 0 {
-				if boxed[i] && boxed[j] && boxGapLower(boxes[i], boxes[j]) > floor {
-					continue
+			var ok bool
+			var err error
+			if ahead == nil {
+				ok, err = check(p, budget)
+			} else {
+				r := ahead[next]
+				next++
+				ok = r.ok
+				if r.stepped {
+					err = budget.Step()
 				}
-				if !(gapAbove(a.walk, b.walk, a.c, b.c, floor)) {
-					return false, nil
-				}
-				continue
 			}
-			ok, err := auditShared(budget, a, b, shared, vr, floor)
 			if err != nil || !ok {
 				return false, err
 			}
 		}
 	}
 	return true, nil
+}
+
+const (
+	// auditParallelMin is the fewest pairs a window checks on several goroutines.
+	auditParallelMin = 8
+	// auditWindowPairs and auditWindowCandidates end a window: they bound the
+	// pairs and results held, and the work done before its first budget step.
+	auditWindowPairs      = 64
+	auditWindowCandidates = 16 * proofbound.WorkPollInterval
+)
+
+type auditPair struct {
+	i, j   int
+	shared [][2]float64
+}
+
+// auditResult is one pair's verdict and whether its check reached its budget
+// step.
+type auditResult struct{ ok, stepped bool }
+
+// errAuditMiss stops auditAhead's loop at the first pair that misses.
+var errAuditMiss = errors.New("prismcells: stability miss")
+
+// auditAhead reads the window of candidate pairs that starts at (i, j) and
+// runs check over those that need one, on several goroutines. It answers the
+// window's length in candidates and, in pair order, the result of every pair up
+// to the first miss. The results are nil where the window's pairs are too few,
+// for the caller to check them as it steps. It takes no budget step: it polls
+// budget.Err every proofbound.WorkPollInterval candidates it reads, and each
+// check polls it, one goroutine at a time, when it starts and where it would
+// step.
+func auditAhead(budget *proofbound.WorkBudget, edges, i, j int, pairAt func(i, j int) (auditPair, bool),
+	check func(p auditPair, budget *proofbound.WorkBudget) (bool, error)) (int, []auditResult, error) {
+	pairs := make([]auditPair, 0, auditWindowPairs)
+	read := 0
+	for i < edges && read < auditWindowCandidates && len(pairs) < auditWindowPairs {
+		if j >= edges {
+			i++
+			j = i + 1
+			continue
+		}
+		if read%proofbound.WorkPollInterval == 0 {
+			if err := budget.Err(); err != nil {
+				return 0, nil, err
+			}
+		}
+		if p, needed := pairAt(i, j); needed {
+			pairs = append(pairs, p)
+		}
+		read++
+		j++
+	}
+	workers := orderedwork.EachWorkers(len(pairs), auditParallelMin)
+	if workers < 2 {
+		return read, nil, nil
+	}
+	var mu sync.Mutex
+	poll := func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		return budget.Err()
+	}
+	results := make([]auditResult, len(pairs))
+	_, err := orderedwork.Each(len(pairs), workers, 1, nil, func(k int) error {
+		if err := poll(); err != nil {
+			return err
+		}
+		r := &results[k]
+		ok, err := check(pairs[k], &proofbound.WorkBudget{StepFn: func() error {
+			r.stepped = true
+			return poll()
+		}})
+		if err != nil {
+			return err
+		}
+		r.ok = ok
+		if !ok {
+			return errAuditMiss
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errAuditMiss) {
+		return 0, nil, err
+	}
+	return read, results, nil
 }
 
 // gapAbove reports G > F for two walks with allowances ca and cb:
@@ -181,7 +310,8 @@ type ball struct {
 	r      float64
 }
 
-// auditShared is ASA2 for two edges that share cut vertices.
+// auditShared is ASA2 for two edges that share cut vertices. It takes at most one
+// budget step, before it reads the trimmed walks.
 func auditShared(budget *proofbound.WorkBudget, a, b *arrangedEdge, shared [][2]float64, vr VertexReading,
 	floor float64) (bool, error) {
 	bothLines := a.walk.IsLine() && b.walk.IsLine()
