@@ -1475,18 +1475,17 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	flush := standing && coplanarKeys != nil && op != meshbool.OpIntersect && proofbound.CarriedWork(ctx) == nil
 	var pair locatedPair
 	if located {
-		pair, err = locatePair(proofbound.NewWorkBudget(ctx), ma, mb)
+		pair, err = locatePair(proofbound.NewWorkBudget(ctx), op, a, b, ma, mb, roundVol)
 		if err != nil {
 			return Evaluation{}, err
 		}
 		// Less of an operand's error can reach a Cut's or an Intersect's volume than the sum holds.
-		volSymDiff = min(volSymDiff, pair.symDiff(op, symA, roundVol))
+		volSymDiff = min(volSymDiff, pair.least)
 		payload.VolSymDiff = volSymDiff
 		payload.Located = topo.NewLocatedError(payload.Verts, payload.Tris, volSymDiff, pair.cells, proofbound.AbsSumUpper(pair.rest, roundVol))
 	}
-	if summed := proofbound.AbsSumUpper(ma.SummedSymDiff(), mb.SummedSymDiff(), roundVol); volSymDiff > 0 && summed > volSymDiff {
-		payload.SumScale = summed / volSymDiff
-	}
+	summed, _ := booleanProofBounds(ma.SummedSymDiff(), mb.SummedSymDiff(), roundVol, 0, 0, 0)
+	payload.Summed = topo.NewSummedError(summed, volSymDiff)
 	if surface > 0 {
 		payload.BindBoundary(proofbound.AbsSumUpper(surface, stitched.Move))
 	}
@@ -1653,8 +1652,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if located {
 		held := heldmass.Held{Verts: payload.Verts, Tris: payload.Tris, Same: payload.Settled.SameOf(ma.Vertices, ma.Triangles)}
 		moved := payload.MeshBound
+		unnarrowed := payload.Summed.Unnarrowed(volumeBound, payload.VolSymDiff)
 		ev.mass = func(ctx context.Context) (*heldmass.Reading, error) {
-			return pair.mass(ctx, op, a, b, ma, mb, held, roundVol, moved, volumeBound)
+			return pair.mass(ctx, op, a, b, ma, mb, held, roundVol, moved, unnarrowed)
 		}
 	}
 	if hasShifts {

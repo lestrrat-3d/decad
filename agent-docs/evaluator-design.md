@@ -2363,14 +2363,27 @@ then costs the chording of the hole, and not that of every other round face.
   bound adds the kept operands' own volume bounds and the volume the result's
   rounding swept. An `Intersect` keeps no operand, so its bound is the shared
   volume's alone.
-- **Held result.** The same sets bound the result's `VolSymDiff`, which a later
-  Boolean reads as this operand's error. An `Intersect` changes only inside one
-  operand's error and the other operand's box, so the bound is that sum. A
-  `Cut` keeps the target's whole error and the tool's only inside the target's
-  box. A `Union` keeps both whole. Each adds the rounding's volume, and the
-  located pair has to hold. The result also records how far the plain sum lies
-  above the bound (`topo.Mesh.SummedSymDiff`), which the shared-cone join weighs
-  its move against.
+- **Held result.** The result's `VolSymDiff`, which a later Boolean reads as this
+  operand's error, takes only the errors that can reach it
+  (`booleaneval.provenSymDiff`). Let `A′` and `B′` be the held meshes of `A` and
+  `B`, and `E_A` and `E_B` their errors. Outside `E_A` a point is in `A` exactly
+  when it is in `A′`. So a `Cut` changes only in `E_A` and in `E_B ∩ A′`, and an
+  `Intersect` only in `E_A ∩ B` and in `E_B ∩ A′`, where `B` lies in `B′` and
+  `E_B`. The figure is therefore the target's whole error plus the tool's inside
+  the box of `A′`, or each error inside the other's held box, with the first
+  operand's also counted where it meets a cell of the second's. A `Union` keeps
+  the plain sum. Each adds the rounding's volume. No box has to hold a true
+  operand, so a true lump that a mesh lost is charged.
+- **Cells without a proven place.** An operand that states no record has its whole
+  error in its mesh's box. An analytic mesh proves that box (tessellation §1,
+  Deviation). A faceted body's mesh does not, so its cell is `Assumed` and counts
+  wherever it lies (`topo.LocatedError.WithinProven`).
+- **Plain sum.** The result also keeps the operands' plain sum
+  (`topo.SummedError`). A placement and a scale map it as they map the error, and
+  a charge added later joins both. The shared-cone join weighs its move against
+  the sum. The test that skips the readings below where the volume gains nothing
+  compares with the bound the sum would give (`SummedError.Unnarrowed`), because
+  the centroid is read with the volume.
 - **Centroid.** First moments about a point near the centroid obey the same sum,
   with each error volume at most as far from the point as the farthest corner of
   the box of both operands.

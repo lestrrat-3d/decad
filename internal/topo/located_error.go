@@ -48,6 +48,9 @@ func (b Box) Meets(o Box) bool {
 type ErrorCell struct {
 	Box
 	Volume float64
+	// Assumed says that no proof places the part in Box: the box of a faceted body's held mesh can miss a true lump that
+	// the mesh lost. WithinProven counts such a cell everywhere.
+	Assumed bool
 }
 
 // LocatedError says where a mesh's volume error lies
@@ -208,7 +211,7 @@ func MergeCells(budget *proofbound.WorkBudget, cells []ErrorCell) ([]ErrorCell, 
 			c := cells[i]
 			if i+1 < len(cells) {
 				d := cells[i+1]
-				c = ErrorCell{Box: c.With(d.Box), Volume: proofbound.AbsSumUpper(c.Volume, d.Volume)}
+				c = ErrorCell{Box: c.With(d.Box), Volume: proofbound.AbsSumUpper(c.Volume, d.Volume), Assumed: c.Assumed || d.Assumed}
 			}
 			merged = append(merged, c)
 		}
@@ -234,6 +237,31 @@ func (e *LocatedError) Within(budget *proofbound.WorkBudget, boxes ...Box) (floa
 		}
 	}
 	return min(sum, e.total), nil
+}
+
+// WithinProven is Within for the box holding a mesh, together with the proven cells of with, which may be nil. A cell of
+// e whose place is Assumed counts wherever it lies. The caller has charged the cells of both.
+func (e *LocatedError) WithinProven(mesh Box, with *LocatedError) float64 {
+	var around Box
+	some := false
+	if with != nil {
+		for _, c := range with.Cells {
+			if c.Assumed {
+				continue
+			}
+			if !some {
+				around, some = c.Box, true
+			}
+			around = around.With(c.Box)
+		}
+	}
+	sum := e.Rest
+	for _, c := range e.Cells {
+		if c.Assumed || c.Meets(mesh) || some && c.Meets(around) {
+			sum = proofbound.AbsSumUpper(sum, c.Volume)
+		}
+	}
+	return min(sum, e.total)
 }
 
 // Image carries e through a map to the mesh verts and tris whose symmetric
@@ -266,7 +294,7 @@ func (e *LocatedError) Image(budget *proofbound.WorkBudget, verts []r3.Vec, tris
 			}
 			corners[k] = point(p)
 		}
-		cells[i] = ErrorCell{Box: BoxOf(corners[:]...).Grown(miss(c.Box)), Volume: proofbound.ProductUpper(c.Volume, factor)}
+		cells[i] = ErrorCell{Box: BoxOf(corners[:]...).Grown(miss(c.Box)), Volume: proofbound.ProductUpper(c.Volume, factor), Assumed: c.Assumed}
 	}
 	extra := new(big.Rat).Sub(new(big.Rat).SetFloat64(total), least)
 	rest := proofbound.AbsSumUpper(proofbound.ProductUpper(e.Rest, factor), max(0, proofbound.RatFloatUp(extra)))

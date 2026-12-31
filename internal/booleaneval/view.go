@@ -80,6 +80,7 @@ func RefinedView(ctx context.Context, a *topo.Body, meshes OperandMesher, refine
 		Groups:      groups,
 		MeshBound:   facetproof.FacetBoundMax(m.Triangles, vertexBound),
 		VolSymDiff:  sym,
+		Summed:      m.Summed,
 		AreaSlack:   m.AreaSlack,
 		DPair:       dPair,
 		Xform:       r3.Identity(),

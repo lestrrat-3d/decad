@@ -74,7 +74,7 @@ func (h *heldRoute) finish(ctx context.Context, out *topo.Body) (*topo.Body, err
 	}
 	// Every rewrite's sum was rounded up, so the difference covers what they added.
 	slack := proofbound.AbsSumUpper(near, proofbound.UpRound(fp.VolSymDiff-old.VolSymDiff))
-	if !(proofbound.AbsSumUpper(slack, h.source.Volume.Bound.Base()) < out.Volume.Bound.Base()) {
+	if !(proofbound.AbsSumUpper(slack, h.source.Volume.Bound.Base()) < fp.Summed.Unnarrowed(out.Volume.Bound.Base(), fp.VolSymDiff)) {
 		return out, nil
 	}
 	if err := budget.SpendWork(uint64(len(old.Verts) + len(fp.Verts))); err != nil {

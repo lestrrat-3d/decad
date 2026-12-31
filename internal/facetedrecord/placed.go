@@ -363,6 +363,7 @@ func (fp Payload) placedWithReplay(ctx context.Context, env topo.Env, composed r
 	next.HeldChecks = withHeldCheck(topo.MovedSurfaces(fp.HeldChecks, delta.Apply, placed.PointRound, proofbound.AbsSumUpper(1, charge.Stretch), 2*placed.Grown), placed.Held)
 	boundary, late, carried := placedBoundary(fp, placed, proofbound.AbsSumUpper(1, charge.Stretch))
 	next.VertexBound, next.MeshBound, next.VolSymDiff = placed.VertexBound, placed.MeshBound, placed.VolSymDiff
+	next.Summed = topo.NewSummedError(placed.SymDiffOf(fp.Summed.Beside(fp.VolSymDiff)), placed.VolSymDiff)
 	next.Located = nil
 	if replay == nil && !proofbound.IsNonFinite(fp.VolSymDiff) {
 		// An exact rotation's float image is not delta's, so its record is not carried.

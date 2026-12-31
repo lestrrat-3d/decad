@@ -86,10 +86,8 @@ func ScaleMesh(ctx context.Context, budget *proofbound.WorkBudget,
 	}
 	square := proofbound.ProductUpper(factor, factor)
 	cube := proofbound.ProductUpper(square, factor)
-	next.VolSymDiff = proofbound.AbsSumUpper(
-		proofbound.ProductUpper(cube, volSymDiff),
-		proofbound.SweptVolumeAllow(next.Round, areaUpper),
-	)
+	next.symFactor, next.symSwept = cube, proofbound.SweptVolumeAllow(next.Round, areaUpper)
+	next.VolSymDiff = next.SymDiffOf(volSymDiff)
 	areaRound := 0.0
 	for _, tri := range tris {
 		if err := budget.Step(); err != nil {

@@ -107,6 +107,7 @@ func ScaleImage(ctx context.Context, body *topo.Body, fp Payload, anchor r3.Vec,
 	next.Verts, next.Tris = mesh.Verts, mesh.Tris
 	next.VertexBound, next.MeshBound = mesh.VertexBound, mesh.MeshBound
 	next.VolSymDiff, next.AreaSlack = mesh.VolSymDiff, mesh.AreaSlack
+	next.Summed = topo.NewSummedError(mesh.SymDiffOf(fp.Summed.Beside(fp.VolSymDiff)), mesh.VolSymDiff)
 	cube := new(big.Rat).SetFloat64(s)
 	cube.Mul(cube, cube).Mul(cube, new(big.Rat).SetFloat64(s))
 	next.Located, err = fp.LocatedVolume().Image(budget, next.Verts, next.Tris, next.VolSymDiff,

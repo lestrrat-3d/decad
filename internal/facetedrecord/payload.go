@@ -208,8 +208,8 @@ type Payload struct {
 	// allowance. Some sources supply the broader operand-pair diameter.
 	MeshBound  float64
 	VolSymDiff float64
-	// SumScale is topo.Mesh.SumScale.
-	SumScale  float64
+	// Summed is topo.Mesh.Summed.
+	Summed    topo.SummedError
 	AreaSlack float64
 	DPair     float64
 	// Located says where the error VolSymDiff bounds lies, or is nil. Read it

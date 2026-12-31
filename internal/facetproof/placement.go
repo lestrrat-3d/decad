@@ -43,6 +43,17 @@ type PlacedMesh struct {
 	exactOf func(int) proof.Xpt
 	allow   []float64
 	axes    [3]r3.Vec
+	// symFactor, symSwept and symSplit are what SymDiffOf reads.
+	symFactor, symSwept, symSplit float64
+}
+
+// SymDiffOf is the image's volume error where the source's is volSymDiff. VolSymDiff is that of the source's own.
+func (p *PlacedMesh) SymDiffOf(volSymDiff float64) float64 {
+	out := proofbound.AbsSumUpper(proofbound.ProductUpper(p.symFactor, volSymDiff), p.symSwept)
+	if p.symSplit > 0 {
+		out = proofbound.AbsSumUpper(out, p.symSplit)
+	}
+	return out
 }
 
 // Rebuild gives every facet a plane again where rounding took it away
@@ -94,6 +105,7 @@ func (p *PlacedMesh) rebuild(src []int, round func(meshbool.RoundedMesh) (meshbo
 	}
 	if m.SplitVolume > 0 {
 		p.VolSymDiff = proofbound.AbsSumUpper(p.VolSymDiff, m.SplitVolume)
+		p.symSplit = m.SplitVolume
 	}
 	if proofbound.IsNonFinite(p.MeshBound) || proofbound.IsNonFinite(p.AreaSlack) ||
 		proofbound.IsNonFinite(p.VolSymDiff) {
@@ -364,9 +376,8 @@ func placeMeshGapBudget(ctx context.Context, budget *proofbound.WorkBudget, vert
 	if err != nil {
 		return PlacedMesh{}, err
 	}
-	next.VolSymDiff = proofbound.AbsSumUpper(
-		proofbound.ProductUpper(proofbound.AbsSumUpper(1, volumeCharge), volSymDiff),
-		proofbound.SweptVolumeAllow(allow, areaUpper))
+	next.symFactor, next.symSwept = proofbound.AbsSumUpper(1, volumeCharge), proofbound.SweptVolumeAllow(allow, areaUpper)
+	next.VolSymDiff = next.SymDiffOf(volSymDiff)
 	areaRound := 0.0
 	for i := range next.Tris {
 		if err := budget.Step(); err != nil {

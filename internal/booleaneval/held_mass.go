@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -145,13 +146,15 @@ type locatedPair struct {
 	cells []topo.ErrorCell
 	rest  float64
 	near  float64
-	ofB   float64 // the second operand's part of near
+	// least bounds the symmetric difference of the held and the true result, from the places proven for the errors.
+	least float64
 	box   topo.Box
 }
 
 // locatePair reads the located errors of ma and mb. An error of one operand
-// changes the shared volume only inside the other operand.
-func locatePair(budget *proofbound.WorkBudget, ma, mb *topo.Mesh) (locatedPair, error) {
+// changes the shared volume only inside the other operand. a and b are the
+// operands, and round is the volume the result's rounding swept.
+func locatePair(budget *proofbound.WorkBudget, op meshbool.OperationKind, a, b *topo.Body, ma, mb *topo.Mesh, round float64) (locatedPair, error) {
 	boxA, err := heldBox(budget, ma)
 	if err != nil {
 		return locatedPair{}, err
@@ -160,7 +163,7 @@ func locatePair(budget *proofbound.WorkBudget, ma, mb *topo.Mesh) (locatedPair, 
 	if err != nil {
 		return locatedPair{}, err
 	}
-	ea, eb := locatedError(ma, boxA), locatedError(mb, boxB)
+	ea, eb := locatedError(a, ma, boxA), locatedError(b, mb, boxB)
 	aInB, err := ea.Within(budget, boxB)
 	if err != nil {
 		return locatedPair{}, err
@@ -172,9 +175,9 @@ func locatePair(budget *proofbound.WorkBudget, ma, mb *topo.Mesh) (locatedPair, 
 	if err := budget.SpendWork(uint64(len(ea.Cells) + len(eb.Cells))); err != nil {
 		return locatedPair{}, err
 	}
-	out := locatedPair{near: proofbound.AbsSumUpper(bInA, aInB), ofB: bInA}
-	ca, restA := recorded(ea, ma, boxA)
-	cb, restB := recorded(eb, mb, boxB)
+	out := locatedPair{near: proofbound.AbsSumUpper(bInA, aInB), least: provenSymDiff(op, ma.VolSymDiff, ea, eb, boxA, boxB, round)}
+	ca, restA := recorded(ea, a, ma, boxA)
+	cb, restB := recorded(eb, b, mb, boxB)
 	out.rest = proofbound.AbsSumUpper(restA, restB)
 	out.cells = append(append(make([]topo.ErrorCell, 0, len(ca)+len(cb)), ca...), cb...)
 	if out.cells, err = topo.MergeCells(budget, out.cells); err != nil {
@@ -184,18 +187,20 @@ func locatePair(budget *proofbound.WorkBudget, ma, mb *topo.Mesh) (locatedPair, 
 	return out, nil
 }
 
-// symDiff bounds the symmetric difference of a Boolean's held solid and its true
-// one, symA being the first operand's and round the volume the result's rounding
-// swept (agent-docs/evaluator-design.md §9 "Mass from the operands"). A point of
-// A∩B changes sides only inside one operand's error and inside the other operand,
-// and one of A−B only inside the first's error, or the second's inside the first.
-// It is +Inf where the operands' own sum is the bound, as for a Union.
-func (p locatedPair) symDiff(op meshbool.OperationKind, symA, round float64) float64 {
+// provenSymDiff bounds the symmetric difference of a Boolean's held solid and its true one, or is +Inf where the operands'
+// own sum is the bound, as for a Union (agent-docs/evaluator-design.md §9 "Held result"). A′ and B′ are the held meshes, A
+// and B the true operands, and E_A and E_B their errors, symA bounding E_A's volume.
+//
+// Outside E_A, a point is in A exactly when it is in A′. So A−B and A′−B′ differ only in E_A and in E_B∩A′, and A∩B and
+// A′∩B′ only in E_A∩B and in E_B∩A′. B itself lies in B′ and E_B. No box has to hold a true operand: what a mesh misses is
+// in its error, whose cells say where.
+func provenSymDiff(op meshbool.OperationKind, symA float64, ea, eb *topo.LocatedError, boxA, boxB topo.Box, round float64) float64 {
 	switch op {
 	case meshbool.OpCut:
-		return proofbound.AbsSumUpper(symA, p.ofB, round)
+		return proofbound.AbsSumUpper(symA, eb.WithinProven(boxA, nil), round)
 	case meshbool.OpIntersect:
-		return proofbound.AbsSumUpper(p.near, round)
+		// The parts of E_B with no proven cell are in the second term whole, so the first may leave them out.
+		return proofbound.AbsSumUpper(ea.WithinProven(boxB, eb), eb.WithinProven(boxA, nil), round)
 	default:
 		return math.Inf(1)
 	}
@@ -212,27 +217,29 @@ func heldBox(budget *proofbound.WorkBudget, m *topo.Mesh) (topo.Box, error) {
 
 // recorded is what a Boolean's result keeps of the error record e of its operand m: the record itself, or the one
 // cell of a mesh that states none where the cells serve only here (topo.LocatedError).
-func recorded(e *topo.LocatedError, m *topo.Mesh, box topo.Box) ([]topo.ErrorCell, float64) {
+func recorded(e *topo.LocatedError, body *topo.Body, m *topo.Mesh, box topo.Box) ([]topo.ErrorCell, float64) {
 	if e.Here {
-		e = wholeError(m, box)
+		e = wholeError(body, m, box)
 	}
 	return e.Cells, e.Rest
 }
 
 // locatedError is the error record of m, or its whole error in the one box of
 // the body when m states none.
-func locatedError(m *topo.Mesh, box topo.Box) *topo.LocatedError {
+func locatedError(body *topo.Body, m *topo.Mesh, box topo.Box) *topo.LocatedError {
 	if e := m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff); e != nil {
 		return e
 	}
-	return wholeError(m, box)
+	return wholeError(body, m, box)
 }
 
-// wholeError is m's whole volume error in box.
-func wholeError(m *topo.Mesh, box topo.Box) *topo.LocatedError {
+// wholeError is the whole volume error of m, the mesh of body, in box. An analytic mesh proves that box: its bound holds
+// both ways (agent-docs/tessellation-design.md §1). A faceted body's does not (booloperand.IntersectionEnclosure).
+func wholeError(body *topo.Body, m *topo.Mesh, box topo.Box) *topo.LocatedError {
 	var cells []topo.ErrorCell
 	if m.VolSymDiff > 0 {
-		cells = []topo.ErrorCell{{Box: box, Volume: m.VolSymDiff}}
+		_, faceted := body.Payload.(facetedrecord.Payload)
+		cells = []topo.ErrorCell{{Box: box, Volume: m.VolSymDiff, Assumed: faceted}}
 	}
 	return topo.NewLocatedError(m.Vertices, m.Triangles, m.VolSymDiff, cells, 0)
 }

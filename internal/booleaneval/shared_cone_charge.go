@@ -96,6 +96,7 @@ func chargeMoved(budget *proofbound.WorkBudget, mb *topo.Mesh, moves map[int]r3.
 	}
 	out.CoordBound = proofbound.AbsSumUpper(mb.CoordBound, worst)
 	out.VolSymDiff = proofbound.AbsSumUpper(mb.VolSymDiff, swept)
+	out.Summed = topo.NewSummedError(proofbound.AbsSumUpper(mb.SummedSymDiff(), swept), out.VolSymDiff)
 	out.AreaSlack = proofbound.AbsSumUpper(mb.AreaSlack, area)
 	return &sharedConeMove{mesh: &out, unmoved: mb, distance: worst}, nil
 }
