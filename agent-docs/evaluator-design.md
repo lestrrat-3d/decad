@@ -2371,13 +2371,26 @@ then costs the chording of the hole, and not that of every other round face.
   `Intersect` only in `E_A ∩ B` and in `E_B ∩ A′`, where `B` lies in `B′` and
   `E_B`. The figure is therefore the target's whole error plus the tool's inside
   the box of `A′`, or each error inside the other's held box, with the first
-  operand's also counted where it meets a cell of the second's. A `Union` keeps
+  operand's also counted where it meets a cell of the second's. The operands may
+  change places in that, and the smaller figure counts. A `Union` keeps
   the plain sum. Each adds the rounding's volume. No box has to hold a true
   operand, so a true lump that a mesh lost is charged.
 - **Cells without a proven place.** An operand that states no record has its whole
   error in its mesh's box. An analytic mesh proves that box (tessellation §1,
   Deviation). A faceted body's mesh does not, so its cell is `Assumed` and counts
   wherever it lies (`topo.LocatedError.WithinProven`).
+- **One figure for every reading.** The change of the volume `A` and `B` share is
+  the `Intersect` figure above, without the rounding (`booleaneval.sharedSymDiff`).
+  The mass reading of a `Cut`, a `Union` and an `Intersect` charges it, as the
+  mesh's reading of an `Intersect` does. An error cell clear of the other
+  operand's proven box (below) is left out. A lump that both meshes lost is in both.
+  The reading of a blended body counts a cell without a proven place too
+  (`topo.LocatedError.Within`).
+- **Where the error can lie.** A record states a box proven to hold the held solid
+  and the true one (`topo.LocatedError.Enclosure`). An analytic body's is its
+  mesh's box grown by the bound. A `Cut`'s is its target's, a `Union`'s holds both
+  operands', and an `Intersect`'s is what the two operands' boxes share, each joined with
+  the held result. A placement and a scale map it.
 - **Plain sum.** The result also keeps the operands' plain sum
   (`topo.SummedError`). A placement and a scale map it as they map the error, and
   a charge added later joins both. The shared-cone join weighs its move against
@@ -2386,7 +2399,10 @@ then costs the chording of the hole, and not that of every other round face.
   the centroid is read with the volume.
 - **Centroid.** First moments about a point near the centroid obey the same sum,
   with each error volume at most as far from the point as the farthest corner of
-  the box of both operands.
+  a box. The box holds both held operands and what their proven boxes share,
+  because a point where the true and the held shared solids differ is in both of
+  those. One proven box is enough. Where neither operand has one, the reading
+  gives the volume alone (`heldmass.Reading.VolumeOnly`).
 - **When.** The route runs on a plain pair and on one gap shift. A replay, a fixed
   operand, a shared cap or cone reading and a moved operand keep the mesh's
   reading.

@@ -30,6 +30,8 @@ var ErrDisagree = errors.New("two readings of one body disagree")
 type Reading struct {
 	Volume   measurement.Measurement
 	Centroid measurement.VecMeasurement
+	// VolumeOnly says that Centroid is not proven and is not to be read.
+	VolumeOnly bool
 }
 
 // Held is one closed oriented mesh.
@@ -56,9 +58,12 @@ type Source struct {
 // So V(C) is the held result's volume plus, over the Sources, the true volume
 // less the held one, within near, the Sources' own bounds and round, the volume
 // the held result's rounding swept. First moments about any point obey the same
-// sum, with every error volume at most reach from that point.
+// sum, with every error volume at most as far from that point as the farthest
+// corner of box.
 //
-// box holds the true and held operands and result. ok is false when no
+// box holds the held operands and result and every point where the true shared
+// solid and the held one differ. A held box alone does not: both meshes can have
+// lost one true lump. Without such a box only the volume is proven. ok is false when no
 // finite reading follows.
 func Boolean(ctx context.Context, sources []Source, result Held, near, round float64, box topo.Box) (Reading, bool, error) {
 	if len(sources) == 0 {
@@ -271,6 +276,12 @@ func Tighter(body *topo.Body, r Reading) error {
 	gap := new(big.Rat).Sub(proof.FloatRat(v.Value.Base()), proof.FloatRat(held.Value.Base()))
 	if gap.Abs(gap).Cmp(sum(v.Bound.Base(), held.Bound.Base())) > 0 {
 		return fmt.Errorf("%w: %w: the volume", decaderr.ErrUnsupported, ErrDisagree)
+	}
+	if r.VolumeOnly {
+		if v.Bound.Base() < held.Bound.Base() {
+			body.Volume = v
+		}
+		return nil
 	}
 	c, own := r.Centroid, body.Centroid
 	apart := sum(c.Bound.Base(), own.Bound.Base())

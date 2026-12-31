@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
+	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/heldmass"
@@ -84,6 +85,11 @@ func (m *Mesh) Body(ctx context.Context, env topo.Env, own *topo.Body, single *f
 		Located: topo.NewLocatedError(m.Verts, tris, m.Volume, m.Cells, m.Rest),
 		Xform:   r3.Identity(), BooleanSimilaritySource: true, CrossCylinderBore: single,
 		HeldChecks: []*topo.HeldCheck{topo.NewHeldCheck(m.Check)}}
+	if record.Located != nil {
+		// The true body is own's, whose box is read from its exact record.
+		extent := booloperand.Extent(own)
+		record.Located.Enclosing(topo.BoxOf(m.Verts...).With(topo.Box{Lo: extent.Lo, Hi: extent.Hi}))
+	}
 	body, err := facetedrecord.BuildWithProof(ctx, env, record, audit, measurement.CubicMillimeters(v, bound), exact)
 	if err != nil {
 		return nil, err

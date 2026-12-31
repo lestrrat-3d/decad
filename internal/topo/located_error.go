@@ -31,6 +31,15 @@ func (b Box) With(o Box) Box {
 		Hi: r3.NewVec(max(b.Hi.X, o.Hi.X), max(b.Hi.Y, o.Hi.Y), max(b.Hi.Z, o.Hi.Z))}
 }
 
+// Common is the box of the points in both b and o. ok is false where there is none.
+func (b Box) Common(o Box) (common Box, ok bool) {
+	if !b.Meets(o) {
+		return Box{}, false
+	}
+	return Box{Lo: r3.NewVec(max(b.Lo.X, o.Lo.X), max(b.Lo.Y, o.Lo.Y), max(b.Lo.Z, o.Lo.Z)),
+		Hi: r3.NewVec(min(b.Hi.X, o.Hi.X), min(b.Hi.Y, o.Hi.Y), min(b.Hi.Z, o.Hi.Z))}, true
+}
+
 // Grown is b moved out by at least by on every side.
 func (b Box) Grown(by float64) Box {
 	down := func(v float64) float64 { return math.Nextafter(v-by, math.Inf(-1)) }
@@ -49,7 +58,7 @@ type ErrorCell struct {
 	Box
 	Volume float64
 	// Assumed says that no proof places the part in Box: the box of a faceted body's held mesh can miss a true lump that
-	// the mesh lost. WithinProven counts such a cell everywhere.
+	// the mesh lost. Within and WithinProven count such a cell everywhere.
 	Assumed bool
 }
 
@@ -64,6 +73,10 @@ type LocatedError struct {
 	// Here says that the cells serve only the operation that reads this mesh: its result records the mesh as one cell.
 	// Summed again through a later record, many cells rounded up would exceed that one figure in the last places.
 	Here bool
+
+	// whole holds the held solid and the true one where wholeOK is set (Enclosing).
+	whole   Box
+	wholeOK bool
 
 	verts  *r3.Vec
 	tris   *[3]int
@@ -92,6 +105,34 @@ func NewLocatedError(verts []r3.Vec, tris [][3]int, total float64, cells []Error
 		return nil
 	}
 	return &LocatedError{Cells: cells, Rest: rest, verts: &verts[0], tris: &tris[0], nv: len(verts), nt: len(tris), total: total}
+}
+
+// Enclosing states that box holds the held solid and the true one, and returns e. Only the maker of a new e calls it. A nil
+// e gives nil.
+func (e *LocatedError) Enclosing(box Box) *LocatedError {
+	if e != nil {
+		e.whole, e.wholeOK = box, true
+	}
+	return e
+}
+
+// Enclosure is a box proven to hold the held solid, whose box is held, and the true one. What the held solid misses is in
+// the error, so where every part of the error has a proven place the cells give the box. ok is false where nothing does. It
+// reads each cell once and charges nothing.
+func (e *LocatedError) Enclosure(held Box) (whole Box, ok bool) {
+	if e.wholeOK {
+		return e.whole.With(held), true
+	}
+	if e.Rest > 0 {
+		return Box{}, false
+	}
+	for _, c := range e.Cells {
+		if c.Assumed {
+			return Box{}, false
+		}
+		held = held.With(c.Box)
+	}
+	return held, true
 }
 
 // hereAs is out, serving only where source does.
@@ -125,7 +166,12 @@ func (e *LocatedError) Moved(verts []r3.Vec, tris [][3]int, total, swept float64
 	if e == nil {
 		return nil
 	}
-	return NewLocatedError(verts, tris, total, e.Cells, proofbound.AbsSumUpper(e.Rest, swept)).hereAs(e)
+	out := NewLocatedError(verts, tris, total, e.Cells, proofbound.AbsSumUpper(e.Rest, swept)).hereAs(e)
+	if e.wholeOK && out != nil {
+		// The true body is the same one, so only the new held solid can leave the box.
+		out.Enclosing(e.whole.With(BoxOf(verts...)))
+	}
+	return out
 }
 
 // AppendSliver appends the cells of a sliver of volume at most volume whose
@@ -220,8 +266,8 @@ func MergeCells(budget *proofbound.WorkBudget, cells []ErrorCell) ([]ErrorCell, 
 	return cells, nil
 }
 
-// Within bounds the error volume inside the union of boxes: Rest and every cell
-// that meets one of them. Each test of a cell against a box charges budget one
+// Within bounds the error volume inside the union of boxes: Rest, every cell
+// that meets one of them and every Assumed one. Each test of a cell against a box charges budget one
 // step.
 func (e *LocatedError) Within(budget *proofbound.WorkBudget, boxes ...Box) (float64, error) {
 	sum := e.Rest
@@ -230,7 +276,7 @@ func (e *LocatedError) Within(budget *proofbound.WorkBudget, boxes ...Box) (floa
 			if err := budget.Step(); err != nil {
 				return 0, err
 			}
-			if c.Meets(b) {
+			if c.Assumed || c.Meets(b) {
 				sum = proofbound.AbsSumUpper(sum, c.Volume)
 				break
 			}
@@ -240,8 +286,9 @@ func (e *LocatedError) Within(budget *proofbound.WorkBudget, boxes ...Box) (floa
 }
 
 // WithinProven is Within for the box holding a mesh, together with the proven cells of with, which may be nil. A cell of
-// e whose place is Assumed counts wherever it lies. The caller has charged the cells of both.
-func (e *LocatedError) WithinProven(mesh Box, with *LocatedError) float64 {
+// e whose place is Assumed counts wherever it lies. body, where it is set, is a box proven to hold all the points that count,
+// and leaves out the proven cells clear of it. The caller has charged the cells of both.
+func (e *LocatedError) WithinProven(mesh Box, with *LocatedError, body *Box) float64 {
 	var around Box
 	some := false
 	if with != nil {
@@ -257,7 +304,7 @@ func (e *LocatedError) WithinProven(mesh Box, with *LocatedError) float64 {
 	}
 	sum := e.Rest
 	for _, c := range e.Cells {
-		if c.Assumed || c.Meets(mesh) || some && c.Meets(around) {
+		if c.Assumed || (c.Meets(mesh) || some && c.Meets(around)) && (body == nil || c.Meets(*body)) {
 			sum = proofbound.AbsSumUpper(sum, c.Volume)
 		}
 	}
@@ -275,11 +322,7 @@ func (e *LocatedError) Image(budget *proofbound.WorkBudget, verts []r3.Vec, tris
 	if e == nil || proofbound.IsNonFinite(total) {
 		return nil, nil //nolint:nilnil // an error with no place has an image with none
 	}
-	cells := make([]ErrorCell, len(e.Cells))
-	for i, c := range e.Cells {
-		if err := budget.Step(); err != nil {
-			return nil, err
-		}
+	mapped := func(c Box) Box {
 		var corners [8]r3.Vec
 		for k := range corners {
 			p := c.Lo
@@ -294,11 +337,22 @@ func (e *LocatedError) Image(budget *proofbound.WorkBudget, verts []r3.Vec, tris
 			}
 			corners[k] = point(p)
 		}
-		cells[i] = ErrorCell{Box: BoxOf(corners[:]...).Grown(miss(c.Box)), Volume: proofbound.ProductUpper(c.Volume, factor), Assumed: c.Assumed}
+		return BoxOf(corners[:]...).Grown(miss(c))
+	}
+	cells := make([]ErrorCell, len(e.Cells))
+	for i, c := range e.Cells {
+		if err := budget.Step(); err != nil {
+			return nil, err
+		}
+		cells[i] = ErrorCell{Box: mapped(c.Box), Volume: proofbound.ProductUpper(c.Volume, factor), Assumed: c.Assumed}
 	}
 	extra := new(big.Rat).Sub(new(big.Rat).SetFloat64(total), least)
 	rest := proofbound.AbsSumUpper(proofbound.ProductUpper(e.Rest, factor), max(0, proofbound.RatFloatUp(extra)))
-	return NewLocatedError(verts, tris, total, cells, rest).hereAs(e), nil
+	out := NewLocatedError(verts, tris, total, cells, rest).hereAs(e)
+	if e.wholeOK && out != nil {
+		out.Enclosing(mapped(e.whole).With(BoxOf(verts...)))
+	}
+	return out, nil
 }
 
 // MapMiss bounds how far a float evaluation of an affine map with coefficients

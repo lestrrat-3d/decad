@@ -1483,6 +1483,9 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		volSymDiff = min(volSymDiff, pair.least)
 		payload.VolSymDiff = volSymDiff
 		payload.Located = topo.NewLocatedError(payload.Verts, payload.Tris, volSymDiff, pair.cells, proofbound.AbsSumUpper(pair.rest, roundVol))
+		if pair.whole != nil && payload.Located != nil {
+			payload.Located.Enclosing(pair.whole.With(topo.BoxOf(payload.Verts...)))
+		}
 	}
 	summed, _ := booleanProofBounds(ma.SummedSymDiff(), mb.SummedSymDiff(), roundVol, 0, 0, 0)
 	payload.Summed = topo.NewSummedError(summed, volSymDiff)

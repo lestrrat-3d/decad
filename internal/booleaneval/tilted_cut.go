@@ -94,6 +94,10 @@ func TiltedCut(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, 
 			return Evaluation{}, false, err
 		}
 		payload.Located = topo.NewLocatedError(payload.Verts, payload.Tris, payload.VolSymDiff, cells, proofbound.AbsSumUpper(rest, swept))
+		// The piece lies in the target.
+		if whole := enclosure(a, held, box); whole != nil && payload.Located != nil {
+			payload.Located.Enclosing(whole.With(topo.BoxOf(payload.Verts...)))
+		}
 	}
 	volume, bound, exact, err := VolumeReading(ctx, audit, payload.VolSymDiff)
 	if err != nil {

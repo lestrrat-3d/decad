@@ -188,6 +188,11 @@ func solidFromMeshBodyAtWithContactAudit(ctx context.Context, d *Document, m *Me
 			return nil, err
 		}
 		volSymDiff, located = total, topo.NewLocatedError(verts, tris, total, cells, 0)
+		if located != nil {
+			if whole, ok := located.Enclosure(topo.BoxOf(verts...)); ok {
+				located.Enclosing(whole)
+			}
+		}
 	}
 	volume, volumeBound, held, err := booleaneval.VolumeReading(ctx, audit, volSymDiff)
 	if err != nil {

@@ -49,6 +49,16 @@ func (h *heldRoute) step(ctx context.Context, cur, next *topo.Body, err error) (
 	h.boxes = append(h.boxes, boxes...)
 	h.noArea = h.noArea || !(fp.AreaSlack >= old.AreaSlack)
 	fp.Located = old.LocatedVolume().Moved(fp.Verts, fp.Tris, fp.VolSymDiff, proofbound.UpRound(fp.VolSymDiff-old.VolSymDiff))
+	if fp.Located != nil {
+		held := topo.BoxOf(old.Verts...).With(topo.BoxOf(fp.Verts...)).Grown(proofbound.AbsSumUpper(old.MeshBound, fp.MeshBound))
+		if whole, ok := old.LocatedVolume().Enclosure(held); ok {
+			// Outside boxes and the slabs of the plane faces, the true body is the old one.
+			for _, b := range boxes {
+				whole = whole.With(b)
+			}
+			fp.Located.Enclosing(whole)
+		}
+	}
 	next.Payload = fp
 	return next, nil
 }
