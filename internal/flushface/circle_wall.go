@@ -29,7 +29,7 @@ func CircleAgainstWall(budget *proofbound.WorkBudget, circle, wall Outline, cent
 	if len(bands) == 2 && bands[0].lo.Cmp(bands[1].hi) <= 0 {
 		return Verdict{}, nil
 	}
-	ok, err := convexCircle(budget, circle, c, bands)
+	ok, err := convexCircle(budget, circle, dyad2(center, circle.Axis), bands)
 	if err != nil || !ok {
 		return Verdict{}, err
 	}
@@ -89,11 +89,22 @@ func convexWall(wall Outline) bool {
 }
 
 // convexCircle checks that each cap outline loop is convex, oriented about
-// the circle's center and between the two disks of its own band.
-func convexCircle(budget *proofbound.WorkBudget, outline Outline, c rv, bands []radialBand) (bool, error) {
+// the circle's center and between the two disks of its own band. A cap
+// outline has one edge per chord, so it reads them in proof.Dyadic, which
+// is exact over the held floats and pays no GCD.
+func convexCircle(budget *proofbound.WorkBudget, outline Outline, c dv, bands []radialBand) (bool, error) {
 	type edgeRead struct {
-		dir        rv
+		dir        dv
 		ring, turn int
+	}
+	squared := make([][2]proof.Dyadic, len(bands))
+	for i, band := range bands {
+		lo, loOK := proof.DyOfRat(band.lo)
+		hi, hiOK := proof.DyOfRat(band.hi)
+		if !loOK || !hiOK {
+			return false, nil
+		}
+		squared[i] = [2]proof.Dyadic{lo, hi}
 	}
 	starts := make(map[r3.Vec]edgeRead, len(outline.Edges))
 	var count [2]int
@@ -101,14 +112,14 @@ func convexCircle(budget *proofbound.WorkBudget, outline Outline, c rv, bands []
 		if err := budget.Step(); err != nil {
 			return false, err
 		}
-		a, b := sub(rat2(edge.A, outline.Axis), c), sub(rat2(edge.B, outline.Axis), c)
-		aa, bb, ab := dot2(a, a), dot2(b, b), cross(a, b)
-		dir := sub(b, a)
-		length2 := dot2(dir, dir)
+		a, b := dsub(dyad2(edge.A, outline.Axis), c), dsub(dyad2(edge.B, outline.Axis), c)
+		aa, bb, ab := ddot(a, a), ddot(b, b), dcross(a, b)
+		dir := dsub(b, a)
+		length2 := ddot(dir, dir)
 		ring := -1
-		for i, band := range bands {
-			if aa.Cmp(band.hi) <= 0 && bb.Cmp(band.hi) <= 0 && ab.Sign() != 0 &&
-				new(big.Rat).Mul(ab, ab).Cmp(new(big.Rat).Mul(length2, band.lo)) >= 0 {
+		for i, band := range squared {
+			if proof.DyCmp(aa, band[1]) <= 0 && proof.DyCmp(bb, band[1]) <= 0 && ab.Sign() != 0 &&
+				proof.DyCmp(proof.DyMul(ab, ab), proof.DyMul(length2, band[0])) >= 0 {
 				ring = i
 				break
 			}
@@ -124,7 +135,7 @@ func convexCircle(budget *proofbound.WorkBudget, outline Outline, c rv, bands []
 			return false, err
 		}
 		cur, next := starts[edge.A], starts[edge.B]
-		if cur.turn != next.turn || cur.ring != next.ring || cross(cur.dir, next.dir).Sign() != cur.turn {
+		if cur.turn != next.turn || cur.ring != next.ring || dcross(cur.dir, next.dir).Sign() != cur.turn {
 			return false, nil
 		}
 	}

@@ -2,8 +2,8 @@ package flushface
 
 import (
 	"math"
-	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
@@ -12,15 +12,15 @@ import (
 // margin from every edge, both read in the plane that drops o.Axis (agent-docs/coplanar-contact-design.md §19.4). The
 // projection never lengthens a distance, so a projected distance above margin is an in-plane distance above it too.
 // Every acceptance is exact: the squared distance of p from each edge, and the side of p for each edge the ray toward
-// +u crosses, are exact rationals over the held floats. A float distance below margin rejects at once, since rejecting
+// +u crosses, are read in proof.Dyadic, exact over the held floats. A float distance below margin rejects at once, since rejecting
 // is always sound. It steps budget once per edge.
 func Deep(budget *proofbound.WorkBudget, o Outline, p r3.Vec, margin float64) (bool, error) {
 	if len(o.Edges) == 0 || !finiteBound(margin) || !proofbound.FiniteVec(p) {
 		return false, nil
 	}
-	m2 := new(big.Rat).SetFloat64(margin)
-	m2.Mul(m2, m2)
-	q := rat2(p, o.Axis)
+	m := proof.MustDyOf(margin)
+	m2 := proof.DyMul(m, m)
+	q := dyad2(p, o.Axis)
 	pu, pv := proj(p, o.Axis)
 	crossings := 0
 	for _, e := range o.Edges {
@@ -35,19 +35,19 @@ func Deep(budget *proofbound.WorkBudget, o Outline, p r3.Vec, margin float64) (b
 		if segDistFloat(pu, pv, au, av, bu, bv) < margin*(1-1e-6) {
 			return false, nil
 		}
-		a, b := rat2(e.A, o.Axis), rat2(e.B, o.Axis)
-		if segDist2(q, a, b).Cmp(m2) <= 0 {
+		a, b := dyad2(e.A, o.Axis), dyad2(e.B, o.Axis)
+		if segWithin(q, a, b, m2) {
 			return false, nil
 		}
 		// Half-open rule: an edge counts when exactly one end lies above p, and then it crosses the ray toward +u
 		// when p lies on the side of the edge's line that its direction along v names. p is off the edge, so the
 		// orientation is not zero.
-		aAbove, bAbove := a[1].Cmp(q[1]) > 0, b[1].Cmp(q[1]) > 0
+		aAbove, bAbove := proof.DyCmp(a[1], q[1]) > 0, proof.DyCmp(b[1], q[1]) > 0
 		if aAbove == bAbove {
 			continue
 		}
-		up := b[1].Cmp(a[1])
-		if up*orient(a, b, q).Sign() > 0 {
+		up := proof.DyCmp(b[1], a[1])
+		if up*dcross(dsub(b, a), dsub(q, a)).Sign() > 0 {
 			crossings++
 		}
 	}
@@ -78,22 +78,40 @@ func segDistFloat(pu, pv, au, av, bu, bv float64) float64 {
 	return math.Hypot(wu-t*du, wv-t*dv)
 }
 
-// segDist2 is the exact squared distance from q to the segment from a to b.
-func segDist2(q, a, b rv) *big.Rat {
-	d, w := sub(b, a), sub(q, a)
-	dot := func(x, y rv) *big.Rat {
-		return new(big.Rat).Add(new(big.Rat).Mul(x[0], y[0]), new(big.Rat).Mul(x[1], y[1]))
-	}
-	l2 := dot(d, d)
-	t := dot(w, d)
+// segWithin reports whether the squared distance from q to the segment from a to b is at most m2, exactly. Past
+// neither end it compares cross² with m2·|b−a|², so nothing divides.
+func segWithin(q, a, b dv, m2 proof.Dyadic) bool {
+	d, w := dsub(b, a), dsub(q, a)
+	l2 := ddot(d, d)
+	t := ddot(w, d)
 	if t.Sign() <= 0 || l2.Sign() == 0 {
-		return dot(w, w)
+		return proof.DyCmp(ddot(w, w), m2) <= 0
 	}
-	if t.Cmp(l2) >= 0 {
-		qb := sub(q, b)
-		return dot(qb, qb)
+	if proof.DyCmp(t, l2) >= 0 {
+		qb := dsub(q, b)
+		return proof.DyCmp(ddot(qb, qb), m2) <= 0
 	}
-	c := cross(d, w)
-	c.Mul(c, c)
-	return c.Quo(c, l2)
+	c := dcross(d, w)
+	return proof.DyCmp(proof.DyMul(c, c), proof.DyMul(m2, l2)) <= 0
+}
+
+// dv is rv in proof.Dyadic, for the reads that take one step per outline edge.
+type dv [2]proof.Dyadic
+
+// dyad2 is rat2 in proof.Dyadic. Its caller has proven p finite.
+func dyad2(p r3.Vec, axis int) dv {
+	u, v := proj(p, axis)
+	return dv{proof.MustDyOf(u), proof.MustDyOf(v)}
+}
+
+func dsub(p, q dv) dv {
+	return dv{proof.DySubScalar(p[0], q[0]), proof.DySubScalar(p[1], q[1])}
+}
+
+func ddot(u, v dv) proof.Dyadic {
+	return proof.DyAdd(proof.DyMul(u[0], v[0]), proof.DyMul(u[1], v[1]))
+}
+
+func dcross(u, v dv) proof.Dyadic {
+	return proof.DySubScalar(proof.DyMul(u[0], v[1]), proof.DyMul(u[1], v[0]))
 }
