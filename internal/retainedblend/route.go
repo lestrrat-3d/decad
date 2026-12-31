@@ -673,7 +673,7 @@ func splitSeams(verts []r3.Vec, seam map[[2]int][]int, facets [][3]int, src []in
 // area bound of the built body (facetedrecord.ChargeAreaSlack).
 func buildCharged(ctx context.Context, env topo.Env, next facetedrecord.Payload,
 	oldGeom map[int]float64) (*topo.Body, error) {
-	body, err := facetedrecord.Build(ctx, env, next)
+	body, faceGeom, err := facetedrecord.BuildWithAreaGeom(ctx, env, next)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the blended mesh fails its held audit: %w", decaderr.ErrUnsupported, err)
 	}
@@ -681,7 +681,7 @@ func buildCharged(ctx context.Context, env topo.Env, next facetedrecord.Payload,
 	if !ok {
 		return nil, fmt.Errorf("%w: the blended body lost its payload", decaderr.ErrBooleanFailed)
 	}
-	newGeom, err := groupGeom(ctx, faceIndexOf(body), built, false)
+	newGeom, err := builtGeom(faceIndexOf(body), built, faceGeom)
 	if err != nil {
 		return nil, err
 	}
@@ -712,20 +712,10 @@ func geomShortfall(oldGeom, newGeom map[int]float64) float64 {
 }
 
 // groupGeom sums the geometric area term AssembleBody charged each face of a
-// body (facetedrecord.FaceAreaGeom and BorderAreaTerms), keyed by the source group of the face's
-// first facet. faces numbers the body's faces as fp.FaceOf does. With up each
-// sum is rounded up, else down, so it bounds the exact sum of the terms from
-// that side.
+// body (facetedrecord.FaceAreaGeom and BorderAreaTerms), as sumByGroup does.
+// faces numbers the body's faces as fp.FaceOf does.
 func groupGeom(ctx context.Context, faces map[*topo.Face]int, fp facetedrecord.Payload,
 	up bool) (map[int]float64, error) {
-	byIndex := make(map[int]*topo.Face, len(faces))
-	for f, i := range faces {
-		byIndex[i] = f
-	}
-	own := map[int][]int{}
-	for t, fi := range fp.FaceOf {
-		own[fi] = append(own[fi], t)
-	}
 	budget := proofbound.NewWorkBudget(ctx)
 	var border []float64
 	if fp.AreaByBorder {
@@ -734,20 +724,56 @@ func groupGeom(ctx context.Context, faces map[*topo.Face]int, fp facetedrecord.P
 			return nil, err
 		}
 	}
+	return sumByGroup(faces, fp, up, func(f *topo.Face, fi int, own []int) (float64, error) {
+		g, err := facetedrecord.FaceAreaGeom(budget, f, fp.Verts, fp.VertexBound, fp.Tris, own)
+		if err != nil {
+			return 0, err
+		}
+		if border != nil {
+			g = min(g, border[fi])
+		}
+		return g, nil
+	})
+}
+
+// builtGeom is groupGeom rounded down for a body just built, from the terms
+// its build returned (facetedrecord.BuildWithAreaGeom).
+func builtGeom(faces map[*topo.Face]int, fp facetedrecord.Payload,
+	faceGeom map[*topo.Face]float64) (map[int]float64, error) {
+	return sumByGroup(faces, fp, false, func(f *topo.Face, _ int, _ []int) (float64, error) {
+		g, ok := faceGeom[f]
+		if !ok {
+			return 0, fmt.Errorf("%w: a face of the built body has no area term", decaderr.ErrUnsupported)
+		}
+		return g, nil
+	})
+}
+
+// sumByGroup sums term over the faces of a body, keyed by the source group of
+// each face's first facet. term reads the face, its number and its facets.
+// faces numbers the body's faces as fp.FaceOf does. With up each sum is rounded
+// up, else down, so it bounds the exact sum of the terms from that side.
+func sumByGroup(faces map[*topo.Face]int, fp facetedrecord.Payload, up bool,
+	term func(f *topo.Face, fi int, own []int) (float64, error)) (map[int]float64, error) {
+	byIndex := make(map[int]*topo.Face, len(faces))
+	for f, i := range faces {
+		byIndex[i] = f
+	}
+	own := map[int][]int{}
+	for t, fi := range fp.FaceOf {
+		own[fi] = append(own[fi], t)
+	}
 	terms := map[int][]float64{}
 	for _, fi := range slices.Sorted(maps.Keys(own)) {
 		f, ok := byIndex[fi]
 		if !ok {
 			return nil, fmt.Errorf("%w: a facet's face is not a face of the body", decaderr.ErrUnsupported)
 		}
-		g, err := facetedrecord.FaceAreaGeom(budget, f, fp.Verts, fp.VertexBound, fp.Tris, own[fi])
+		g, err := term(f, fi, own[fi])
 		if err != nil {
 			return nil, err
 		}
 		key := fp.Src[own[fi][0]]
-		if border != nil {
-			g = min(g, border[fi])
-		}
 		terms[key] = append(terms[key], g)
 	}
 	out := make(map[int]float64, len(terms))

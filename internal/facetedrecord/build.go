@@ -35,13 +35,28 @@ func BuildWithProof(ctx context.Context, env topo.Env, pp Payload,
 // the caller has certified the output as unshifted Boolean fragments.
 func BuildWithSourcePlaneProof(ctx context.Context, env topo.Env, pp Payload,
 	audit *facetproof.MeshAudit, volume measurement.Measurement, volRat *big.Rat, transfer bool) (*topo.Body, error) {
-	return buildWithCarriers(ctx, env, pp, audit, volume, volRat, transfer, transfer, nil)
+	return buildWithCarriers(ctx, env, pp, audit, volume, volRat, transfer, transfer, nil, nil)
+}
+
+// BuildWithAreaGeom is Build, and also returns, for each face of the body, the
+// geometric area term that face takes from the built mesh: the smaller of
+// FaceAreaGeom and, where the built payload sets AreaByBorder, its entry of
+// BorderAreaTerms. A caller that needs those terms reads them here instead of
+// computing both over the whole mesh again.
+func BuildWithAreaGeom(ctx context.Context, env topo.Env, pp Payload) (*topo.Body, map[*topo.Face]float64, error) {
+	faceGeom := map[*topo.Face]float64{}
+	body, err := buildWithCarriers(ctx, env, pp, nil, measurement.Measurement{}, nil, false, false, nil, faceGeom)
+	if err != nil {
+		return nil, nil, err
+	}
+	return body, faceGeom, nil
 }
 
 func buildWithCarriers(ctx context.Context, env topo.Env, pp Payload,
 	audit *facetproof.MeshAudit, volume measurement.Measurement, volRat *big.Rat,
-	meshSlabs, placedSlabs bool, patchLabels []int) (*topo.Body, error) {
+	meshSlabs, placedSlabs bool, patchLabels []int, faceGeom map[*topo.Face]float64) (*topo.Body, error) {
 	in := meshOfPayload(pp)
+	in.faceGeom = faceGeom
 	in.transferMeshSlabs, in.transferPlacedSlabs = meshSlabs, placedSlabs
 	in.patchLabels = patchLabels
 	body, faceOf, diameterReading, err := AssembleBody(ctx, env, in,
