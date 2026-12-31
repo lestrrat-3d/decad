@@ -3999,6 +3999,10 @@ sweep. An `Intersect` of two such prisms, with no displacement, runs the crossin
 where they lie inside Y, Y's faces where they lie inside X, each as it faces on its own operand, and Y's cylinder
 pieces are not turned over. The conditions, the face scenes and the refusals are the crossing reach's.
 
+A result in which no face has an edge on the other operand is one operand whole, or nothing: one operand lies
+inside the other, or they are apart. The build misses there, so the mesh path keeps that operand's own record and
+readings.
+
 Before any face is built, the build asks for every section trace it will use. A trace of two or more chords is outside
 the reach, so such a pair misses at the cost of its traces alone. The section with more edges is sliced first.
 
