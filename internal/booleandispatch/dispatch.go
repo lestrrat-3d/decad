@@ -186,6 +186,9 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	if err == nil && !ok && hooks.Inset && !hooks.Ordinary && op == meshbool.OpCut {
 		body, ok, err = boxball.Cut(ctx, env, a, b)
 	}
+	if err == nil && !ok && hooks.Inset && !hooks.Ordinary && op == meshbool.OpIntersect {
+		body, ok, err = boxball.Intersect(ctx, env, a, b)
+	}
 	if err == nil && !ok {
 		if body, a, b, err = straightSweepRoutes(ctx, op, env, a, b, hooks); err == nil && body == nil {
 			body, a, b, err = movedRevolveRoutes(ctx, op, env, a, b, hooks)

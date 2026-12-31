@@ -563,7 +563,7 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 		}
 		if ordinary != b {
 			mesh, err := tessellateContextWithBudget(ctx, ordinary, tol, verify, blindBudget)
-			if err != nil || !b.boxBite() {
+			if err != nil || !b.boxCarved() {
 				return mesh, err
 			}
 			return b.onOwnFaces(ordinary, mesh)

@@ -1,5 +1,5 @@
-// Package boxball builds the union of a box and a ball centred on a box edge or corner, and the cut of the ball by a
-// box that covers one of its octants.
+// Package boxball builds the union, difference and common part of a box and a ball centred on a box edge or corner,
+// and the cut of the ball by a box that covers one of its octants.
 package boxball
 
 import (
@@ -23,14 +23,24 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// Payload records the proven supports and source faces of a centred join or cut.
+// kind says which solid a Payload records.
+type kind uint8
+
+const (
+	joined  kind = iota // the box and the ball
+	notched             // the box less the ball
+	overlap             // the part the box and the ball share
+	bitten              // the ball less the octant of a box
+)
+
+// Payload records the proven supports and source faces of a centred Boolean.
 type Payload struct {
 	lo, hi, center [3]float64
 	ballLo, ballHi [3]float64
 	inward         [3]int // ±1 along an axis from a cut support, 0 along a shared edge
 	radius         float64
 	supports       int
-	bite           bool // the ball less the octant inward names; false for the join
+	kind           kind
 	faces          [3][2]*topo.Face
 	sphere         *topo.Face
 }
@@ -38,10 +48,10 @@ type Payload struct {
 // Transform returns the placement of the recorded box and ball.
 func (p Payload) Transform() r3.Transform { return r3.Identity() }
 
-// Placed rebuilds an unchanged record. Other placements use the ordinary union.
+// Placed rebuilds an unchanged record. Other placements use the ordinary Boolean.
 func (p Payload) Placed(ctx context.Context, env topo.Env, t r3.Transform) (*topo.Body, error) {
 	if t != r3.Identity() {
-		return nil, fmt.Errorf("%w: a moved box and ball use their ordinary mesh union", decaderr.ErrUnsupported)
+		return nil, fmt.Errorf("%w: a moved box and ball use their ordinary mesh Boolean", decaderr.ErrUnsupported)
 	}
 	return p.build(ctx, env)
 }
@@ -49,8 +59,17 @@ func (p Payload) Placed(ctx context.Context, env topo.Env, t r3.Transform) (*top
 // ProvesSimple holds because the planar and spherical patches meet only on their shared rims.
 func (p Payload) ProvesSimple(context.Context) bool { return true }
 
-// Union tries the centred shape in either operand order.
+// Union tries the centred join in either operand order.
 func Union(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+	return either(ctx, env, a, b, joined)
+}
+
+// Intersect tries the centred common part in either operand order.
+func Intersect(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+	return either(ctx, env, a, b, overlap)
+}
+
+func either(ctx context.Context, env topo.Env, a, b *topo.Body, k kind) (*topo.Body, bool, error) {
 	src, ok := contactbox.SourceBoxAtPose(a, r3.Identity())
 	if !ok {
 		a, b = b, a
@@ -59,10 +78,16 @@ func Union(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool
 	if !ok {
 		return nil, false, nil
 	}
-	p, c, ok := admit(src, b)
+	return centred(ctx, env, src, b, k)
+}
+
+// centred builds k where the ball's centre lies on an edge or corner of the box src.
+func centred(ctx context.Context, env topo.Env, src contactbox.SourceBox, ball *topo.Body, k kind) (*topo.Body, bool, error) {
+	p, c, ok := admit(src, ball)
 	if !ok {
 		return nil, false, nil
 	}
+	p.kind = k
 	for i := range 3 {
 		lo, hi := src.Lo[i], src.Hi[i]
 		l, h := proof.DySubScalar(c.Center[i], c.Radius), proof.DyAdd(c.Center[i], c.Radius)
@@ -89,9 +114,19 @@ func Union(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool
 	return p.finish(ctx, env)
 }
 
-// Cut tries the ball a less the box b, where the ball's centre is a corner of the box and the box reaches past the
-// ball along all three axes from it.
+// Cut tries the box a less the centred ball b, and the ball a less the box b.
 func Cut(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+	if src, ok := contactbox.SourceBoxAtPose(a, r3.Identity()); ok {
+		if out, hit, err := centred(ctx, env, src, b, notched); hit || err != nil {
+			return out, hit, err
+		}
+	}
+	return bite(ctx, env, a, b)
+}
+
+// bite tries the ball a less the box b, where the ball's centre is a corner of the box and the box reaches past the
+// ball along all three axes from it.
+func bite(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
 	src, ok := contactbox.SourceBoxAtPose(b, r3.Identity())
 	if !ok {
 		return nil, false, nil
@@ -100,7 +135,7 @@ func Cut(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, 
 	if !ok {
 		return nil, false, nil
 	}
-	p.bite, p.supports = true, 3
+	p.kind, p.supports = bitten, 3
 	for i := range 3 {
 		lo, hi := src.Lo[i], src.Hi[i]
 		l, h := proof.DySubScalar(c.Center[i], c.Radius), proof.DyAdd(c.Center[i], c.Radius)
@@ -181,10 +216,14 @@ type patch struct {
 	area       proofbound.BoundedScalar
 }
 
-// patches are the six trimmed box faces of a join, or the three quarter discs of a cut.
+// patches are the six trimmed box faces of a join or a notch, the two half or three quarter discs of a common part, or
+// the three quarter discs of a bite.
 func (p Payload) patches() []patch {
-	if p.bite {
+	switch p.kind {
+	case bitten:
 		return p.quarterDiscs()
+	case overlap:
+		return p.sectors()
 	}
 	out := make([]patch, 0, 6)
 	for i := range 3 {
@@ -222,6 +261,59 @@ func (p Payload) quarterDiscs() []patch {
 	}
 	return out
 }
+
+// sectors are the faces of a common part that lie on the box: on each face through the ball's centre, the half disc an
+// edge leaves or the quarter disc a corner leaves.
+func (p Payload) sectors() []patch {
+	out := make([]patch, 0, 3)
+	area := proofbound.BoundedMul(p.diskArea(), exact(1/float64(int(1)<<(p.supports-1))))
+	for i := range 3 {
+		if p.inward[i] == 0 {
+			continue
+		}
+		side, u, v := 0, (i+2)%3, (i+1)%3
+		if p.inward[i] < 0 {
+			side, u, v = 1, v, u
+		}
+		c := (i + 1) % 3 // the other cut axis of an edge
+		if p.inward[c] == 0 {
+			c = (i + 2) % 3
+		}
+		f := patch{src: p.faces[i][side], reversed: p.faces[i][side].Reversed, u: u, v: v, area: area,
+			directions: map[[3]float64]r3.Vec{}}
+		add := func(a, sign int) {
+			q := p.rim(a, sign)
+			f.points = append(f.points, q)
+			f.directions[q] = axis(a, sign)
+		}
+		if p.supports == 3 {
+			first, second := u, v
+			if p.inward[u]*p.inward[v] < 0 {
+				first, second = v, u
+			}
+			f.points = append(f.points, p.center)
+			add(first, p.inward[first])
+			add(second, p.inward[second])
+		} else {
+			free := 3 - i - c
+			// The turn from the edge axis towards the other cut axis is counter-clockwise where it goes from u to v
+			// and c points along v, or from v to u and c points against u.
+			sign := p.inward[c]
+			if free != u {
+				sign = -sign
+			}
+			add(free, sign)
+			add(c, p.inward[c])
+			add(free, -sign)
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// arc reports whether the boundary from a to the next point, with those sphere directions, is a quarter circle. A
+// radius has no direction at the centre, and a diameter has opposite ones.
+func arc(a, b r3.Vec) bool { return a != (r3.Vec{}) && b != (r3.Vec{}) && a.Add(b) != (r3.Vec{}) }
 
 // loop describes a plane rectangle, replacing its covered corner or edge
 // interval by two or three axial points of the sphere.
@@ -311,9 +403,9 @@ func (p Payload) build(ctx context.Context, env topo.Env) (*topo.Body, error) {
 			to := points[(j+1)%len(points)]
 			start, end := vertex(from), vertex(to)
 			edge := lines[[2][3]float64{to, from}]
-			if u, v := arcDirs[from], arcDirs[to]; u != (r3.Vec{}) && v != (r3.Vec{}) {
+			if u, v := arcDirs[from], arcDirs[to]; arc(u, v) {
 				length := proofbound.BoundedMul(piScalar(), proofbound.BoundedMul(exact(p.radius), exact(0.5)))
-				edge = topobuild.NewEdge(a, topo.Edge{Start: start, End: end, CurveBounded: true, CurveDirected: true, Convex: p.bite,
+				edge = topobuild.NewEdge(a, topo.Edge{Start: start, End: end, CurveBounded: true, CurveDirected: true, Convex: p.kind != joined,
 					Curve:  surfacegeom.Arc3{Center: xyz(p.center), Axis: u.Cross(v), Radius: units.Millimeters(p.radius)},
 					Length: length.Value, LengthBound: length.Bound})
 				rim = append(rim, topo.CoEdge{Edge: edge})
@@ -325,7 +417,7 @@ func (p Payload) build(ctx context.Context, env topo.Env) (*topo.Body, error) {
 					}
 				}
 				edge = topobuild.NewEdge(a, topo.Edge{Start: start, End: end, Curve: surfacegeom.Line3{},
-					Convex: !p.bite, CurveBounded: true, Length: length.Value, LengthBound: length.Bound})
+					Convex: p.kind != bitten, CurveBounded: true, Length: length.Value, LengthBound: length.Bound})
 				lines[[2][3]float64{from, to}] = edge
 			}
 			edge.Faces = append(edge.Faces, f)
@@ -334,7 +426,7 @@ func (p Payload) build(ctx context.Context, env topo.Env) (*topo.Body, error) {
 		f.Loops = []*topo.Loop{topobuild.NewLoop(a, topo.Loop{Outer: true, CoEdges: uses})}
 		shell.Faces = append(shell.Faces, f)
 	}
-	sphere := topobuild.NewFace(a, topo.Face{Body: b,
+	sphere := topobuild.NewFace(a, topo.Face{Body: b, Reversed: p.kind == notched,
 		Surface: surfacegeom.Sphere{Center: xyz(p.center), Radius: units.Millimeters(p.radius)},
 		Origins: slices.Clone(p.sphere.Origins), Upstream: slices.Clone(p.sphere.Upstream)})
 	area := p.sphereArea()
@@ -355,9 +447,12 @@ func (p Payload) build(ctx context.Context, env topo.Env) (*topo.Body, error) {
 	}
 	sphere.Loops = []*topo.Loop{topobuild.NewLoop(a, topo.Loop{Outer: true, CoEdges: rim})}
 	shell.Faces = append(shell.Faces, sphere)
-	if p.bite {
+	switch p.kind {
+	case bitten:
 		p.measureCut(b, shell.Faces)
-	} else {
+	case overlap:
+		p.measureOverlap(b, shell.Faces)
+	default:
 		p.measure(b, shell.Faces)
 	}
 	return b, topobuild.ValidateAnalyticMeasurements(b)
@@ -370,9 +465,10 @@ func piScalar() proofbound.BoundedScalar {
 	return proofbound.MeasuredScalar(math.Pi, proofbound.IntervalFloatError(iv, math.Pi))
 }
 
-// Spread returns the ball's six axis points for a cut, which all lie on the solid. A join is read at its corners.
+// Spread returns the ball's six axis points for a bite, which all lie on the solid. The others are read at their
+// corners.
 func (p Payload) Spread() ([]r3.Vec, bool) {
-	if !p.bite {
+	if p.kind != bitten {
 		return nil, false
 	}
 	var out []r3.Vec
@@ -383,7 +479,14 @@ func (p Payload) Spread() ([]r3.Vec, bool) {
 }
 
 // Bite reports that the record is the ball less one octant.
-func (p Payload) Bite() bool { return p.bite }
+func (p Payload) Bite() bool { return p.kind == bitten }
+
+// Carved reports that the record is not the join: it is the part of one operand that the other leaves or shares. Its
+// ordinary Boolean reads distances, gaps and moments closer than the record's own mesh does.
+func (p Payload) Carved() bool { return p.kind != joined }
+
+// covered reports whether the sphere face is the part of the sphere inside the box.
+func (p Payload) covered() bool { return p.kind == notched || p.kind == overlap }
 
 // Meets reports whether the box from lo to hi, each side uncertain by bound, may reach the ball's box.
 func (p Payload) Meets(lo, hi r3.Vec, bound float64) bool {

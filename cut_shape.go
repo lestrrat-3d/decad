@@ -224,9 +224,9 @@ func (b *Body) proven(ctx context.Context) *Body {
 	if b == nil || b.cut == nil || ctx == nil {
 		return b
 	}
-	// No such reader knows the exact faces, and a ball less an octant states wider or fewer readings to one than its
+	// No such reader knows the exact faces, and a carved box and ball states wider or fewer readings to one than its
 	// cut does. The cut's own unrun checks still withhold its proofs.
-	if b.cut.exact || b.boxBite() {
+	if b.cut.exact || b.boxCarved() {
 		o, err := b.operandIn(ctx)
 		if err != nil {
 			_ = b.cut.check.Run(ctx) // it keeps the refusal for the reader
@@ -615,8 +615,8 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 	// A body whose own shape is exact faces without a mesh is checked as cut from the start. So is one whose meshes are
 	// read from its cut, whose checks the later readings of those meshes wait for, and a ball less an octant beside a
 	// body its box meets: a pair read on the record's own faces is many times slower than on the cut.
-	// Any other ball less an octant is read on its own faces, and its cut's checks are still settled here: the readers
-	// of that cut wait for them.
+	// Any other carved box and ball is read on its own faces, and its cut's checks are still settled here: the readers
+	// of that cut wait for them, and so do the pairs of a box less a ball and of a common part (pairShape).
 	read := map[*topo.Body]*topo.Body{}
 	for i, n := range live {
 		b := bodyHandle(n)
@@ -633,7 +633,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			}
 			continue
 		}
-		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxBite() && !b.meshRead() {
+		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxCarved() && !b.meshRead() {
 			continue
 		}
 		o, err := b.operandIn(ctx)
@@ -643,7 +643,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 		if err != nil {
 			continue // its held check states the refusal
 		}
-		if !b.cut.exact && b.boxBite() && !bitePaired(n, live) && topo.SettleHeldChecks(ctx, ownNode(o)) == nil {
+		if !b.cut.exact && b.boxCarved() && !bitePaired(n, live) && topo.SettleHeldChecks(ctx, ownNode(o)) == nil {
 			continue
 		}
 		if len(read) == 0 {
@@ -669,7 +669,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			return verifyrun.Run(ctx, verifyHooks(ctx, d), nodes, cfg)
 		},
 		Surveys: func(n *topo.Body) bool {
-			if bite, ok := n.ReadPayload().(boxball.Payload); ok && bite.Bite() { // no survey reads a ball less an octant
+			if p, ok := n.ReadPayload().(boxball.Payload); ok && p.Carved() { // no survey reads a carved box and ball
 				return true
 			}
 			if _, cavity := n.ReadPayload().(cavityrecord.Payload); cavity {
@@ -678,6 +678,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			p, ok := ownNode(bodyHandle(n)).ReadPayload().(revolvebore.Payload)
 			return ok && (p.Boss != nil || p.Candidate.Through != nil || p.Candidate.Pocket != nil)
 		},
+		Whole: func(n *topo.Body) *topo.Body { return bodyIdentityNode(bodyHandle(n)) },
 		Kept: func(n *topo.Body) bool {
 			b := bodyHandle(n)
 			cut := b.verifyCut()

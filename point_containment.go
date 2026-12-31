@@ -206,7 +206,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 		revolveinset.Bored, pipejoin.Payload, apartrecord.Payload, sweeprecord.Payload, coilshell.Payload, slantprism.Payload,
 		cupwall.Payload, cavityrecord.Payload, draftPayload, boolchain.BooleanRecord:
 	case boxball.Payload:
-		if !admitted.Bite() {
+		if !admitted.Carved() {
 			return pointquery.Undecided, false, nil
 		}
 	default:
@@ -221,6 +221,9 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	}
 	switch record := payload.(type) {
 	case boxball.Payload:
+		if !record.Bite() {
+			return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
+		}
 		return [...]pointquery.Location{pointquery.Inside, pointquery.OnBoundary, pointquery.Outside}[record.Side(p)+1], true, nil
 	case revolvePayload:
 		if record.Full && !record.SurfaceResult && record.SectionDelta > 0 {
@@ -282,7 +285,7 @@ func (b *Body) recordClosest(ctx context.Context, p r3.Vec, side pointquery.Loca
 	case pointquery.Outside:
 		history := historyProducers{documentHandle(b.n.Doc)}
 		node := ownNode(b)
-		if b.boxBite() { // the record has no closest-point reader, and its cut's history does
+		if b.boxCarved() { // the record has no closest-point reader, and its cut's history does
 			node = provenNode(ctx, b)
 		}
 		return pointquery.RecordClosest(ctx, p, node, history, topo.HeldChecksPending(ctx, node))

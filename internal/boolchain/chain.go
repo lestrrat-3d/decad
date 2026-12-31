@@ -6,6 +6,7 @@ package boolchain
 
 import (
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
+	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
@@ -229,6 +230,12 @@ func RecordedOperands(budget *proofbound.WorkBudget, src RecordedSource, n *topo
 		cavityrecord.Payload,
 		apartrecord.Payload, BooleanRecord:
 		if n.PrivateShift != nil {
+			return 0, nil, false, nil
+		}
+		recorded = true
+	case boxball.Payload:
+		// The join is read on its ordinary mesh; a carved box and ball answers from its operands.
+		if n.PrivateShift != nil || !p.Carved() {
 			return 0, nil, false, nil
 		}
 		recorded = true

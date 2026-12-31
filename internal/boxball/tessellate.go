@@ -67,7 +67,7 @@ func Tessellate(ctx context.Context, b *topo.Body, p Payload, chord float64, pro
 		for j, a := range points {
 			d, e := dirs[a], dirs[points[(j+1)%len(points)]]
 			push(xyz(a))
-			if d != (r3.Vec{}) && e != (r3.Vec{}) {
+			if arc(d, e) {
 				for k := 1; k < rows; k++ {
 					push(onSphere(d.Scale(n - float64(k)).Add(e.Scale(float64(k)))))
 				}
@@ -91,15 +91,16 @@ func Tessellate(ctx context.Context, b *topo.Body, p Payload, chord float64, pro
 	first := len(m.Triangles)
 	for oct := range 8 {
 		sx, sy, sz := 1-2*(oct&1), 1-2*((oct>>1)&1), 1-2*(oct>>2)
-		if (p.inward[0] == 0 || p.inward[0] == sx) && (p.inward[1] == 0 || p.inward[1] == sy) &&
-			(p.inward[2] == 0 || p.inward[2] == sz) {
+		inside := (p.inward[0] == 0 || p.inward[0] == sx) && (p.inward[1] == 0 || p.inward[1] == sy) &&
+			(p.inward[2] == 0 || p.inward[2] == sz)
+		if inside != p.covered() {
 			continue
 		}
 		at := func(i, j int) int {
 			return add(onSphere(r3.NewVec(float64(sx*i), float64(sy*j), float64(sz*(rows-i-j)))))
 		}
 		triangle := func(a, b, c int) {
-			if sx*sy*sz < 0 {
+			if (sx*sy*sz < 0) != (p.kind == notched) {
 				b, c = c, b
 			}
 			topobuild.AddTriangle(m, [3]int{a, b, c}, sphere)
@@ -123,7 +124,12 @@ func Tessellate(ctx context.Context, b *topo.Body, p Payload, chord float64, pro
 				return nil, err
 			}
 		}
-		if proof.OrientSign(m.Vertices[t[0]], m.Vertices[t[1]], m.Vertices[t[2]], xyz(p.center)) >= 0 {
+		// A facet faces away from the ball's centre, or towards it on the wall of a notch.
+		side := proof.OrientSign(m.Vertices[t[0]], m.Vertices[t[1]], m.Vertices[t[2]], xyz(p.center))
+		if p.kind == notched {
+			side = -side
+		}
+		if side >= 0 {
 			return nil, fmt.Errorf("%w: a spherical facet does not face outwards", decaderr.ErrUnsupported)
 		}
 	}
