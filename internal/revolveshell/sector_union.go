@@ -190,7 +190,7 @@ func NextSectorUnion(ctx context.Context, op meshbool.OperationKind,
 	// A nil grouping leaves the error of a separate set to the join below.
 	grouping, err := sectorGroups(record.Certificate, sectors)
 	if err != nil && !RevolveSectorSourcesSeparate(sectors, axis) {
-		return nil, false, nil //nolint:nilerr // The mesh Boolean may still join a set this route declines.
+		return nil, false, nil // The mesh Boolean may still join a set this route declines.
 	}
 	body, err := buildSectorsJoin(ctx, env,
 		record.Certificate, sectors, grouping, RecordCeiling(record))
