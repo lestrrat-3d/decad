@@ -112,6 +112,7 @@ func ValidateRecordWalks(p0, p1 momentinput.Profile, pl0, pl1 sectionrecord.Plan
 
 	walks0 := make([][]survey2d.SegmentWalk, loopCount)
 	walks1 := make([][]survey2d.SegmentWalk, loopCount)
+	ahead := newAheadLengths(loops0, loops1, offsets, work0, work1)
 	for i := range loops0 {
 		n := len(loops0[i].Segments)
 		off := offsets[i]
@@ -122,6 +123,7 @@ func ValidateRecordWalks(p0, p1 momentinput.Profile, pl0, pl1 sectionrecord.Plan
 			if work0 != nil {
 				spent0, reconstruction0 = work0.Spent, work0.ReconstructionSpent
 			}
+			ahead.reach(loops0[i].Segments[j], work0)
 			w0, err := boundarywalk.WalkOf(loops0[i].Segments[j], work0)
 			if err != nil {
 				return nil, nil, nil, err
@@ -135,8 +137,11 @@ func ValidateRecordWalks(p0, p1 momentinput.Profile, pl0, pl1 sectionrecord.Plan
 				w1 = w0
 				work1.Spent += work0.Spent - spent0
 				work1.ReconstructionSpent += work0.ReconstructionSpent - reconstruction0
-			} else if w1, err = boundarywalk.WalkOf(loops1[i].Segments[k], work1); err != nil {
-				return nil, nil, nil, err
+			} else {
+				ahead.reach(loops1[i].Segments[k], work1)
+				if w1, err = boundarywalk.WalkOf(loops1[i].Segments[k], work1); err != nil {
+					return nil, nil, nil, err
+				}
 			}
 
 			if err := SameKindGate(loops0[i].Segments[j], loops1[i].Segments[k], i, j, k); err != nil {
