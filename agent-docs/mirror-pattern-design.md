@@ -486,7 +486,14 @@ that applies:
    to it and to each other, and equally long; and the placed origin lies on the
    pattern's axis line, or `R·U` has length 1. A parallel axis alone is not
    enough, because a held basis is orthonormal only to rounding and a turn in it
-   can then miss the world turn by an uncharged amount. Its misses, `PatternCopies` and every
+   can then miss the world turn by an uncharged amount. The §6.3 scene reads the
+   held outlines, so `ParallelGroup` also proves the outlines they denote apart:
+   `pointquery.OutlinesClear` encloses the gap of every pair, the regions of one
+   source group included, and admits only when each exceeds twice the group's
+   section displacement, which holds the receiver's own and the turn's rounding.
+   A sheet, a shelled tube with an inset record and a prism marked `InsetBlend`
+   miss, since a group record has no field for the cavity's own bound or for
+   walls without a proven direction. Its misses, `PatternCopies` and every
    multi-slab stack keep placed copies: moving the record would widen the bounds
    of separate copies and of some overlapping rings.
 2. **Proven pairwise disjoint, any other receiver**: `ErrUnsupported` in this
@@ -637,6 +644,11 @@ the inflation makes the boxes contain every point the displaced record can
 reach. It never admits a pair that is not separated: anything overlapping,
 unreadable (a non-finite coordinate) or nearer than the slack goes to
 `sketch`.
+
+The gap of `pointquery.OutlinesClear` (§6.1) is a decad-side 2D proof too, for
+soundness: `sketch` arranges the held outlines and has no input for how far each
+may lie from the outline it denotes. It runs after the scene and can only
+refuse what the scene proved.
 
 Topology, roles and measurements are stacked §3–§4 with the region index
 alive: a wall is `slab(0).region(r).side(i, j)`, the caps are `capStart` /

@@ -1,9 +1,11 @@
 package pointquery
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
@@ -263,6 +265,71 @@ func sectionGap(budget *proofbound.WorkBudget, x, y sectionSide) (flat intervalj
 	}
 	flat = intervaljet.Interval{Lo: intervaljet.Down(least.lo - margin), Hi: intervaljet.Up(least.hi + margin)}
 	return flat, true, true, nil
+}
+
+// OutlinesClear proves that no two of the outlines that loops denote meet. displacement bounds how far each may lie from
+// its record, so the recorded gap of a pair must exceed twice that, plus what the arcs' ends are read to. It does not say
+// whether one outline runs inside another. false proves nothing.
+func OutlinesClear(budget *proofbound.WorkBudget, loops []sectionrecord.LoopRecord, displacement float64) (bool, error) {
+	delta := proof.FloatRat(displacement)
+	if delta == nil || delta.Sign() < 0 {
+		return false, nil
+	}
+	type outline struct {
+		pieces []outlinePiece
+		u, v   intervaljet.Interval
+	}
+	outlines := make([]outline, len(loops))
+	ends := &circleEnds{off: new(big.Rat), restate: true}
+	for i, loop := range loops {
+		ring, ok, err := readRingWith(budget, loop, ends)
+		if err != nil || !ok || (ring.circle != nil && ring.circle.radiusSquared == nil) {
+			return false, err
+		}
+		pieces, ok := ringPieces(ring)
+		if !ok || len(pieces) == 0 {
+			return false, nil
+		}
+		out := outline{pieces: pieces}
+		out.u, out.v = pieces[0].box()
+		for _, p := range pieces[1:] {
+			u, v := p.box()
+			out.u, out.v = between(out.u, u), between(out.v, v)
+		}
+		if !out.u.FiniteOrdered() || !out.v.FiniteOrdered() {
+			return false, nil
+		}
+		outlines[i] = out
+	}
+	reach := nearRat(delta.Add(delta, ends.off)).Hi
+	need := intervaljet.Up(reach + reach)
+	slices.SortFunc(outlines, func(a, b outline) int { return cmp.Compare(a.u.Lo, b.u.Lo) })
+	for i, x := range outlines {
+		for _, y := range outlines[i+1:] {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
+			if intervaljet.Down(y.u.Lo-x.u.Hi) > need {
+				break // every later outline starts farther along U
+			}
+			if intervaljet.Down(y.v.Lo-x.v.Hi) > need || intervaljet.Down(x.v.Lo-y.v.Hi) > need {
+				continue
+			}
+			least := outlineDistance{lo: math.Inf(1), hi: math.Inf(1)}
+			for _, p := range x.pieces {
+				if _, err := budget.StepN(uint64(len(y.pieces))); err != nil {
+					return false, err
+				}
+				for _, q := range y.pieces {
+					least.pieces(p, q)
+				}
+			}
+			if !(least.lo > need) {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
 }
 
 // ringPoint encloses one point of the ring's outline.

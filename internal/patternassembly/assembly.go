@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/patternrecord"
+	"github.com/lestrrat-3d/decad/internal/pointquery"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -294,25 +295,48 @@ func Group(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (st
 
 // ParallelGroup is Group for a circular pattern that misses KeepsFrame only
 // because Axis is not bit-identical to the rounded normal, though the in-plane
-// turn is exactly the world turn (patternrecord.Spec.TurnsExactly). It answers for a prism or a prism group
-// alone. A miss, or a proof that is unsupported here, leaves the pattern to
-// placed copies, so no other result changes.
+// turn is exactly the world turn (patternrecord.Spec.TurnsExactly). It answers
+// for a prism or a prism group alone. Group proves the held outlines apart, so
+// this also asks that the outlines they denote are: every gap must exceed what
+// the source's section displacement and the turn's rounding can close. A miss,
+// or a proof that is unsupported here, leaves the pattern to placed copies, so
+// no other result changes.
 func ParallelGroup(ctx context.Context, rp patternrecord.Spec, payload topo.Payload) (stackedrecord.Payload, bool, error) {
-	if stack, ok := payload.(stackedrecord.Payload); ok && !stack.IsGroup() {
-		return stackedrecord.Payload{}, false, nil
+	switch p := payload.(type) {
+	case prismrecord.Payload:
+		// A group is a solid, and its record holds neither a shelled cavity's
+		// own bound nor the mark of walls without a proven direction.
+		if p.SurfaceResult || prismrecord.HasInset(p) || p.InsetBlend {
+			return stackedrecord.Payload{}, false, nil
+		}
+	case stackedrecord.Payload:
+		if !p.IsGroup() || p.RepeatInsetLocal != 0 {
+			return stackedrecord.Payload{}, false, nil
+		}
 	}
 	frame, xform, regions, ok := frameOf(payload)
 	if !ok || !rp.TurnsExactly(frame, xform) {
 		return stackedrecord.Payload{}, false, nil
 	}
-	if ok, err := keepableSegments(proofbound.NewWorkBudget(ctx), regions); err != nil || !ok {
+	budget := proofbound.NewWorkBudget(ctx)
+	if ok, err := keepableSegments(budget, regions); err != nil || !ok {
 		return stackedrecord.Payload{}, false, err
 	}
 	group, ok, err := Group(ctx, rp, payload)
-	if errors.Is(err, decaderr.ErrUnsupported) {
-		return stackedrecord.Payload{}, false, nil
+	if err == nil && ok {
+		outers := make([]sectionrecord.LoopRecord, len(group.Slabs[0].Regions))
+		for i, region := range group.Slabs[0].Regions {
+			outers[i] = region.Outer
+		}
+		ok, err = pointquery.OutlinesClear(budget, outers, group.SectionDelta)
 	}
-	return group, ok, err
+	if err != nil || !ok {
+		if errors.Is(err, decaderr.ErrUnsupported) {
+			err = nil
+		}
+		return stackedrecord.Payload{}, false, err
+	}
+	return group, true, nil
 }
 
 // instanceRounding is the blend rounding of a section that holds instances first to end-1 of the curves rounded names.
