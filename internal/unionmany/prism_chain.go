@@ -9,6 +9,7 @@ import (
 
 	"github.com/lestrrat-3d/r3"
 
+	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
@@ -225,17 +226,24 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 	return result, span, true, nil
 }
 
-// joinMeeting joins operands left to right in meetingOrder, so a pair that lies
-// apart does not turn the chain into a mesh before the body between them is in
-// (agent-docs/prism-boolean-design.md §4.7). ok is true only where every pair is
-// exact, warns nothing and keeps no mesh beside its record. It returns ok=false without a join where the order is
-// the given one or there is none. The pairs take the chain's producer
-// identities. An error is one that surface reports or the context's own.
+// joinMeeting joins the groups meetingGroups gives, each left to right, so a
+// pair that lies apart does not turn the chain into a mesh before the body
+// between them is in, and keeps two or more groups as one record of solids that
+// are apart (agent-docs/prism-boolean-design.md §4.7). ok is true only where
+// every pair is exact, warns nothing and keeps no mesh beside its record, and
+// the groups are proven apart. It returns ok=false without a join where there is
+// one group in the given order, or groups among displaced round prisms, which
+// joinDisplaced may build in one stack. The pairs take the chain's producer
+// identities and a record of groups takes the last one. An error is one that
+// surface reports or the context's own.
 func joinMeeting(ctx context.Context, env topo.Env, operands []*topo.Body,
 	hooks booleandispatch.Hooks, surface func(error) bool) (*topo.Body, bool, error) {
-	order, ok, err := meetingOrder(ctx, operands)
-	if err != nil || !ok {
+	groups, moved, err := meetingGroups(ctx, operands)
+	if err != nil {
 		return nil, false, err
+	}
+	if len(groups) < 2 && !moved || len(groups) > 1 && anyDisplaced(operands) {
+		return nil, false, nil
 	}
 	// A trial pair whose result depends on a mesh kept beside it is a miss, so
 	// the trial writes to its own flags and an abandoned one leaves the
@@ -253,39 +261,50 @@ func joinMeeting(ctx context.Context, env topo.Env, operands []*topo.Body,
 			*flag.hook = flag.local
 		}
 	}
-	result := order[0]
-	for i, operand := range order[1:] {
-		if err := ctx.Err(); err != nil {
-			return nil, false, err
+	joined := make([]*topo.Body, len(groups))
+	pair := provenance.Producer(0)
+	for g, group := range groups {
+		result := group[0]
+		for _, operand := range group[1:] {
+			if err := ctx.Err(); err != nil {
+				return nil, false, err
+			}
+			pairEnv := env
+			pairEnv.Ref += pair
+			pair++
+			node, ok, err := booleandispatch.Analytic(ctx, meshbool.OpUnion, pairEnv, result, operand, hooks)
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return nil, false, ctxErr
+			}
+			if err != nil && surface(err) {
+				return nil, false, err
+			}
+			if !exactPair(node, ok, err) || partial || blendOnMesh || mitreOnMesh {
+				return nil, false, nil
+			}
+			node.UnionSources = nil
+			result = node
 		}
-		pairEnv := env
-		pairEnv.Ref += provenance.Producer(i)
-		node, ok, err := booleandispatch.Analytic(ctx, meshbool.OpUnion, pairEnv, result, operand, hooks)
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, false, ctxErr
-		}
-		if err != nil && surface(err) {
-			return nil, false, err
-		}
-		if !exactPair(node, ok, err) || partial || blendOnMesh || mitreOnMesh {
-			return nil, false, nil
-		}
-		node.UnionSources = nil
-		result = node
+		joined[g] = result
 	}
-	return result, true, nil
+	if len(joined) == 1 {
+		return joined[0], true, nil
+	}
+	env.Ref += provenance.Producer(len(operands) - 2)
+	return apartrecord.UnionAll(ctx, env, joined)
 }
 
-// maxMeetingBodies is the most bodies meetingOrder reorders. It holds the search
+// maxMeetingBodies is the most bodies meetingGroups groups. It holds the search
 // to at most maxMeetingBodies³/6 box comparisons.
 const maxMeetingBodies = 64
 
-// meetingOrder is operands reordered so that the held box of each body after the
-// first meets the held box of one before it: each step takes the first such body
-// left. ok is false past maxMeetingBodies, where no body is left that does, and
-// where the order is the given one. It only picks the order of the joins. An
-// error is the context's own, which is polled at every step.
-func meetingOrder(ctx context.Context, operands []*topo.Body) ([]*topo.Body, bool, error) {
+// meetingGroups splits operands into the groups whose held boxes are linked by
+// meeting. A group starts with the first body left and each further step takes
+// the first body left whose box meets that of one in the group. moved reports
+// that some step passed over a body, which in a single group is an order other
+// than the given one. There are no groups past maxMeetingBodies. It only picks
+// the joins. An error is the context's own, which is polled at every step.
+func meetingGroups(ctx context.Context, operands []*topo.Body) ([][]*topo.Body, bool, error) {
 	if len(operands) > maxMeetingBodies {
 		return nil, false, nil
 	}
@@ -294,11 +313,12 @@ func meetingOrder(ctx context.Context, operands []*topo.Body) ([]*topo.Body, boo
 		held := topo.HeldBox(b)
 		boxes[i] = topo.Box{Lo: held.Min, Hi: held.Max}
 	}
-	joined := []int{0}
-	rest := make([]int, len(operands)-1)
+	rest := make([]int, len(operands))
 	for i := range rest {
-		rest[i] = i + 1
+		rest[i] = i
 	}
+	var groups [][]*topo.Body
+	var joined []int // the operands of the last group
 	moved := false
 	for len(rest) > 0 {
 		if err := ctx.Err(); err != nil {
@@ -308,20 +328,16 @@ func meetingOrder(ctx context.Context, operands []*topo.Body) ([]*topo.Body, boo
 			return slices.ContainsFunc(joined, func(j int) bool { return boxes[j].Meets(boxes[k]) })
 		})
 		if next < 0 {
-			return nil, false, nil
+			next, joined = 0, joined[:0]
+			groups = append(groups, nil)
 		}
 		moved = moved || next > 0
-		joined = append(joined, rest[next])
+		k := rest[next]
+		joined = append(joined, k)
+		groups[len(groups)-1] = append(groups[len(groups)-1], operands[k])
 		rest = slices.Delete(rest, next, next+1)
 	}
-	if !moved {
-		return nil, false, nil
-	}
-	order := make([]*topo.Body, len(joined))
-	for i, k := range joined {
-		order[i] = operands[k]
-	}
-	return order, true, nil
+	return groups, moved, nil
 }
 
 // exactPair reports whether an analytic pair answered without a mesh or a
