@@ -307,8 +307,12 @@ func RevolveAxialSection(budget *proofbound.WorkBudget, rp revolvePayload, plane
 }
 
 func revolveAxialSection(w *scan, rp revolvePayload, plane r3.Frame) ([]profileRecord, bool) {
+	// A partial record misses before any read, so it spends none of budget.
+	if !rp.Full {
+		return nil, false
+	}
 	m, ok := readRevolveMeridian(w, rp)
-	if !ok || !rp.Full {
+	if !ok {
 		return nil, false
 	}
 	lifted, ok := cardinalPlane(plane)
@@ -523,8 +527,12 @@ func RevolveNormalSection(budget *proofbound.WorkBudget, rp revolvePayload, plan
 }
 
 func revolveNormalSection(w *scan, rp revolvePayload, plane r3.Frame) ([]profileRecord, bool) {
+	// A partial record misses before any read, so it spends none of budget.
+	if !rp.Full {
+		return nil, false
+	}
 	m, ok := readRevolveMeridian(w, rp)
-	if !ok || !rp.Full {
+	if !ok {
 		return nil, false
 	}
 	lifted, ok := cardinalPlane(plane)
