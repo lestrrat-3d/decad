@@ -233,7 +233,9 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 // every pair is exact, warns nothing and keeps no mesh beside its record, and
 // the groups are proven apart. It returns ok=false without a join where there is
 // one group in the given order, or groups among displaced round prisms, which
-// joinDisplaced may build in one stack. The pairs take the chain's producer
+// joinDisplaced may build in one stack. A record of groups sets hooks.Partial,
+// so the caller keeps the recipe of the ordinary result beside it: with
+// hooks.Ordinary, or no flag to set, there are no groups. The pairs take the chain's producer
 // identities and a record of groups takes the last one. An error is one that
 // surface reports or the context's own.
 func joinMeeting(ctx context.Context, env topo.Env, operands []*topo.Body,
@@ -242,9 +244,11 @@ func joinMeeting(ctx context.Context, env topo.Env, operands []*topo.Body,
 	if err != nil {
 		return nil, false, err
 	}
-	if len(groups) < 2 && !moved || len(groups) > 1 && anyDisplaced(operands) {
+	apart := len(groups) > 1
+	if !apart && !moved || apart && (hooks.Ordinary || hooks.Partial == nil || anyDisplaced(operands)) {
 		return nil, false, nil
 	}
+	keep := hooks.Partial
 	// A trial pair whose result depends on a mesh kept beside it is a miss, so
 	// the trial writes to its own flags and an abandoned one leaves the
 	// caller's as they were.
@@ -287,11 +291,15 @@ func joinMeeting(ctx context.Context, env topo.Env, operands []*topo.Body,
 		}
 		joined[g] = result
 	}
-	if len(joined) == 1 {
+	if !apart {
 		return joined[0], true, nil
 	}
 	env.Ref += provenance.Producer(len(operands) - 2)
-	return apartrecord.UnionAll(ctx, env, joined)
+	node, ok, err := apartrecord.UnionAll(ctx, env, joined)
+	if ok {
+		*keep = true
+	}
+	return node, ok, err
 }
 
 // maxMeetingBodies is the most bodies meetingGroups groups. It holds the search

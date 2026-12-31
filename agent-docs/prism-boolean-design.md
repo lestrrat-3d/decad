@@ -1115,7 +1115,10 @@ the groups depend only on their held boxes. The retry is kept only where every
 pair is exact, warns nothing and keeps no mesh beside its record (no `Partial`,
 `BlendOnMesh` or `MitreOnMesh`) and the record proves the groups apart; it
 writes to its own copies of those flags, so an abandoned retry changes nothing.
-The bodies otherwise join as given. It does not run where there is one group in
+A record of groups keeps the recipe of the ordinary result beside it, so an
+operation that refuses the record reads that mesh (Part G §3 "Operations that
+cannot read the record"), and the recipe's own build makes no groups. The bodies
+otherwise join as given. It does not run where there is one group in
 the given order, where displaced round prisms make more than one group (Part G
 §3 may build them in one stack), or for more than 64 operands, which bounds the
 grouping to under 44,000 box comparisons, and the search polls the context at
