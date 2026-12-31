@@ -277,7 +277,10 @@ returned.
 takes §4's `Intersect` of one frame. Every corner, center and level must have an exact image,
 as no operand may reach past the other. The result must carry no section displacement: an
 exact record of a crossing that rounds would split and name its faces unlike the mesh result,
-so that pair stays meshed. It runs last too.
+so that pair stays meshed. It takes two prisms, and neither may carry rounding outside
+`SectionDelta` (`Rounded`, a carrier record, an inset): a chamfer or fillet leaves its feet
+rounded at zero `SectionDelta`, and restating that held outline would not make it exact.
+It runs last too.
 
 A9 (Part G §3) restates its tool the same way, so a blind tool that crosses a wall
 builds from a plane of its own too.

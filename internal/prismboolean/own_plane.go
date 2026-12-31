@@ -57,8 +57,12 @@ func OwnPlaneUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, 
 // (agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane"). It states one
 // operand in the other's frame as OwnPlaneCut does, the hole-free one where only one
 // has holes, and runs the Intersect routes of one frame. A result with a displaced
-// section misses, as does every refusal: the mesh path builds those pairs.
+// section misses, as does every refusal: the mesh path builds those pairs. It takes
+// two prisms whose outlines carry no rounding from an earlier blend.
 func OwnPlaneIntersect(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
+	if !unrounded(a) || !unrounded(b) {
+		return nil, false, nil
+	}
 	if holed, ok := b.(prismrecord.Payload); ok && len(holed.Profile.Holes) != 0 {
 		a, b = b, a
 	}
@@ -71,6 +75,13 @@ func OwnPlaneIntersect(ctx context.Context, a, b topo.Payload) (topo.Payload, bo
 		return nil, false, ctx.Err()
 	}
 	return out, ok && err == nil && out.SectionDelta == 0, err
+}
+
+// unrounded reports whether payload is a prism that no blend or other rewrite left
+// with rounding beside its SectionDelta (prismrecord.Payload.Rounded and its carrier records).
+func unrounded(payload topo.Payload) bool {
+	p, ok := payload.(prismrecord.Payload)
+	return ok && p.Rounded == nil && p.Carriers == nil && p.BlendCarriers == nil && !p.InsetBlend && !prismrecord.HasInset(p)
 }
 
 // PlacedTool states b, placed differently from a as a tool moved by Transform is, in a's frame and placement, whatever
