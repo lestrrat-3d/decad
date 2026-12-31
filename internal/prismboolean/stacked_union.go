@@ -6,6 +6,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -164,6 +165,75 @@ func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool
 
 	return stackedPair{budget: budget, va: va, vb: vb, reexpress: reexpress, levels: levels, shift: shift,
 		brepOnly: brepOnly}, true, nil
+}
+
+// TryFusedBoreUnion is the Union of two prisms that record one holed section
+// exactly (exactSection) in one frame and overlap or touch along it: the one prism over both intervals.
+// ok=false is a miss.
+func TryFusedBoreUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
+	pa, okA := a.(prismrecord.Payload)
+	pb, okB := b.(prismrecord.Payload)
+	if !okA || !okB || len(pa.Profile.Holes) == 0 || !exactSection(pa) || !exactSection(pb) {
+		return nil, false, nil
+	}
+	p, ok, err := admitStackedPair(ctx, a, b)
+	if !ok || err != nil {
+		return nil, false, err
+	}
+	if p.va.Brep || p.vb.Brep || !p.reexpress.Identity {
+		return nil, false, nil
+	}
+	if same, err := oneSection(p.budget, p.va, p.vb); !same || err != nil {
+		return nil, false, err
+	}
+	return onePrism(p), true, nil
+}
+
+// exactSection reports that the recorded section is the denoted one. Two records
+// that hold the same floats may otherwise denote different walls, as where a
+// placed tool's bore rounds onto another bore's centre.
+func exactSection(p prismrecord.Payload) bool {
+	return p.SectionDelta == 0 && p.Rounded == nil && p.Carriers == nil && p.BlendCarriers == nil &&
+		p.ExactCarriers == nil && !p.InsetBlend
+}
+
+// onePrism is the union of slabs that all record one section and overlap or
+// touch: the prism over their whole interval. No level exposes any face, so no
+// stack is stated.
+func onePrism(p stackedPair) prismrecord.Payload {
+	out, lo, hi := p.va.Proxy, p.levels[0], p.levels[len(p.levels)-1]
+	out.Profile = p.va.Slabs[0].Regions[0]
+	out.SectionDelta = max(out.SectionDelta, p.vb.Proxy.SectionDelta)
+	out.Z0, out.Z0Delta, out.Z0Denoted = lo.Held, lo.Delta, lo.Denotation()
+	out.Z1, out.Z1Delta, out.Z1Denoted = hi.Held, hi.Delta, hi.Denotation()
+	out.Walks = nil
+	return out
+}
+
+// oneSection reports whether every slab of both operands records the same
+// region, outer loop and holes in the same order.
+func oneSection(budget *proofbound.WorkBudget, va, vb stackedunion.Operand) (bool, error) {
+	first := va.Slabs[0].Regions[0]
+	for _, slab := range append(append([]stackedrecord.Slab{}, va.Slabs...), vb.Slabs...) {
+		if len(slab.Regions) != 1 {
+			return false, nil
+		}
+		region := slab.Regions[0]
+		if len(region.Holes) != len(first.Holes) {
+			return false, nil
+		}
+		same, err := momentinput.ExactLoopEqual(budget, first.Outer, region.Outer)
+		if err != nil || !same {
+			return false, err
+		}
+		for i, hole := range region.Holes {
+			same, err = momentinput.ExactLoopEqual(budget, first.Holes[i], hole)
+			if err != nil || !same {
+				return false, err
+			}
+		}
+	}
+	return true, nil
 }
 
 // CupStack reads a cup as the stacked record it stores: a floor slab under the

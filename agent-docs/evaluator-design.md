@@ -1447,6 +1447,18 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   answers from the operand's own record: its share of the pair tolerance, its
   held floor, and the payload-class precheck that refuses an operand with no
   occupied-volume proof before it is meshed.
+- **Seam stations.** In a `Union` whose first operand is a prism and whose second
+  holds a mesh, the held vertices on one of the prism's full circles at a cap
+  level give the number of chords the held wall has there. The prism is then
+  meshed at the chord tolerance that gives its circle that number, where it is
+  finer than the pair's and no finer than a quarter of it
+  (`internal/booleaneval/seam_stations.go`). Two walls meeting on a circle with
+  different chord counts cross in slivers along the whole seam. Reading the held
+  vertices only chooses a tolerance, so it proves nothing and admits nothing.
+  Where the evaluation with the finer tolerance refuses, it runs again with the
+  pair's own, so the reading adds no refusal.
+  With the held mesh first the pair keeps its own tolerance: the near-flush
+  search moves the second operand, which there is the prism, off the seam.
 - **Robust mesh boolean in-repo, stdlib-only.** The curated-dependency rule
   stands: no third-party mesh kernel. The algorithm is the exact-predicate
   route: triangle/triangle intersection and point classification decided by

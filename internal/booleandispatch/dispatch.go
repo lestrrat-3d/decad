@@ -93,6 +93,8 @@ type Hooks struct {
 	// give another result. FinerMesh, not nil with it, is set too unless the record is a drilled rounded plate: its own mesh
 	// at a later pair's chord is as fine as the one Ordinary gives, and costs less.
 	Partial, FinerMesh *bool
+	// fused is set by the route that joins two bored prisms into one, whose walls take both operands' names.
+	fused *bool
 	// MitreOnMesh is set, unless it is nil, where the result is a plain side notch (sideNotchLast): a cap-loop chamfer of
 	// it that would end in a band no Boolean reads is taken on the mesh.
 	MitreOnMesh *bool
@@ -166,6 +168,8 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		return nil, false, ctx.Err()
 	}
 	left, right := a, b
+	var fused bool
+	hooks.fused = &fused
 	body, ok, err := analyticRoutes(ctx, op, env, a, b, hooks)
 	if err == nil && !ok && hooks.Inset && op == meshbool.OpUnion {
 		body, ok, err = revolveinset.Union(ctx, env, a, b) // agent-docs/coplanar-contact-design.md §29.6
@@ -237,6 +241,9 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	}
 	if err := boolupstream.Attach(ctx, op, body, a, b); err != nil {
 		return nil, false, err
+	}
+	if fused {
+		boolupstream.AttachFused(body, a, b)
 	}
 	if err := prismboolean.RememberSources(ctx, op, body, []*topo.Body{a, b}); err != nil {
 		return nil, false, err
@@ -785,6 +792,9 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	if n, ok, err := cavityUnion(ctx, op, env, a, b, hooks); ok || err != nil {
 		return n, ok, err
 	}
+	if n, ok, err := fusedBoreUnion(ctx, op, env, a.Payload, b.Payload, hooks); ok || err != nil {
+		return n, ok, err
+	}
 	if n, ok, err := recordRoutes(ctx, op, env, target, b.Payload, hooks); ok || err != nil {
 		return n, ok, err
 	}
@@ -1003,6 +1013,28 @@ func fillHoles(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, 
 		return nil, false, ctx.Err() // a record the build does not take keeps the later routes
 	}
 	*hooks.Partial = true
+	return body, true, ctx.Err()
+}
+
+// fusedBoreUnion joins two prisms of one holed section into one prism (agent-docs/prism-boolean-design.md Part G
+// "One holed section"). Only Analytic's own pair takes it, which names the joined walls (boolupstream.AttachFused).
+func fusedBoreUnion(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b topo.Payload,
+	hooks Hooks) (*topo.Body, bool, error) {
+	if op != meshbool.OpUnion || hooks.fused == nil {
+		return nil, false, nil
+	}
+	payload, ok, err := prismboolean.TryFusedBoreUnion(ctx, a, b)
+	if errors.Is(err, decaderr.ErrUnsupported) {
+		return nil, false, hooks.AsBooleanError(op, meshbool.ExpectedBoolean(meshbool.BooleanExpectedUnsupported, err))
+	}
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	body, err := prismboolean.AnalyticBody(ctx, env, payload)
+	if err != nil {
+		return nil, false, err
+	}
+	*hooks.fused = true
 	return body, true, ctx.Err()
 }
 
