@@ -2401,7 +2401,8 @@ re-expression, neither operand being a brep, the union is one prism of that
 region from the lowest level to the highest (`prismboolean.TryStackedUnion`).
 No level exposes a face, so no stack is stated. Each end takes its level's held
 float, displacement and denotation, and the section displacement is the larger
-of the operands'. Two bored blocks joined end to end through equal bores are
+of the operands'. A wall of the result takes the face names of every operand wall
+it shares area with (§11), a cylinder wall as a flat one. Two bored blocks joined end to end through equal bores are
 the case. Sections that differ anywhere fall to the rules below.
 
 **Holed operands.** A union whose operand holds a region with holes builds

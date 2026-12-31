@@ -269,9 +269,20 @@ func evaluateRetried(ctx context.Context, op meshbool.OperationKind, a, b *topo.
 			return result, nil
 		}
 	}
-	if op == meshbool.OpUnion && capFace == nil && coneFace == nil {
-		meshes = seamStations(a, b, meshes)
+	pass := func(meshes OperandMesher) (Evaluation, error) {
+		return evaluateMeshed(ctx, op, a, b, meshes, chordScale, capFace, coneFace, rebuilt)
 	}
+	if op == meshbool.OpUnion && capFace == nil && coneFace == nil {
+		if seam, ok := seamStations(a, b, meshes); ok {
+			return orElseBase(ctx, seam, meshes, pass)
+		}
+	}
+	return pass(meshes)
+}
+
+// evaluateMeshed is evaluateRetried past the routes that chord their own operands.
+func evaluateMeshed(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
+	meshes OperandMesher, chordScale float64, capFace, coneFace *topo.Face, rebuilt bool) (Evaluation, error) {
 	twins := &operandTwins{}
 	ev, err := evaluate(ctx, op, a, b, meshes, chordScale, capFace, coneFace, twins, nil, nil, nil, nil, 0)
 	if _, coarse := errors.AsType[*meshbool.CoarseHeldContactError](err); coarse && op == meshbool.OpCut && ctx.Value(wholeCutKey{}) != nil {

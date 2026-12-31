@@ -32,26 +32,41 @@ func (m seamMesher) TessellateOperand(ctx context.Context, b *topo.Body, chord f
 	return m.OperandMesher.TessellateOperand(ctx, b, chord)
 }
 
-// seamStations wraps meshes where a is a prism and b a held mesh with vertices
-// on one of the prism's full circles at a cap level
+// orElseBase evaluates with the seam mesher and, where that refuses, with the
+// pair's own. The finer chord may leave a displaced section no chording budget,
+// or take another circle of the prism past its limit, so a refusal there says
+// nothing about the pair.
+func orElseBase(ctx context.Context, seam, base OperandMesher,
+	pass func(OperandMesher) (Evaluation, error)) (Evaluation, error) {
+	result, err := pass(seam)
+	if err == nil || ctx.Err() != nil {
+		return result, err
+	}
+	return pass(base)
+}
+
+// seamStations is meshes with a finer chord for a, where a is a prism and b a
+// held mesh with vertices on one of the prism's full circles at a cap level
 // (agent-docs/evaluator-design.md §9 "Seam stations"). Two walls that meet on
 // that circle with different chord counts cross in slivers along the whole
 // seam. The reading only picks a finer chord, which the mesh charges as any
-// other, so it is no proof and admits nothing. The held mesh first is left
-// alone: there the near-flush search moves the prism off the matched seam.
-func seamStations(a, b *topo.Body, meshes OperandMesher) OperandMesher {
+// other, so it is no proof and admits nothing. ok is false where nothing is
+// read. The held mesh first is left alone: there the near-flush search moves the
+// prism off the matched seam.
+func seamStations(a, b *topo.Body, meshes OperandMesher) (OperandMesher, bool) {
 	if a == nil || b == nil {
-		return meshes
+		return nil, false
 	}
 	prism, ok := a.Payload.(prismrecord.Payload)
 	held, ok2 := b.Payload.(facetedrecord.Payload)
 	if !ok || !ok2 || len(held.Verts) > maxSeamVertices {
-		return meshes
+		return nil, false
 	}
-	if chord := seamChord(prism, held.Verts); chord > 0 {
-		return seamMesher{meshes, a, chord}
+	chord := seamChord(prism, held.Verts)
+	if !(chord > 0) {
+		return nil, false
 	}
-	return meshes
+	return seamMesher{meshes, a, chord}, true
 }
 
 // seamChord is the chord tolerance that gives each full circle of pp as many

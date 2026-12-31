@@ -1455,6 +1455,8 @@ work intervals inside quadratic/refinement loops, as interference §7 specifies.
   (`internal/booleaneval/seam_stations.go`). Two walls meeting on a circle with
   different chord counts cross in slivers along the whole seam. Reading the held
   vertices only chooses a tolerance, so it proves nothing and admits nothing.
+  Where the evaluation with the finer tolerance refuses, it runs again with the
+  pair's own, so the reading adds no refusal.
   With the held mesh first the pair keeps its own tolerance: the near-flush
   search moves the second operand, which there is the prism, off the seam.
 - **Robust mesh boolean in-repo, stdlib-only.** The curated-dependency rule

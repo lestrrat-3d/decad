@@ -16,22 +16,25 @@ import (
 )
 
 // mergedOrigins lists the names of every face of on that is proven to share area
-// with f (clearance.CoplanarRelation), each once. All of them lie on f's surface,
-// on its side. ok is false where none is proven to, as for every face that is not flat.
+// with f, each once: a flat face by clearance.CoplanarRelation, a cylinder wall
+// by bandsOverlap. All of them lie on f's surface, on its side. ok is false where
+// none is proven to, as for every face that is neither.
 func mergedOrigins(ctx context.Context, f *topo.Face, on []*topo.Face) ([]provenance.Ref, bool, error) {
 	var out []provenance.Ref
-	in, bound, ok := flatCarrier(f)
-	if !ok {
-		return nil, false, nil
-	}
+	in, bound, flat := flatCarrier(f)
 	for _, g := range on {
-		other, otherBound, ok := flatCarrier(g)
-		if !ok {
-			continue
-		}
-		shared, err := shareArea(ctx, *in, *other, bound+otherBound)
-		if err != nil {
-			return nil, false, err
+		var shared bool
+		if flat {
+			other, otherBound, ok := flatCarrier(g)
+			if !ok {
+				continue
+			}
+			var err error
+			if shared, err = shareArea(ctx, *in, *other, bound+otherBound); err != nil {
+				return nil, false, err
+			}
+		} else {
+			shared = bandsOverlap(f, g)
 		}
 		if !shared {
 			continue
@@ -137,4 +140,85 @@ func turnTo(arc surfacegeom.Arc3, from, to r3.Vec) float64 {
 		angle += 2 * math.Pi
 	}
 	return angle
+}
+
+// wallBand is a cylinder wall read as one angular span over an axial interval.
+type wallBand struct {
+	lo, hi float64
+	// full marks a whole turn. Otherwise from and to are the span's ends, from
+	// the axis, counter-clockwise about it.
+	full     bool
+	from, to r3.Vec
+}
+
+// bandOf reads f against the axis of on. ok is false unless f is a cylinder of
+// on's radius about on's axis whose edges are lines and circular arcs, every
+// arc covering one span.
+func bandOf(f *topo.Face, on surfacegeom.Cylinder) (wallBand, bool) {
+	var out wallBand
+	if _, ok := f.Surface.(surfacegeom.Cylinder); !ok || f.RetainedTag {
+		return out, false
+	}
+	radius := on.Radius.Base()
+	seen := false
+	for _, l := range f.Loops {
+		for _, c := range l.CoEdges {
+			var centre, axis r3.Vec
+			var size float64
+			full := false
+			switch curve := c.Edge.Curve.(type) {
+			case surfacegeom.Line3:
+				continue
+			case surfacegeom.Circle3:
+				centre, axis, size, full = curve.Center, curve.Axis, curve.Radius.Base(), true
+			case surfacegeom.Arc3:
+				centre, axis, size = curve.Center, curve.Axis, curve.Radius.Base()
+			default:
+				return out, false
+			}
+			offset := centre.Sub(on.Origin)
+			level := offset.Dot(on.Axis)
+			near := 1e-9 * max(1, radius, centre.Len())
+			if math.Abs(size-radius) > near || offset.Sub(on.Axis.Scale(level)).Len() > near {
+				return out, false
+			}
+			band := wallBand{lo: level, hi: level, full: full}
+			if !full {
+				start, end := c.Edge.Start.Position, c.Edge.End.Position
+				if axis.Dot(on.Axis) < 0 {
+					start, end = end, start
+				}
+				band.from, band.to = start.Sub(centre), end.Sub(centre)
+			}
+			if seen {
+				if !sameSpan(out, band, near) {
+					return out, false
+				}
+				band.lo, band.hi = min(out.lo, level), max(out.hi, level)
+			}
+			out, seen = band, true
+		}
+	}
+	return out, seen
+}
+
+func sameSpan(a, b wallBand, near float64) bool {
+	return a.full == b.full && (a.full || a.from.Sub(b.from).Len() <= near && a.to.Sub(b.to).Len() <= near)
+}
+
+// bandsOverlap reports that two cylinder walls of one surface cover one span and
+// overlap along the axis by a length, so they share area. Two walls a section
+// holds as separate arcs of one circle cover different spans.
+func bandsOverlap(f, g *topo.Face) bool {
+	on, ok := f.Surface.(surfacegeom.Cylinder)
+	if !ok {
+		return false
+	}
+	a, aok := bandOf(f, on)
+	b, bok := bandOf(g, on)
+	if !aok || !bok {
+		return false
+	}
+	near := 1e-9 * max(1, on.Radius.Base(), math.Abs(a.lo), math.Abs(a.hi))
+	return sameSpan(a, b, near) && min(a.hi, b.hi)-max(a.lo, b.lo) > near
 }
