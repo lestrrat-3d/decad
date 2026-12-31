@@ -25,7 +25,8 @@ import (
 // PrismChain joins prism and exact straight-source Loft inputs through the
 // ordinary two-body Union dispatcher, in halves where every pair allows it and
 // left to right otherwise. Before the first pair that needs a mesh, it tries to
-// build the whole set as one stack (prismboolean.StackedUnionMany). At least one
+// build the whole set as one stack (prismboolean.StackedUnionMany), then to join
+// it exactly in an order where each body meets one before it. At least one
 // of the first two inputs must be a prism. Every intermediate is transient; the caller commits the final result
 // and reserves the returned producer span.
 // regroupThree permits the three-source retry in prism-boolean design §4.7.
@@ -146,6 +147,11 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 			} else if ok {
 				return node, span, true, nil
 			}
+			if node, ok, err := joinMeeting(ctx, env, operands, hooks, surface); err != nil {
+				return nil, 0, true, err
+			} else if ok {
+				return node, span, true, nil
+			}
 		}
 		var err error
 		before := result
@@ -206,6 +212,105 @@ func prismChain(ctx context.Context, env topo.Env, operands []*topo.Body, regrou
 	}
 	result.OperationWarnings = warnings.Records()
 	return result, span, true, nil
+}
+
+// joinMeeting joins operands left to right in meetingOrder, so a pair that lies
+// apart does not turn the chain into a mesh before the body between them is in
+// (agent-docs/prism-boolean-design.md §4.7). ok is true only where every pair is
+// exact, warns nothing and keeps no mesh beside its record. It returns ok=false without a join where the order is
+// the given one or there is none. The pairs take the chain's producer
+// identities. An error is one that surface reports or the context's own.
+func joinMeeting(ctx context.Context, env topo.Env, operands []*topo.Body,
+	hooks booleandispatch.Hooks, surface func(error) bool) (*topo.Body, bool, error) {
+	order, ok, err := meetingOrder(ctx, operands)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	// A trial pair whose result depends on a mesh kept beside it is a miss, so
+	// the trial writes to its own flags and an abandoned one leaves the
+	// caller's as they were.
+	var partial, finer, blendOnMesh, mitreOnMesh bool
+	for _, flag := range []struct {
+		hook  **bool
+		local *bool
+	}{
+		{&hooks.Partial, &partial}, {&hooks.FinerMesh, &finer},
+		{&hooks.BlendOnMesh, &blendOnMesh}, {&hooks.MitreOnMesh, &mitreOnMesh},
+	} {
+		// A route reads a nil flag as leave to skip it, so nil stays nil.
+		if *flag.hook != nil {
+			*flag.hook = flag.local
+		}
+	}
+	result := order[0]
+	for i, operand := range order[1:] {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		pairEnv := env
+		pairEnv.Ref += provenance.Producer(i)
+		node, ok, err := booleandispatch.Analytic(ctx, meshbool.OpUnion, pairEnv, result, operand, hooks)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, false, ctxErr
+		}
+		if err != nil && surface(err) {
+			return nil, false, err
+		}
+		if !exactPair(node, ok, err) || partial || blendOnMesh || mitreOnMesh {
+			return nil, false, nil
+		}
+		node.UnionSources = nil
+		result = node
+	}
+	return result, true, nil
+}
+
+// maxMeetingBodies is the most bodies meetingOrder reorders. It holds the search
+// to at most maxMeetingBodies³/6 box comparisons.
+const maxMeetingBodies = 64
+
+// meetingOrder is operands reordered so that the held box of each body after the
+// first meets the held box of one before it: each step takes the first such body
+// left. ok is false past maxMeetingBodies, where no body is left that does, and
+// where the order is the given one. It only picks the order of the joins. An
+// error is the context's own, which is polled at every step.
+func meetingOrder(ctx context.Context, operands []*topo.Body) ([]*topo.Body, bool, error) {
+	if len(operands) > maxMeetingBodies {
+		return nil, false, nil
+	}
+	boxes := make([]topo.Box, len(operands))
+	for i, b := range operands {
+		held := topo.HeldBox(b)
+		boxes[i] = topo.Box{Lo: held.Min, Hi: held.Max}
+	}
+	joined := []int{0}
+	rest := make([]int, len(operands)-1)
+	for i := range rest {
+		rest[i] = i + 1
+	}
+	moved := false
+	for len(rest) > 0 {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		next := slices.IndexFunc(rest, func(k int) bool {
+			return slices.ContainsFunc(joined, func(j int) bool { return boxes[j].Meets(boxes[k]) })
+		})
+		if next < 0 {
+			return nil, false, nil
+		}
+		moved = moved || next > 0
+		joined = append(joined, rest[next])
+		rest = slices.Delete(rest, next, next+1)
+	}
+	if !moved {
+		return nil, false, nil
+	}
+	order := make([]*topo.Body, len(joined))
+	for i, k := range joined {
+		order[i] = operands[k]
+	}
+	return order, true, nil
 }
 
 // exactPair reports whether an analytic pair answered without a mesh or a
