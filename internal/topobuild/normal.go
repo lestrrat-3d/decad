@@ -37,13 +37,27 @@ import (
 // because its answer waits on the faceted certificate stage
 // (agent-docs/payload-verification-design.md §5.4, §13). f must not be nil.
 func NormalAt(f *topo.Face, p r3.Vec) (measurement.VecMeasurement, error) {
+	return normalAt(f, p, true)
+}
+
+// HeldNormal is the Value NormalAt reads at p, without the proof of its bound,
+// which costs far more than the value. It carries no bound, so it may only
+// reject a reading and never admit one. ok is false where NormalAt's arm has
+// no direction to hold. f must not be nil.
+func HeldNormal(f *topo.Face, p r3.Vec) (r3.Vec, bool) {
+	m, err := normalAt(f, p, false)
+	return m.Value, err == nil
+}
+
+// normalAt is NormalAt, or with proven false its Value alone.
+func normalAt(f *topo.Face, p r3.Vec, proven bool) (measurement.VecMeasurement, error) {
 	if f.InsetPlane && f.NormalBound >= 2 {
 		return measurement.VecMeasurement{}, fmt.Errorf(`%w: the inset wall has no certified normal direction`, decaderr.ErrUnsupported)
 	}
 	switch s := f.Surface.(type) {
 	case surfacegeom.Plane:
 		n := s.Frame.N()
-		return normalMeasurement(f, p, n, func() (float64, surfacenormal.Status) {
+		return normalMeasurement(f, p, n, proven, func() (float64, surfacenormal.Status) {
 			if allow, ok := recordedPlaneAllow(f, n); ok {
 				return allow, surfacenormal.Proven
 			}
@@ -57,7 +71,7 @@ func NormalAt(f *topo.Face, p r3.Vec) (measurement.VecMeasurement, error) {
 		if !ok {
 			return measurement.VecMeasurement{}, fmt.Errorf(`%w: a point on the cylinder axis has no normal`, decaderr.ErrDegenerate)
 		}
-		return normalMeasurement(f, p, dir, func() (float64, surfacenormal.Status) {
+		return normalMeasurement(f, p, dir, proven, func() (float64, surfacenormal.Status) {
 			allow, st := surfacenormal.AxialAllow(p, s.Origin, s.Axis, dir)
 			return chargeWall(f, rel.Len(), radial.Len(), allow), st
 		}, "a point on the cylinder axis has no normal")
@@ -75,7 +89,7 @@ func NormalAt(f *topo.Face, p r3.Vec) (measurement.VecMeasurement, error) {
 		// The wall leans outward by the half angle along the growth axis, so
 		// the geometric normal tilts against it by the same angle.
 		n := dir.Scale(math.Cos(half)).Sub(s.Axis.Scale(math.Sin(half)))
-		return normalMeasurement(f, p, n, func() (float64, surfacenormal.Status) {
+		return normalMeasurement(f, p, n, proven, func() (float64, surfacenormal.Status) {
 			allow, st := surfacenormal.ConeAllow(p, s.Origin, s.Axis, half, n)
 			return chargeWall(f, rel.Len(), radial.Len(), allow), st
 		}, "the cone apex has no normal")
@@ -84,7 +98,7 @@ func NormalAt(f *topo.Face, p r3.Vec) (measurement.VecMeasurement, error) {
 		if !ok {
 			return measurement.VecMeasurement{}, fmt.Errorf(`%w: the sphere center has no normal`, decaderr.ErrDegenerate)
 		}
-		return normalMeasurement(f, p, dir, func() (float64, surfacenormal.Status) {
+		return normalMeasurement(f, p, dir, proven, func() (float64, surfacenormal.Status) {
 			return surfacenormal.RadialAllow(p, s.Center, dir)
 		}, "the sphere center has no normal")
 	case surfacegeom.Torus:
@@ -103,7 +117,7 @@ func NormalAt(f *topo.Face, p r3.Vec) (measurement.VecMeasurement, error) {
 		if !ok {
 			return measurement.VecMeasurement{}, fmt.Errorf(`%w: the tube center has no normal`, decaderr.ErrDegenerate)
 		}
-		return normalMeasurement(f, p, dir, func() (float64, surfacenormal.Status) {
+		return normalMeasurement(f, p, dir, proven, func() (float64, surfacenormal.Status) {
 			return surfacenormal.TorusAllow(p, s.Center, s.Axis, major, dir)
 		}, "the tube center has no normal")
 	default:
@@ -174,10 +188,13 @@ func chargeWall(f *topo.Face, reach, radius, allow float64) float64 {
 // carries, so it covers the departure NormalBound states, and neither
 // tagAllow nor NormalBound enters. A retained face adds its HeldNormalBound
 // on top, for the facets' displacement from the true patch. The sign is exact, so it never changes the
-// bound.
-func normalMeasurement(f *topo.Face, p, dir r3.Vec, tagAllow func() (float64, surfacenormal.Status), degenerate string) (measurement.VecMeasurement, error) {
+// bound. With proven false it returns the direction alone, unproven.
+func normalMeasurement(f *topo.Face, p, dir r3.Vec, proven bool, tagAllow func() (float64, surfacenormal.Status), degenerate string) (measurement.VecMeasurement, error) {
 	if f.Reversed {
 		dir = dir.Scale(-1)
+	}
+	if !proven {
+		return measurement.VecMeasurement{Value: dir}, nil
 	}
 	var allow float64
 	var st surfacenormal.Status

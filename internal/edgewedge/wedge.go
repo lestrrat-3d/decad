@@ -117,6 +117,67 @@ func wedgeOf(r *Reader, e *topo.Edge) Wedge {
 	return got
 }
 
+// heldSalient reports that Of(e) cannot answer Reflex, from the held values
+// alone: the turn readAt takes at one of Of's own stations is zero or above.
+// Of answers Reflex only when every reading lies below zero beyond its bound,
+// and each reading is this same float product, so it can only reject Reflex.
+// It skips the proofs, which cost far more than the reading, and so decides the
+// common salient edge cheaply. false says nothing, and Of then reads the edge.
+func heldSalient(r *Reader, e *topo.Edge) bool {
+	if len(e.Faces) != 2 || e.Start == nil || e.End == nil {
+		return false
+	}
+	var along r3.Vec
+	switch c := e.Curve.(type) {
+	case surfacegeom.Line3:
+		along = e.End.Position.Sub(e.Start.Position)
+	case surfacegeom.Circle3:
+		along = c.Axis.Cross(e.Start.Position.Sub(c.Center))
+	case surfacegeom.Arc3:
+		along = c.Axis.Cross(e.Start.Position.Sub(c.Center))
+	default:
+		return false
+	}
+	tangent, ok := along.Normalize()
+	if !ok {
+		return false
+	}
+	i := 0
+	if _, planar := e.Faces[0].Surface.(surfacegeom.Plane); !planar {
+		i = 1
+	}
+	f, other := e.Faces[i], e.Faces[1-i]
+	if _, planar := f.Surface.(surfacegeom.Plane); !planar {
+		return false
+	}
+	n1, ok1 := topobuild.HeldNormal(f, e.Start.Position)
+	n2, ok2 := topobuild.HeldNormal(other, e.Start.Position)
+	if !ok1 || !ok2 {
+		return false
+	}
+	// The walk sense materialWalk proves is the sign of this same area.
+	use := r.use(f, e)
+	if use.uses != 1 {
+		return false
+	}
+	area, _, ok := r.area(use.loop)
+	if !ok {
+		return false
+	}
+	signed := area.Dot(n1)
+	if signed == 0 {
+		return false
+	}
+	walk := 1.0
+	if (signed > 0) != use.loop.Outer {
+		walk = -1
+	}
+	if !use.forward {
+		walk = -walk
+	}
+	return n1.Cross(n2).Dot(tangent.Scale(walk)) >= 0
+}
+
 // readAt reads the wedge at one station from planar face f, which walks the
 // edge with its material on the left in the edge's own sense when walk is
 // +1 and against it when walk is −1. spread bounds how far the reading can
