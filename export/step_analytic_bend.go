@@ -148,7 +148,7 @@ func (b *analyticSTEPBuilder) addPipeBendFace(
 		if err != nil {
 			return 0, err
 		}
-		uses[i] = b.Add(ap214.OrientedEdge("", edge, rim.forward != reverse))
+		uses[i] = b.orientedEdge(edge, rim.forward != reverse)
 	}
 	start := rims[0].start.Sub(torus.Center)
 	height := torus.Axis.Scale(start.Dot(torus.Axis))
@@ -160,7 +160,7 @@ func (b *analyticSTEPBuilder) addPipeBendFace(
 	circle := b.Add(ap214.Circle("", b.addPlacement(torus.Center.Add(height), axis, reference), step.Real(radial.Len())))
 	seam := b.Add(ap214.EdgeCurve("", b.addVertex(rims[0].use.Start()), b.addVertex(rims[1].use.Start()), circle, true))
 	bound := b.Add(ap214.FaceOuterBound("", b.Add(ap214.EdgeLoop("",
-		uses[0], b.Add(ap214.OrientedEdge("", seam, true)),
-		uses[1], b.Add(ap214.OrientedEdge("", seam, false)))), true))
+		uses[0], b.orientedEdge(seam, true),
+		uses[1], b.orientedEdge(seam, false))), true))
 	return b.Add(ap214.AdvancedFace("", surface, sameSense, bound)), nil
 }

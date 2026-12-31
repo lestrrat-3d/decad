@@ -276,6 +276,18 @@ type analyticSTEPBuilder struct {
 	edges    map[*decad.Edge]step.Reference
 	walks    map[*decad.Face]bool
 	flush    flushWalls
+	senses   map[step.Reference][2]int // each edge curve's uses, against and along its own sense
+}
+
+func (b *analyticSTEPBuilder) orientedEdge(edge step.Reference, forward bool) step.Reference {
+	uses := b.senses[edge]
+	if forward {
+		uses[1]++
+	} else {
+		uses[0]++
+	}
+	b.senses[edge] = uses
+	return b.Add(ap214.OrientedEdge("", edge, forward))
 }
 
 func (b *fileBuilder) addAnalyticFaces(ctx context.Context, body *decad.Body, cylinders map[*decad.Face]cylinderWallOrientation) ([]step.Reference, error) {
@@ -286,6 +298,7 @@ func (b *fileBuilder) addAnalyticFaces(ctx context.Context, body *decad.Body, cy
 	a := &analyticSTEPBuilder{
 		walks:       walks,
 		flush:       findFlushWalls(body),
+		senses:      make(map[step.Reference][2]int),
 		fileBuilder: b,
 		points:      make(map[*decad.Vertex]step.Reference),
 		vertices:    make(map[*decad.Vertex]step.Reference),
@@ -318,6 +331,9 @@ func (b *fileBuilder) addAnalyticFaces(ctx context.Context, body *decad.Body, cy
 			return nil, fmt.Errorf("export: STEP analytic face %d: %w", i, err)
 		}
 		faces = append(faces, ref)
+	}
+	if err := a.checkFlushShell(); err != nil {
+		return nil, fmt.Errorf("export: STEP analytic faces: %w", err)
 	}
 	return faces, nil
 }
@@ -359,8 +375,8 @@ func (b *analyticSTEPBuilder) addEdge(edge *decad.Edge) (step.Reference, error) 
 	var curve step.Reference
 	switch geometry := edge.Curve().(type) {
 	case decad.Line3:
-		origin := edge.Start().Position().Value
-		tangent, ok := edge.End().Position().Value.Sub(origin).Normalize()
+		origin := b.flush.vertex(edge.Start()).Position().Value
+		tangent, ok := b.flush.vertex(edge.End()).Position().Value.Sub(origin).Normalize()
 		if !ok {
 			return 0, fmt.Errorf("%w: line edge has no direction", decad.ErrDegenerate)
 		}
@@ -477,7 +493,7 @@ func (b *analyticSTEPBuilder) addPlanarFace(ctx context.Context, face *decad.Fac
 			if err != nil {
 				return 0, err
 			}
-			oriented = append(oriented, b.Add(ap214.OrientedEdge("", edge, ce.IsForward() != reversed[l])))
+			oriented = append(oriented, b.orientedEdge(edge, ce.IsForward() != reversed[l]))
 		}
 		edgeLoop := b.Add(ap214.EdgeLoop("", oriented...))
 		if loop.IsOuter() {
@@ -539,10 +555,10 @@ func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.F
 	seamLine := b.Add(ap214.Line("", b.points[first.Start()], seamVector))
 	seam := b.Add(ap214.EdgeCurve("", seamStart, seamEnd, seamLine, true))
 	oriented := []step.Reference{
-		b.Add(ap214.OrientedEdge("", firstEdge, first.IsForward() != reverse)),
-		b.Add(ap214.OrientedEdge("", seam, true)),
-		b.Add(ap214.OrientedEdge("", secondEdge, second.IsForward() != reverse)),
-		b.Add(ap214.OrientedEdge("", seam, false)),
+		b.orientedEdge(firstEdge, first.IsForward() != reverse),
+		b.orientedEdge(seam, true),
+		b.orientedEdge(secondEdge, second.IsForward() != reverse),
+		b.orientedEdge(seam, false),
 	}
 	edgeLoop := b.Add(ap214.EdgeLoop("", oriented...))
 	bound := b.Add(ap214.FaceOuterBound("", edgeLoop, true))
@@ -554,7 +570,7 @@ func (b *analyticSTEPBuilder) addCylinderFace(ctx context.Context, face *decad.F
 func (b *analyticSTEPBuilder) addTwoCircleWall(surface step.Reference, wall cylinderWallOrientation, edges [2]step.Reference, forward [2]bool) step.Reference {
 	bounds := make([]step.Reference, 0, 2)
 	for i, edge := range edges {
-		oriented := b.Add(ap214.OrientedEdge("", edge, forward[i] != wall.reverse))
+		oriented := b.orientedEdge(edge, forward[i] != wall.reverse)
 		loop := b.Add(ap214.EdgeLoop("", oriented))
 		bounds = append(bounds, b.Add(ap214.FaceBound("", loop, true)))
 	}
@@ -581,7 +597,7 @@ func (b *analyticSTEPBuilder) addSplitRimWall(
 			if err != nil {
 				return 0, err
 			}
-			oriented = append(oriented, b.Add(ap214.OrientedEdge("", edge, ce.IsForward() != wall.reverse)))
+			oriented = append(oriented, b.orientedEdge(edge, ce.IsForward() != wall.reverse))
 		}
 		bounds = append(bounds, b.Add(ap214.FaceBound("", b.Add(ap214.EdgeLoop("", oriented...)), true)))
 	}
@@ -872,7 +888,7 @@ func (b *analyticSTEPBuilder) addPartialCylinderFace(ctx context.Context, face *
 		if err != nil {
 			return 0, err
 		}
-		oriented = append(oriented, b.Add(ap214.OrientedEdge("", edge, ce.IsForward() != reverse)))
+		oriented = append(oriented, b.orientedEdge(edge, ce.IsForward() != reverse))
 	}
 	bound := b.Add(ap214.FaceOuterBound("", b.Add(ap214.EdgeLoop("", oriented...)), true))
 	return b.Add(ap214.AdvancedFace("", surface, sameSense, bound)), nil

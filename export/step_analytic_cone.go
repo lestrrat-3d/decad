@@ -214,10 +214,10 @@ func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face,
 	seamLine := b.Add(ap214.Line("", b.points[first.Start()], seamVector))
 	seam := b.Add(ap214.EdgeCurve("", seamStart, seamEnd, seamLine, true))
 	oriented := []step.Reference{
-		b.Add(ap214.OrientedEdge("", firstEdge, first.IsForward() != wall.reverse)),
-		b.Add(ap214.OrientedEdge("", seam, true)),
-		b.Add(ap214.OrientedEdge("", secondEdge, second.IsForward() != wall.reverse)),
-		b.Add(ap214.OrientedEdge("", seam, false)),
+		b.orientedEdge(firstEdge, first.IsForward() != wall.reverse),
+		b.orientedEdge(seam, true),
+		b.orientedEdge(secondEdge, second.IsForward() != wall.reverse),
+		b.orientedEdge(seam, false),
 	}
 	edgeLoop := b.Add(ap214.EdgeLoop("", oriented...))
 	bound := b.Add(ap214.FaceOuterBound("", edgeLoop, true))
@@ -267,9 +267,9 @@ func (b *analyticSTEPBuilder) addPointedConeFace(ctx context.Context, face *deca
 	line := b.Add(ap214.Line("", b.points[rim.Start()], b.Add(ap214.Vector("", b.addDirection(direction), 1))))
 	seam := b.Add(ap214.EdgeCurve("", seamStart, tip, line, true))
 	loop := b.Add(ap214.EdgeLoop("",
-		b.Add(ap214.OrientedEdge("", edge, rim.IsForward() != reverse)),
-		b.Add(ap214.OrientedEdge("", seam, true)),
-		b.Add(ap214.OrientedEdge("", seam, false)),
+		b.orientedEdge(edge, rim.IsForward() != reverse),
+		b.orientedEdge(seam, true),
+		b.orientedEdge(seam, false),
 	))
 	bound := b.Add(ap214.FaceOuterBound("", loop, true))
 	return b.Add(ap214.AdvancedFace("", surface, normal.Value.Dot(reference) > 0, bound)), nil

@@ -1,6 +1,8 @@
 package export
 
 import (
+	"fmt"
+	"math"
 	"slices"
 
 	"github.com/lestrrat-3d/decad"
@@ -8,22 +10,16 @@ import (
 	"github.com/lestrrat-3d/units"
 )
 
-// flushWalls is what the analytic writer leaves out of a solid with a line edge too short to have a direction
-// (hasNoDirection). A Boolean can keep two levels that differ by about a float step where the body lies, so a wall
-// between them has next to no height in the body's own vertices, and STEP cannot state its lines. The writer drops those
-// lines, writes their two ends as one vertex and each such wall's two rims as one edge. A written point then lies within
-// r3's direction threshold, 1e-12 mm, of the held one, far inside statedUncertainty.
+// flushWalls is what the analytic writer leaves out of a solid with a line edge too short to have a direction. A Boolean
+// can keep two levels about a float step apart, so a wall between them has next to no height, and STEP cannot state its
+// lines. The writer drops those lines, writes their two ends as one vertex and the wall's two rims as one edge. It does
+// so only where each end it moves stays within that vertex's own position bound, so every written point is one the body
+// states.
 type flushWalls struct {
 	short    map[*decad.Edge]bool            // a line without a direction, not written
 	faces    map[*decad.Face]bool            // a wall of no height, not written
 	edges    map[*decad.Edge]*decad.Edge     // a rim of such a wall, to the rim written for it
-	vertices map[*decad.Vertex]*decad.Vertex // an end of a short line, to the vertex written for it
-}
-
-// hasNoDirection reports whether the writer can state no direction from a to b.
-func hasNoDirection(a, b r3.Vec) bool {
-	_, ok := b.Sub(a).Normalize()
-	return !ok
+	vertices map[*decad.Vertex]*decad.Vertex // an end of a zero line, to the vertex written for it
 }
 
 // edge is the edge written for e.
@@ -47,25 +43,41 @@ func (w flushWalls) uses(loop *decad.Loop) []decad.CoEdge {
 	return slices.DeleteFunc(loop.CoEdges(), func(ce decad.CoEdge) bool { return w.short[ce.Edge()] })
 }
 
-// findFlushWalls reads body's flush walls. A sheet, a body without a short line, and one whose remaining faces would not
-// use each written edge twice give the empty value, so the writer refuses the line as it stands.
+// findFlushWalls reads body's flush walls. A sheet, a body without such a line, and one with an end the merge would move
+// beyond its bound give the empty value, so the writer refuses the line as it stands.
 func findFlushWalls(body *decad.Body) flushWalls {
 	if body.Kind() != decad.BodySolid {
 		return flushWalls{}
 	}
 	w := flushWalls{short: map[*decad.Edge]bool{}, faces: map[*decad.Face]bool{},
 		edges: map[*decad.Edge]*decad.Edge{}, vertices: map[*decad.Vertex]*decad.Vertex{}}
+	var ends []*decad.Vertex
 	for _, e := range body.Edges() {
-		if _, line := e.Curve().(decad.Line3); !line || !hasNoDirection(e.Start().Position().Value, e.End().Position().Value) {
+		if _, line := e.Curve().(decad.Line3); !line {
+			continue
+		}
+		if _, ok := e.End().Position().Value.Sub(e.Start().Position().Value).Normalize(); ok {
 			continue
 		}
 		w.short[e] = true
-		if from, to := w.vertex(e.End()), w.vertex(e.Start()); from != to {
-			w.vertices[from] = to
+		ends = append(ends, e.Start(), e.End())
+		from, to := w.vertex(e.End()), w.vertex(e.Start())
+		if from == to {
+			continue
 		}
+		if !withinBound(from, to.Position().Value) {
+			from, to = to, from
+		}
+		w.vertices[from] = to
 	}
 	if len(w.short) == 0 {
 		return flushWalls{}
+	}
+	// A chain of short lines can carry an end further than any one of them.
+	for _, v := range ends {
+		if !withinBound(v, w.vertex(v).Position().Value) {
+			return flushWalls{}
+		}
 	}
 	for _, face := range body.Faces() {
 		loops := face.Loops()
@@ -82,14 +94,18 @@ func findFlushWalls(body *decad.Body) flushWalls {
 			w.edges[b] = a
 		}
 	}
-	if !w.closed(body) {
-		return flushWalls{}
-	}
 	return w
 }
 
-// sameRim reports whether two lines, or two arcs about one axis, run between the same written vertices on curves no
-// direction can be read between.
+// withinBound reports whether p is within v's position bound of v.
+func withinBound(v *decad.Vertex, p r3.Vec) bool {
+	position := v.Position()
+	bound, err := position.Bound.In(units.Millimeter)
+	return err == nil && p.Sub(position.Value).Len() <= bound
+}
+
+// sameRim reports whether two lines, or two arcs about one axis, run between the same written vertices, the arcs'
+// centres and radii differing by no more than their start vertex's bound.
 func (w flushWalls) sameRim(a, b *decad.Edge) bool {
 	if w.vertex(a.Start()) != w.vertex(b.Start()) || w.vertex(a.End()) != w.vertex(b.End()) {
 		return false
@@ -100,33 +116,27 @@ func (w flushWalls) sameRim(a, b *decad.Edge) bool {
 		return ok
 	case decad.Arc3:
 		second, ok := b.Curve().(decad.Arc3)
-		if !ok || first.Axis != second.Axis || !hasNoDirection(first.Center, second.Center) {
+		if !ok || first.Axis != second.Axis {
 			return false
 		}
+		bound, err := a.Start().Position().Bound.In(units.Millimeter)
 		r0, err0 := first.Radius.In(units.Millimeter)
 		r1, err1 := second.Radius.In(units.Millimeter)
-		return err0 == nil && err1 == nil && hasNoDirection(r3.NewVec(r0, 0, 0), r3.NewVec(r1, 0, 0))
+		return err == nil && err0 == nil && err1 == nil &&
+			first.Center.Sub(second.Center).Len() <= bound && math.Abs(r0-r1) <= bound
 	}
 	return false
 }
 
-// closed reports whether the written faces use each written edge exactly twice.
-func (w flushWalls) closed(body *decad.Body) bool {
-	uses := map[*decad.Edge]int{}
-	for _, face := range body.Faces() {
-		if w.faces[face] {
-			continue
-		}
-		for _, loop := range face.Loops() {
-			for _, ce := range w.uses(loop) {
-				uses[w.edge(ce.Edge())]++
-			}
+// checkFlushShell refuses a shell written without flush walls unless every edge in it runs exactly once each way.
+func (b *analyticSTEPBuilder) checkFlushShell() error {
+	if len(b.flush.short) == 0 {
+		return nil
+	}
+	for _, uses := range b.senses {
+		if uses != [2]int{1, 1} {
+			return fmt.Errorf("%w: a shell without its flush walls does not walk every edge once each way", decad.ErrDegenerate)
 		}
 	}
-	for _, n := range uses {
-		if n != 2 {
-			return false
-		}
-	}
-	return true
+	return nil
 }
