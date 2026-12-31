@@ -925,16 +925,6 @@ func (e exactAffine) apply(p xvec) xvec {
 	return out
 }
 
-func (e exactAffine) applyInto(dst *[3]big.Rat, p xvec) xvec {
-	u := e.applyUnreduced(p)
-	var out xvec
-	for i := range 3 {
-		out[i] = &dst[i]
-		proof.RatFrac(&dst[i], &u[i].n, &u[i].d)
-	}
-	return out
-}
-
 // then is the map that applies e and then next.
 func (e exactAffine) then(next exactAffine) exactAffine {
 	var out exactAffine
