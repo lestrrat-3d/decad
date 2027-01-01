@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 )
@@ -185,6 +186,7 @@ const MaxFacetPairTestsPerCall = 8_000_000
 // WorkBudget holds closures rather than a context.Context field, so no
 // long-lived geometry state stores a context.
 type WorkBudget struct {
+	Memo           *sync.Map // the operation's kept readings (WithMemo), or nil
 	Replay         bool
 	ReplayID       *ReplayBudget
 	StepFn         func() error
@@ -239,7 +241,7 @@ func (p *workPoll) stepN(n uint64) (uint64, error) {
 func NewWorkBudget(ctx context.Context) *WorkBudget {
 	work := CarriedWork(ctx)
 	if work == nil {
-		return &WorkBudget{ErrFn: ctx.Err, poll: &workPoll{err: ctx.Err, left: WorkPollInterval}}
+		return &WorkBudget{Memo: carriedMemo(ctx), ErrFn: ctx.Err, poll: &workPoll{err: ctx.Err, left: WorkPollInterval}}
 	}
 	pay := func() error {
 		if err := ctx.Err(); err != nil {
@@ -251,7 +253,7 @@ func NewWorkBudget(ctx context.Context) *WorkBudget {
 	if pay() != nil {
 		left = 1 // nothing is paid, so the first step asks again and reports the refusal
 	}
-	return &WorkBudget{ErrFn: func() error {
+	return &WorkBudget{Memo: carriedMemo(ctx), ErrFn: func() error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

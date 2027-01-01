@@ -1,6 +1,8 @@
 package survey2d
 
 import (
+	"sync"
+
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
@@ -166,6 +168,8 @@ func (w SegmentWalk) IsLine() bool { return w.Kind == WalkLine }
 type SideWalk struct {
 	SegmentWalk
 	Segs []int // the recorded segment indices this walk covers
+	// Memo is the operation's kept readings, set by capband.LoopWalks. It is no part of the walk's geometry.
+	Memo *sync.Map
 }
 
 // CornerLoop is one boundary loop resolved into its coalesced corner walk, the

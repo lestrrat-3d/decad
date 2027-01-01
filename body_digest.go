@@ -28,6 +28,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/statedigest"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/sweepmitre"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/twistsweep"
@@ -201,6 +202,8 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[boredshaft.Payload]():          {"proven", "inner"},
 	reflect.TypeFor[boredshaft.Holes]():            {"faces"},
 	reflect.TypeFor[boredshaft.Slant]():            {"faces"},
+	// Memo keeps readings of the walk's own loop for one operation.
+	reflect.TypeFor[survey2d.SideWalk](): {"Memo"},
 	// reads is set only on the copy one build reads from, and Walks restates what Profile determines.
 	reflect.TypeFor[revolveplan.Payload](): {"reads", "Walks"},
 	// Snapped says how the sweep was stated, not what the body is.

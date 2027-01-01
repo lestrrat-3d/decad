@@ -43,6 +43,7 @@ type FilletCall struct {
 // yet committed.
 func Fillet(ctx context.Context, env topo.Env, b *topo.Body, call FilletCall) (Result, error) {
 	sel, edges, rmm, rDelta, hooks := call.Sel, call.Edges, call.R, call.RDelta, call.Hooks
+	ctx = proofbound.WithMemo(ctx) // one loop fillet reads each pole arc many times
 	if err := RequireRimBlendProof(b); err != nil {
 		return Result{}, err
 	}

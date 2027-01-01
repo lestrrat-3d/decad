@@ -41,6 +41,11 @@ func LoopWalks(budget *proofbound.WorkBudget, loop sectionrecord.LoopRecord, wor
 	if err != nil {
 		return nil, err
 	}
+	if budget != nil {
+		for i := range walks {
+			walks[i].Memo = budget.Memo
+		}
+	}
 	return walks, nil
 }
 
