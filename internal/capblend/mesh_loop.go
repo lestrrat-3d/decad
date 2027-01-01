@@ -78,6 +78,13 @@ type LoopMesh struct {
 	SeamLo, SeamHi []int
 	strips         [][][3]stripRef
 	stripSag       []float64
+	// pairedBound and pairedGap are lower bounds on the departure the
+	// index-paired cells of each strip wall charge its face and its area slack,
+	// and pairedCells their counts (HoldStrips). charges is what EmitBand then
+	// charged the strips.
+	pairedBound, pairedGap []float64
+	pairedCells            []int
+	charges                []stripCharge
 }
 
 // Proof passes the numeric loop record without copying its walk or sample slices.

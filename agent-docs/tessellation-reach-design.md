@@ -627,16 +627,36 @@ Every other wall keeps the cells above.
 whole mesh over them, are then built off that budget. The index-paired mesh is built instead if
 
 - a step below cannot be resolved;
-- a strip wall's face bound is not smaller than the index-paired band's, or the loop's area slack is not
-  (`capblend.StripsTighter`). The index-paired side is read from below, in closed form: the face at its sagitta, skew gap
-  and corner gap, and the slack at that departure over three ring-to-ring edges a cell, each at least `hypot(dc, ds)`;
+- a figure the finished mesh publishes is not held to the index-paired mesh's as "What the strips may widen" states;
 - two bands of a Boolean result then disagree on the chord count of a wall they share, or a band without strips would
   take more chords; or
 - any later check of the mesh refuses, such as the clearance between a cap's loops or its triangulation.
 
 So a body meshes with strips wherever it meshes without them at the same chord, and never for more of the caller's work.
-A face outside the band keeps its terms or gets smaller ones, but the strip wall's finer stations hold other rounding, so
-its bound can grow at that level (3.5e-15 mm measured on a cap whose sagitta another wall sets).
+
+**What the strips may widen.** `capblend.HoldStrips` holds the loop's own terms before a vertex is placed, and
+`capblend.StripsWithin` reads the finished mesh on both mesh routes. The index-paired mesh is never built for it. Write
+`s(v)` for a placed vertex's held rounding.
+
+- *A strip wall's face bound is no wider.* The index-paired bound is at least `p + Δ`. `p` is the wall's larger sagitta,
+  its skew gap and its corner gap, less one part in 10⁶ for the rounding of those readings, and `Δ` the band's contour,
+  level and axial displacements. The strips' composed bound, with its vertices' `s(v)`, must be at most that.
+- *The area slack is no wider.* An index-paired triangle has `k = 1` or `2` edges between the rings, three a cell, each at
+  least `L = hypot(dc, ds)` before placement. Let `s` be the largest `s(v)` of its corners. Its held edges are at least
+  `L − 2s`, so its departure and rounding charges together are at least
+  `(p + s)·k·max(0, L − 2s) + 2p² + 2s²`. That is at least `p·k·L` for every `s`: for `s ≤ L/2` the difference is
+  `2(p − s)² + 2s(L − 2s)` at `k = 2` and `2(p − s/2)² + s(L − s/2)` at `k = 1`, and for `s > L/2` already
+  `2p² + 2s² ≥ 4ps > 2pL`. So the strips' slack plus the whole new mesh's rounding area, and an allowance for summing a
+  different number of terms, must be at most `3·count·p·L` over the strip walls. A wall with no corner gap counts
+  nothing, since its cells may be charged as an inscribed band. Every other slack term is held by `HoldStrips`.
+- *Any other face bound may grow by at most `2⁻⁴⁸` times the mesh's largest coordinate.* Such a bound is the face's own
+  terms plus the largest `s(v)` of its vertices. `HoldStrips` keeps its own terms from growing, so it grows by at most the
+  largest `s(v)` in the new mesh, which must be within that limit. The limit exists because the finer stations of a
+  strip wall are other floats: a cap whose sagitta another wall sets has no smaller term to offset their rounding. It is
+  16 units in the last place, 3.6e-14 mm at 10 mm. Stations that keep the rounding of far coordinates on a body moved
+  back to the origin exceed it, and the index-paired mesh stands.
+- *`Mesh.Bound` is the largest face bound*, so it grows by no more than that limit.
+- *A proven occupied volume is not replaced.* The strips prove none, and a strip mesh that stated one would be dropped.
 
 Where only the strips' ring clears a cap's other loops, the chord still refuses as the index-paired mesh does: the retry
 at a finer chord tightens every face, and takes strips itself.

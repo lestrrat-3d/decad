@@ -2,9 +2,11 @@ package capblend
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/lestrrat-3d/decad/internal/capband"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -81,7 +83,8 @@ func EmitBand(budget *proofbound.WorkBudget, mesh *topo.Mesh, cbp Payload, lm *L
 			}
 		}
 	}
-	return tessellation.EmitCapBlendBand[*topo.Face](budget, bandWriter{m: mesh, bump: bump},
+	var slacks []float64
+	if err := tessellation.EmitCapBlendBand[*topo.Face](budget, bandWriter{m: mesh, bump: bump, slacks: &slacks},
 		tessellation.CapBlendBandInput{
 			Loop: lm.LoopIndex, Start: start, Walks: lm.Walks, Joins: SampleJoins(lm.Joins),
 			Count: lm.Count, ArcCount: lm.ArcCount,
@@ -92,13 +95,36 @@ func EmitBand(budget *proofbound.WorkBudget, mesh *topo.Mesh, cbp Payload, lm *L
 			D: setback.Dc, Delta: delta, LevelDelta: levelDelta, Axial: axial,
 			Amounts: cbp.WalkAmounts(lm.LoopIndex, lm.Walks, setback.Dc),
 			Strips:  strips, StripSag: lm.stripSag,
-		}, patchFace)
+		}, patchFace); err != nil {
+		return err
+	}
+	// The walls' patches follow the corners' apex patches, one slack each.
+	first := len(slacks) - len(lm.Walks)
+	for i := range strips {
+		if strips[i] == nil {
+			continue
+		}
+		face, _, err := patchFace(first + i)
+		if err != nil {
+			return err
+		}
+		// The two rings lie Dc apart in the plane and Ds along the sweep, and
+		// three edges of each index-paired cell's two triangles join them.
+		lm.charges = append(lm.charges, stripCharge{
+			face: face, slack: slacks[first+i],
+			pairedBound: freeform.DownRound(lm.pairedBound[i] + freeform.DownRound(delta+freeform.DownRound(levelDelta+axial))),
+			pairedArea:  3 * float64(lm.pairedCells[i]) * lm.pairedGap[i] * math.Hypot(setback.Dc, setback.Ds),
+		})
+	}
+	return nil
 }
 
 // bandWriter is EmitBand's mesh sink for tessellation.EmitCapBlendBand.
 type bandWriter struct {
 	m    *topo.Mesh
 	bump func(*topo.Face, float64)
+	// slacks holds each patch's facet allowance in the order they are emitted.
+	slacks *[]float64
 }
 
 func (w bandWriter) AddTriangle(tri [3]int, face *topo.Face) { topobuild.AddTriangle(w.m, tri, face) }
@@ -107,4 +133,5 @@ func (w bandWriter) Triangles() [][3]int                     { return w.m.Triang
 func (w bandWriter) Bump(face *topo.Face, delta float64)     { w.bump(face, delta) }
 func (w bandWriter) AddAreaSlack(patch, facets float64) {
 	w.m.AreaSlack = proofbound.AbsSumUpper(w.m.AreaSlack, patch, facets)
+	*w.slacks = append(*w.slacks, facets)
 }

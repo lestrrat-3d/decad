@@ -15,7 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
-	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
 // This file is agent-docs/tessellation-reach-design.md §7's "Trimmed wall
@@ -144,7 +144,7 @@ func (lm *LoopMesh) HasStrips() bool { return lm.strips != nil }
 
 // StripLoop is lm, a loop ChordLoop chorded, with strips where WantsStrips asks
 // for them. It does not change lm or read its samples, and answers false when lm
-// must stand: no wall takes strips, a step cannot be resolved, or StripsTighter
+// must stand: no wall takes strips, a step cannot be resolved, or HoldStrips
 // refuses. ctx must carry no work budget (proofbound.WithWork), since lm holds
 // whatever this trial comes to.
 func StripLoop(ctx context.Context, cbp Payload, lm *LoopMesh, chord float64) (LoopMesh, bool) {
@@ -166,88 +166,131 @@ func StripLoop(ctx context.Context, cbp Payload, lm *LoopMesh, chord float64) (L
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	if emitSamples(ctx, budget, cbp, &fine) != nil || !buildStrips(ctx, budget, cbp, &fine, plan, chord, lm.Count) ||
-		!StripsTighter(cbp, lm, &fine) {
+		!HoldStrips(lm, &fine) {
 		return LoopMesh{}, false
 	}
 	return fine, true
 }
 
-// StripsTighter reports whether the band of fine, a loop with strips, charges
-// every strip wall's face a smaller bound than the index-paired band of lm does,
-// and both caps' bands together a smaller area slack. It reads what
-// tessellation.EmitCapBlendBand charges: for lm from below, without its samples
-// and leaving out the cells' twist, and for fine from above.
-func StripsTighter(cbp Payload, lm, fine *LoopMesh) bool {
-	// The vertices' placement rounding is left out on both sides. The margin
-	// covers it.
-	const margin = 1 - 1e-6
+// HoldStrips holds fine, lm with strips, to what lm charges before any vertex is
+// placed, and answers false when lm must stand. Every term a face outside the
+// strips takes from the loop, in its bound or in the area slack, must be no larger
+// than lm's. For each strip wall it then sets what StripsWithin reads: a lower
+// bound on the departure lm's band charges there. That is the larger sagitta, the
+// skew gap and the corner gap of tessellation.EmitCapBlendBand, without the cells'
+// twist.
+func HoldStrips(lm, fine *LoopMesh) bool {
 	n := len(lm.Walks)
-	dc := cbp.LoopOffset(lm.LoopIndex)
-	var was, now float64
 	for i, w := range lm.Walks {
-		if fine.strips[i] == nil {
-			continue // its cells and terms are lm's
-		}
-		next := (i + 1) % n
-		locus := math.Max(lm.LocusGap[i], lm.LocusGap[next])
-		before := locus
-		after := proofbound.AbsSumUpper(fine.stripSag[i], math.Max(fine.LocusGap[i], fine.LocusGap[next]))
-		if w.IsCircular() {
-			skew := math.Max(math.Abs(windowInset(w, lm.Joins[i], false)), math.Abs(windowInset(w, lm.Joins[next], true)))
-			before += math.Max(lm.SideSag[i], lm.CapSag[i]) + lm.CapRadius[i]*skew
-			after = proofbound.AbsSumUpper(after, proofbound.ProductUpper(0x1p-50, w.Radius+dc))
-		}
-		held := 0.0
-		for _, tri := range fine.strips[i] {
-			for _, r := range tri {
-				switch r.ring {
-				case ringSide:
-					held = math.Max(held, proofbound.WalkEndBoundAllow(fine.SideBound[r.i]))
-				case ringCap:
-					held = math.Max(held, proofbound.WalkEndBoundAllow(fine.CapBound[r.i]))
-				default:
-					held = math.Max(held, fine.SeamBound[r.i])
-				}
-			}
-		}
-		if !(proofbound.AbsSumUpper(after, held) <= before*margin) {
+		if fine.Count[i] < lm.Count[i] || !(fine.SideSag[i] <= lm.SideSag[i]) || !(fine.CapSag[i] <= lm.CapSag[i]) ||
+			fine.strips[i] == nil && (fine.Count[i] != lm.Count[i] || fine.LocusGap[i] != lm.LocusGap[i] || fine.LocusGap[(i+1)%n] != lm.LocusGap[(i+1)%n]) ||
+			w.IsCircular() && !(tessellation.WalkWallSlack(w.SegmentWalk, fine.Count[i], 1) <= tessellation.WalkWallSlack(w.SegmentWalk, lm.Count[i], 1)) {
 			return false
 		}
-		for _, on := range []struct {
-			capped bool
-			ds     float64
-		}{{lm.OnStart, cbp.Start.Ds}, {lm.OnEnd, cbp.End.Ds}} {
-			if !on.capped {
-				continue
-			}
-			// The two rings lie dc apart in the plane and ds along the sweep, so
-			// each cell's three edges between them are at least that long. A patch
-			// with no corner gap may be charged by its inscribed cells instead.
-			if locus > 0 {
-				was += 3 * float64(lm.Count[i]) * before * math.Hypot(dc, on.ds)
-			}
-			for _, tri := range fine.strips[i] {
-				var v [3]r3.Vec
-				for k, r := range tri {
-					p, s := fine.stripPoint(r)
-					v[k] = r3.NewVec(p.U, p.V, s*on.ds)
-				}
-				now = proofbound.AbsSumUpper(now, proofbound.PerturbedTriangleAreaAllow(v[0], v[1], v[2], after))
-			}
+	}
+	for _, contour := range []bool{false, true} {
+		// The offset scales the connector arcs alone, which the two loops share.
+		if !(tessellation.CapBlendRingSegmentArea(fine.Proof(), contour, 1) <= tessellation.CapBlendRingSegmentArea(lm.Proof(), contour, 1)) {
+			return false
 		}
 	}
-	return now <= was*margin
+	// The margin covers this function's own rounding, and that of the feet and
+	// windows it reads.
+	const margin = 1 - 1e-6
+	fine.pairedBound, fine.pairedGap, fine.pairedCells = make([]float64, n), make([]float64, n), lm.Count
+	for i, w := range lm.Walks {
+		if fine.strips[i] == nil {
+			continue
+		}
+		next := (i + 1) % n
+		gap := math.Max(lm.LocusGap[i], lm.LocusGap[next])
+		// A patch with no corner gap may be charged by its inscribed cells
+		// instead, so its area slack has no such lower bound.
+		fine.pairedGap[i] = gap
+		if w.IsCircular() {
+			skew := math.Max(math.Abs(windowInset(w, lm.Joins[i], false)), math.Abs(windowInset(w, lm.Joins[next], true)))
+			gap += math.Max(lm.SideSag[i], lm.CapSag[i]) + lm.CapRadius[i]*skew
+			if fine.pairedGap[i] > 0 {
+				fine.pairedGap[i] = gap
+			}
+		}
+		if !(fine.stripSag[i] <= gap*margin) {
+			return false
+		}
+		fine.pairedBound[i] = gap * margin
+		fine.pairedGap[i] *= margin
+	}
+	return true
 }
 
-// stripPoint is one strip corner's plane point and its offset over dc.
-func (lm *LoopMesh) stripPoint(r stripRef) (sectionrecord.Point2, float64) {
-	switch r.ring {
-	case ringSide:
-		return lm.SidePts[r.i], 0
-	case ringCap:
-		return lm.CapPts[r.i], 1
+// stripCharge is one strip wall's band on one cap as emitted: the area slack its
+// cells took, and lower bounds on the face bound and the area slack of the
+// index-paired cells there.
+type stripCharge struct {
+	face                    *topo.Face
+	slack                   float64
+	pairedBound, pairedArea float64
+}
+
+// stripRounding is the growth StripsWithin allows a face bound outside the
+// strips, over the mesh's largest coordinate: 16 units in the last place.
+const stripRounding = 0x1p-48
+
+// StripsWithin reports whether mesh, built over loops with strips that HoldStrips
+// held, may replace the index-paired mesh. It reads the figures mesh publishes,
+// with every vertex placed. store is each vertex's held rounding, storeArea its
+// area allowance (tessellation.StoreAreaAllow), and stretch what the caller
+// multiplies every face bound by.
+//
+//   - A strip wall's face bound is no larger than the index-paired band's.
+//   - The area slack is no larger than the index-paired mesh's.
+//   - Any other face bound is at most stripRounding times the largest coordinate
+//     above the index-paired mesh's. Such a bound is the face's own terms, which
+//     HoldStrips held, plus the largest rounding among its vertices, so it grows
+//     by no more than that rounding.
+//
+// It answers false when a figure is not shown to be within these limits.
+// agent-docs/tessellation-reach-design.md §7, "What the strips may widen", has the
+// proof.
+func StripsWithin(mesh *topo.Mesh, store []float64, storeArea, stretch float64, loops ...*LoopMesh) bool {
+	paired := map[*topo.Face]float64{}
+	var was, now float64
+	for _, lm := range loops {
+		for _, c := range lm.charges {
+			paired[c.face] = math.Max(paired[c.face], c.pairedBound)
+			was = freeform.DownRound(was + c.pairedArea)
+			now = proofbound.AbsSumUpper(now, c.slack)
+		}
 	}
-	return lm.SeamPts[r.i], lm.SeamS[r.i]
+	for face, bound := range paired {
+		if !(mesh.FaceBound[face] <= freeform.DownRound(bound*stretch)) {
+			return false
+		}
+	}
+	// Summing the slack rounds each addition up by at most two units in the last
+	// place, and the two meshes add different numbers of terms.
+	total := proofbound.AbsSumUpper(mesh.AreaSlack, storeArea)
+	summing := proofbound.ProductUpper(total, float64(4*len(mesh.Triangles)+256)*0x1p-50)
+	if !(proofbound.AbsSumUpper(now, storeArea, summing) <= was) {
+		return false
+	}
+	reach := 0.0
+	for _, v := range mesh.Vertices {
+		reach = math.Max(reach, math.Max(math.Abs(v.X), math.Max(math.Abs(v.Y), math.Abs(v.Z))))
+	}
+	worst := 0.0
+	var face *topo.Face
+	strip := false
+	for t, tri := range mesh.Triangles {
+		if f := mesh.Source[t]; f != face {
+			face = f
+			_, strip = paired[f]
+		}
+		if !strip {
+			worst = math.Max(worst, math.Max(store[tri[0]], math.Max(store[tri[1]], store[tri[2]])))
+		}
+	}
+	return proofbound.ProductUpper(worst, stretch) <= stripRounding*reach
 }
 
 // stripLoops is lms with strips on every loop that takes them. It answers false

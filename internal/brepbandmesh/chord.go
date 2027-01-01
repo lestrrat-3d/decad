@@ -96,7 +96,7 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 // stripBands chords the record again with capblend.StripLoop's strips on its
 // whole-loop chamfer bands. It answers false, and the caller's bands stand, when
 // no band takes strips, when the bands then disagree on a shared wall, or when a
-// band could charge more than it does in bands.
+// band's own terms could be larger than in bands.
 func stripBands(ctx context.Context, in meshInput, bands []Band) ([]Band, map[int]tessellation.ChordSamples[*topo.Face], bool) {
 	whole := func(bi int) bool {
 		b := &bands[bi]
@@ -123,7 +123,7 @@ func stripBands(ctx context.Context, in meshInput, bands []Band) ([]Band, map[in
 		case lm.HasStrips():
 			// The band may share a wall whose count another band raised, so it is
 			// held to b again rather than to the loop it was tried on.
-			if !capblend.StripsTighter(b.cbp, &b.lm, lm) {
+			if !capblend.HoldStrips(&b.lm, lm) {
 				return nil, nil, false
 			}
 			changed = true

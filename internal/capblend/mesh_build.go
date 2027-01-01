@@ -2,8 +2,10 @@ package capblend
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/capband"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -119,7 +121,8 @@ func tessellateMesh(ctx context.Context, b *topo.Body, cbp Payload, chord float6
 	strips, stripped := stripLoops(free, cbp, lms, chord)
 	if stripped {
 		out, motion, err = assembleMesh(free, proofbound.NewWorkBudget(free), cbp, strips, faces, proveVolume, trial, loopDelta)
-		stripped = err == nil
+		// Strips prove no occupied volume, so they replace no mesh that does.
+		stripped = err == nil && !trial.SymDiffOK
 	}
 	if stripped && len(lms) == 1 {
 		*mesh = *trial
@@ -144,6 +147,10 @@ func tessellateMesh(ctx context.Context, b *topo.Body, cbp Payload, chord float6
 	}
 	return assembleMesh(ctx, budget, cbp, lms, faces, proveVolume, mesh, loopDelta)
 }
+
+// errStripsWider ends a trial whose figures StripsWithin does not hold to the
+// index-paired mesh's. It never leaves this package.
+var errStripsWider = errors.New("trimmed wall strips state a wider mesh")
 
 // meshFaces resolves the faces a mesh names and the patches they were built from.
 type meshFaces struct {
@@ -274,8 +281,17 @@ func assembleMesh(ctx context.Context, budget *proofbound.WorkBudget, cbp Payloa
 	for f, bound := range faceBounds {
 		topobuild.SetFaceBound(mesh, f, bound)
 	}
-	mesh.AreaSlack = proofbound.AbsSumUpper(mesh.AreaSlack,
-		tessellation.StoreAreaAllow(mesh.Vertices, mesh.Triangles, store))
+	storeArea := tessellation.StoreAreaAllow(mesh.Vertices, mesh.Triangles, store)
+	if slices.ContainsFunc(lms, func(lm LoopMesh) bool { return lm.HasStrips() }) {
+		loops := make([]*LoopMesh, len(lms))
+		for li := range lms {
+			loops[li] = &lms[li]
+		}
+		if !StripsWithin(mesh, store, storeArea, 1, loops...) {
+			return nil, nil, errStripsWider
+		}
+	}
+	mesh.AreaSlack = proofbound.AbsSumUpper(mesh.AreaSlack, storeArea)
 	if cbp.LoftSource != nil {
 		for face, bound := range mesh.FaceBound {
 			topobuild.SetFaceBound(mesh, face, proofbound.AbsSumUpper(bound, cbp.LoftSource.Proof.FacetDeparture))

@@ -2,6 +2,7 @@ package brepbandmesh
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/brepwallmesh"
+	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
@@ -100,7 +102,8 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	// refined for every face as it is without strips.
 	free := proofbound.WithWork(ctx, nil)
 	if strips, walls, ok := stripBands(free, in, bands); ok {
-		if mesh, err := assemble(free, in, strips, walls); err == nil {
+		if mesh, err := assemble(free, in, strips, walls); err == nil && !mesh.SymDiffOK {
+			// Strips prove no occupied volume, so they replace no mesh that does.
 			for _, loops := range btopo.Planar {
 				if len(loops) < 2 {
 					continue
@@ -116,6 +119,10 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	}
 	return assemble(ctx, in, bands, imposed)
 }
+
+// errStripsWider ends a trial whose figures capblend.StripsWithin does not hold
+// to the index-paired mesh's. It never leaves this package.
+var errStripsWider = errors.New("trimmed wall strips state a wider mesh")
 
 // meshInput is what assemble needs beside the chorded bands. chord is the
 // caller's tolerance, and budget what the record's own displacement leaves of it.
@@ -399,7 +406,24 @@ func assemble(ctx context.Context, in meshInput, bands []Band, imposed map[int]t
 		mesh.SetPlanarRecord(tessellation.PlanarFacetRecord(mesh.Vertices, mesh.Triangles, mesh.Source, tessellation.OnPlane,
 			faceTrim, faceAxial, store, 0))
 	}
+	var held []*capblend.LoopMesh
+	for bi := range bands {
+		if bands[bi].lm.HasStrips() {
+			held = append(held, &bands[bi].lm)
+		}
+	}
+	within := func(storeArea float64) error {
+		if len(held) > 0 && !capblend.StripsWithin(mesh, store, storeArea, stretch, held...) {
+			return errStripsWider
+		}
+		return nil
+	}
 	if !verifyAll {
+		if len(held) > 0 {
+			if err := within(tessellation.StoreAreaAllow(mesh.Vertices, mesh.Triangles, store)); err != nil {
+				return nil, err
+			}
+		}
 		return mesh, nil
 	}
 
@@ -443,8 +467,11 @@ func assemble(ctx context.Context, in meshInput, bands []Band, imposed map[int]t
 			cells = append(cells, located...)
 		}
 	}
-	mesh.AreaSlack = proofbound.AbsSumUpper(mesh.AreaSlack,
-		tessellation.StoreAreaAllow(mesh.Vertices, mesh.Triangles, store))
+	storeArea := tessellation.StoreAreaAllow(mesh.Vertices, mesh.Triangles, store)
+	if err := within(storeArea); err != nil {
+		return nil, err
+	}
+	mesh.AreaSlack = proofbound.AbsSumUpper(mesh.AreaSlack, storeArea)
 	if len(bands) > 0 {
 		// A band the cap-loop chamfer's occupied-volume proof does not admit
 		// leaves the mesh export-only (agent-docs/tessellation-reach-design.md §7),
