@@ -289,12 +289,12 @@ func planRevolveWithRoleCountFloor(ctx context.Context, b *topo.Body, rp revolve
 	}
 	sectionWork := freeform.NewFreeformWork()
 	sectionWork.RaiseLimit(workLimit)
-	section, err := revolveaxis.ChargeOf(rp.Profile, rp.Ax, rp.OutlineDelta(), sectionWork)
+	section, err := revolveaxis.ChargeOf(rp.Profile, rp.Ax, rp.ReadingDelta(), sectionWork)
 	if err != nil {
 		return nil, err
 	}
 	counts, err := revolveplan.PlanCounts(revolveplan.CountInput{
-		Resolution: res, Chord: chord, SectionDelta: rp.OutlineDelta(),
+		Resolution: res, Chord: chord, SectionDelta: rp.ReadingDelta(),
 		Phi0: rp.Phi0, Phi1: rp.Phi1, Full: rp.Full,
 		MeridianFloor: floor, FreeformTarget: freeformTarget, WorkLimit: workLimit, AngularFloor: angular,
 	})
@@ -754,7 +754,7 @@ func publishRevolveProof(budget *proofbound.WorkBudget, m *topo.Mesh, faceCells 
 	// moved is the section displacement every face reads beside its chording
 	// and coordinate stages (revolvePlan.section); zero folds nothing.
 	moved := func(bound float64) float64 {
-		if delta := p.rp.OutlineDelta(); delta > 0 {
+		if delta := p.rp.ReadingDelta(); delta > 0 {
 			return proofbound.AbsSumUpper(bound, delta)
 		}
 		return bound
@@ -791,7 +791,7 @@ func publishRevolveProof(budget *proofbound.WorkBudget, m *topo.Mesh, faceCells 
 		return 0, 0, nil
 	}
 	slack := proofbound.AbsSumUpper(cellSlack, facets.moved(coord))
-	if allow := revolveaxis.SectionAreaAllow(p.rp.OutlineDelta(), p.Sweep, p.rp.Sweep().Bound,
+	if allow := revolveaxis.SectionAreaAllow(p.rp.ReadingDelta(), p.Sweep, p.rp.Sweep().Bound,
 		p.resolved, !p.rp.Full && !p.rp.SurfaceResult, p.section); allow > 0 {
 		slack = proofbound.AbsSumUpper(slack, allow)
 	}
@@ -815,7 +815,7 @@ func publishRevolveProof(budget *proofbound.WorkBudget, m *topo.Mesh, faceCells 
 	if err != nil {
 		return 0, 0, err
 	}
-	if allow := revolveaxis.SectionVolumeAllow(p.rp.OutlineDelta(), p.Sweep, p.rp.Sweep().Bound, p.section); allow > 0 {
+	if allow := revolveaxis.SectionVolumeAllow(p.rp.ReadingDelta(), p.Sweep, p.rp.Sweep().Bound, p.section); allow > 0 {
 		sym = proofbound.AbsSumUpper(sym, allow)
 	}
 	m.VolSymDiff = sym

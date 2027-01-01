@@ -83,5 +83,5 @@ func errorCells(budget *proofbound.WorkBudget, verts []r3.Vec, p *revolvePlan, c
 func unlocated(p *revolvePlan, area, freeform, deltaC, deltaR float64) float64 {
 	return proofbound.AbsSumUpper(freeform,
 		proofbound.SweptVolumeAllow(deltaC, area), proofbound.SweptVolumeAllow(deltaR, area),
-		revolveaxis.SectionVolumeAllow(p.rp.OutlineDelta(), p.Sweep, p.rp.Sweep().Bound, p.section))
+		revolveaxis.SectionVolumeAllow(p.rp.ReadingDelta(), p.Sweep, p.rp.Sweep().Bound, p.section))
 }

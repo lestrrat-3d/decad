@@ -1619,7 +1619,8 @@ millimetres rounds, so the record may state a blend slightly off the one asked f
 is bounded as a displaced prism's corner is read (`blendRecord`, with a zero entry for each exact carrier and the
 size's conversion bound), and a later blend starts from the earlier bound in every entry. The result states the
 bound as `Payload.BlendDelta`, which only the revolve's edge length, area, volume, centroid and mass readings
-charge. Its `SectionDelta` stays zero, so sections, Booleans, `QuarterTurn` and later blends read the record as
+and its mesh charge: every face bound, the area slack, the occupied-volume bound and a Boolean's coordinate
+reservation add it. Its `SectionDelta` stays zero, so sections, Booleans, `QuarterTurn` and later blends read the record as
 before. A corner with no proven bound is `ErrUnsupported`.
 
 **Displaced meridian.** A cut ball or another common-axis Boolean may have
@@ -13697,7 +13698,15 @@ retained plane"). `brepmodify.RetainedLoopChamfer` (`internal/brepmodify/retaine
   sine of at least 1e-3, its vertices carry only their rounding and what the loop's edges are off by, grown by the
   mitres (`straightBound`), where that is below the sagitta, so its Cut adds no chord-wide strip to the result's area
   bound. A nearly straight turn keeps the sagitta: a wall that leans by a rounding moves such a corner by far more than
-  its own offset. A lofted cutter of two sections is not used: its twisted arc cells carry a larger facet bound, which the Boolean's rim
+  its own offset. Every cutter of a loop that turns by a sine under 1e-3 between two straight segments, with slanted
+  walls and used-up edges included, adds the same term for those segments to its bound (`turnBound`): what the edge is
+  off by, its rounding and 1e-12 of the largest offset for a wall read as square, times the mitre beside a short
+  segment, over the sine. A turn under 1e-9 counts as one line and adds none. Such a
+  join is built only where its two bevels are proven to move by one offset (one held wall, two walls stored exactly
+  square to the face, or two walls in parallel stored planes with one lean), or where its held edges run exactly on one
+  line; otherwise the cutter is `ErrUnsupported` (`lineJoins`), since the crossing of bevels that move apart lies that
+  difference over the turn away. The partial route's cutter adds it for the
+  segments of its run. A lofted cutter of two sections is not used: its twisted arc cells carry a larger facet bound, which the Boolean's rim
   rule `(δ_A + δ_B)/sin θ` turns into a larger body bound; the polyhedral cutter leaves the body's bound at the
   value its target already had.
 - The default cutter stands where the Cut's chain-depth gate admits it: its bound is within the pair's chord tolerance
