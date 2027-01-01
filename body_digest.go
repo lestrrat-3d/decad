@@ -273,7 +273,9 @@ var digestIDFields = func() map[reflect.Type]map[string]reflect.Type {
 }()
 
 var bodyDigestEncoder = statedigest.New(statedigest.Config{
-	Skip:        digestSkipFields,
+	Skip: digestSkipFields,
+	// A revolve with no reversed arc keeps the digest it had without the field.
+	OmitZero:    map[reflect.Type][]string{reflect.TypeFor[revolveplan.Payload](): {"ArcShift"}},
 	IDFields:    digestIDFields,
 	RefuseTypes: digestRefuseTypes,
 	Opaque:      []reflect.Type{reflect.TypeFor[*topo.Document](), reflect.TypeFor[*Document]()},

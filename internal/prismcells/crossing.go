@@ -75,6 +75,17 @@ func CrossingCharge(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 	if deltaA == 0 && deltaB == 0 {
 		return 0, true, nil
 	}
+	return crossingCharge(budget, tags, profiles, func(o Origin) float64 {
+		if o.IsB {
+			return deltaB
+		}
+		return deltaA
+	})
+}
+
+// crossingCharge is CrossingCharge with the displacement of each entity's carrier read from delta.
+func crossingCharge(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles []*sketch.Profile,
+	delta func(Origin) float64) (float64, bool, error) {
 	// Two operands' coincident lines sharing a span (crossOperandEdges) do not
 	// cross: sketch resolved them as one line at round-off. Where the span
 	// ends, a third line can meet them — the corner of the operand whose line
@@ -140,7 +151,7 @@ func CrossingCharge(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 					recordedCorner(tags, ends[i], ends[j]) {
 					continue
 				}
-				c, ok := junctionCharge(tags, ends[i], ends[j], deltaA, deltaB)
+				c, ok := junctionCharge(tags, ends[i], ends[j], delta)
 				if !ok {
 					return 0, false, nil
 				}
@@ -174,20 +185,13 @@ type vertexEnd struct {
 
 // junctionCharge is the crossing displacement for two distinct entities
 // meeting at one arranged vertex. ok=false means no charge could be proven.
-func junctionCharge(tags map[sketch.Entity]Origin, a, b vertexEnd, deltaA, deltaB float64) (float64, bool) {
+func junctionCharge(tags map[sketch.Entity]Origin, a, b vertexEnd, delta func(Origin) float64) (float64, bool) {
 	o1, ok1 := tags[a.edge.Entity]
 	o2, ok2 := tags[b.edge.Entity]
 	if !ok1 || !ok2 {
 		return 0, false
 	}
-	d1, d2 := deltaA, deltaA
-	if o1.IsB {
-		d1 = deltaB
-	}
-	if o2.IsB {
-		d2 = deltaB
-	}
-	return junctionChargeDeltas(a, b, d1, d2)
+	return junctionChargeDeltas(a, b, delta(o1), delta(o2))
 }
 
 // junctionChargeDeltas is junctionCharge for two entities whose denoted

@@ -144,7 +144,7 @@ func ReducePieces(ctx context.Context, op meshbool.OperationKind, ra, rb Payload
 type commonAxisCells struct {
 	ra, rb   Payload
 	mirrored bool
-	// mirrorShift is how far mirrorMeridian's arcs lie from the image of rb's.
+	// mirrorShift is how far mirrorMeridian's arcs, and the cuts on them, lie from the image of rb's.
 	mirrorShift float64
 	ownerA      []int
 	ownerB      []int
@@ -249,6 +249,15 @@ func arrangeCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op me
 	selected, err := prismcells.Select(budget, profiles, matterA, matterB, commonAxisKeep(op))
 	if err != nil {
 		return commonAxisCells{}, false, err
+	}
+	// The cells were read from the held arcs. A reversed arc that is off its own must keep that reading, an empty
+	// one included, and its cuts travel farther than the arc does.
+	if mirrorShift != 0 {
+		moved, ok, err := sceneDelta.MovedArcs(budget, tags, profiles, selected, meridianA.Outer, meridianB.Outer, mirrorShift)
+		if err != nil || !ok {
+			return commonAxisCells{}, false, err
+		}
+		mirrorShift = moved
 	}
 	cells := commonAxisCells{
 		ra: ra, rb: rb, mirrored: mirrored, mirrorShift: mirrorShift, ownerA: ownerA, ownerB: ownerB, scene: s, tags: tags,

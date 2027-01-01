@@ -299,6 +299,9 @@ type sweptPoint struct {
 // the larger of SectionDelta and BlendDelta, plus ArcShift.
 func (rp Payload) ReadingDelta() float64 { return rp.withShift(max(rp.SectionDelta, rp.BlendDelta)) }
 
+// MeshDelta is the displacement a mesh of this record charges: SectionDelta, plus ArcShift.
+func (rp Payload) MeshDelta() float64 { return rp.withShift(rp.SectionDelta) }
+
 // blendCharge is what the readings charge beside SectionDelta's own: BlendDelta where SectionDelta does not cover it,
 // plus ArcShift.
 func (rp Payload) blendCharge() float64 {

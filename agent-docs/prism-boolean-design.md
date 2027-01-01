@@ -4844,7 +4844,11 @@ meridian then takes the same path as a pair with equal placements.
 A record reads an arc's radius from its Start, so an arc walked backwards takes the distance of its old End from the
 centre, and the two ends of a drawn arc rarely lie exactly equally far from it. `prismcells.ArcRadiusShift` bounds that
 difference. The arc is admitted, and the result states the bound in `Payload.ArcShift`. Only the measurement readings
-charge it, on top of `SectionDelta` or `BlendDelta`; no operation or gate reads it. A junction blend keeps it, and
+charge it, on top of `SectionDelta` or `BlendDelta`, the box and the Revolve's own mesh included; no operation or gate
+reads it. A cut on a reversed arc travels by the shift over the sine of the crossing angle, so the result states that
+distance (`prismcells.SceneDelta.MovedArcs`, A6's charge). The pair misses where a cut has no charge, and where a
+reversed arc comes within the shift of a wall the arrangement neither cut nor joined it to, an empty result included,
+or a span on a circle leaves the result's boundary. A junction blend keeps it, and
 `ScaledAt` scales it.
 
 **A corner tangent to an arc.** A ball on the end of a bar of its own radius puts the bar's corner inside the ball's arc,
