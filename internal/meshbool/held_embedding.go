@@ -84,6 +84,10 @@ const heldEmbeddingSweeps = 16
 // scans, so one huge facet cannot cost a cell per unit of its length.
 const heldGridCellSpan = 512
 
+// heldParallelPairs is the product of query facets and facets from which
+// repair runs its first scan on several goroutines.
+const heldParallelPairs = 1 << 20
+
 // EnforceHeldEmbedding proves the held mesh embedded wherever rounding moved
 // it, moving offending vertices to other float-box corners when that is what
 // it takes, and refuses (ErrUnsupported) a mesh still folded after that search. It
@@ -215,7 +219,12 @@ func repairHeldEmbeddingShared(ctx context.Context, h HeldRounding, memo bool, s
 	e.useTree = heldRepairUsesTree(budget)
 	// The tree reads fixed facet boxes. Only a failed first scan needs the
 	// padded grid that keeps covering facets while repair moves vertices.
-	parallelFirst := memo && budget.ReserveFn == nil && len(query) >= 4096 && runtime.GOMAXPROCS(0) > 1
+	// A query facet meets many candidates where facets are long and thin, so the scan also runs on several goroutines
+	// when the product of the query and facet counts is large. The tree scan takes none of the grid's budget steps, so a
+	// budget with a step limit, or one that pays from a budget ctx carries, keeps the 4096 threshold.
+	large := len(query) >= 4096 ||
+		e.useTree && proofbound.CarriedWork(ctx) == nil && len(query)*len(h.Tris) >= heldParallelPairs
+	parallelFirst := memo && budget.ReserveFn == nil && large && runtime.GOMAXPROCS(0) > 1
 	// World boxes of a turned mesh's long thin facets are wide. The tree along its own axes meets far fewer pairs, also on
 	// one goroutine. A mesh of two leaves at most gains nothing.
 	turnedFirst := !parallelFirst && memo && e.useTree && len(h.Tris) > 2*heldBoxLeafSize && orientedScanAxes(h.ScanAxes)
