@@ -467,7 +467,8 @@ the tool meets no sector. Then `Cut(Union(B, T…), C) = Union(Cut(B, C), T…)`
 - the section-ring builder rebuilds the join from the recorded sources under the join's ceiling.
 
 A face of the cut Revolve takes the roles of the operand faces it lies in, which are the names the mesh `Cut` gives
-it. The result is a join with its own record, so `Refine`, a later sector `Union` and the cylinder `Cut` read it.
+it. A role of the recorded Revolve's own is replaced by the names the join gives that face, so a further trim keeps
+them. The result is a join with its own record, so `Refine`, a later sector `Union` and the cylinder `Cut` read it.
 A join that is placed or modified, a tool that reaches a sector along the axis, and any step that does not pass keep
 the ordinary Boolean (`internal/revolveshell/sector_trim_cut.go`).
 

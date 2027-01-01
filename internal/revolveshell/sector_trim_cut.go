@@ -92,7 +92,7 @@ func trimJoin(ctx context.Context, env topo.Env, rec *facetedrecord.RevolveLoftJ
 	if err != nil {
 		return nil, false
 	}
-	names, ok := operandNames(ctx, blank, rec.Blank, tool)
+	names, ok := operandNames(ctx, blank, rec, tool)
 	if !ok {
 		return nil, false
 	}
@@ -135,15 +135,34 @@ func recertify(old *facetedrecord.RevolveLoftSectorCertificate,
 	return selected, selected != nil
 }
 
+// publishedNames maps each role of the recorded Revolve's faces to the names
+// the join gives that face. After an earlier trim the recorded Revolve is
+// itself a cut body, whose own roles no join face carries.
+func publishedNames(spans []facetedrecord.RevolveSectionSpan) map[provenance.Ref][]provenance.Ref {
+	published := make(map[provenance.Ref][]provenance.Ref)
+	for _, span := range spans {
+		if span.Face == nil {
+			continue
+		}
+		for _, ref := range span.Face.Origins {
+			published[ref] = span.Origins
+		}
+	}
+	return published
+}
+
 // operandNames splits the roles of each face of the cut Revolve. The face keeps
 // its own, which the source admission reads, and the returned map holds those of
 // the operand faces it lies in, which are the names the mesh Cut gives the
-// face. It reports false when a face lies in no operand face.
-func operandNames(ctx context.Context, blank, target, tool *topo.Body) (map[*topo.Face][]provenance.Ref, bool) {
-	if boolupstream.Attach(ctx, meshbool.OpCut, blank, target, tool) != nil {
+// face, with each role of rec's Revolve replaced by its published names. It
+// reports false when a face lies in no operand face.
+func operandNames(ctx context.Context, blank *topo.Body, rec *facetedrecord.RevolveLoftJoinRecord,
+	tool *topo.Body) (map[*topo.Face][]provenance.Ref, bool) {
+	if boolupstream.Attach(ctx, meshbool.OpCut, blank, rec.Blank, tool) != nil {
 		return nil, false
 	}
 	own := blank.Origin.Producer
+	published := publishedNames(rec.Certificate.Section.Spans)
 	names := make(map[*topo.Face][]provenance.Ref)
 	for _, face := range topobuild.Faces(blank) {
 		var ours, theirs []provenance.Ref
@@ -152,7 +171,15 @@ func operandNames(ctx context.Context, blank, target, tool *topo.Body) (map[*top
 				ours = append(ours, ref)
 				continue
 			}
-			theirs = append(theirs, ref)
+			inherited, ok := published[ref]
+			if !ok {
+				inherited = []provenance.Ref{ref}
+			}
+			for _, name := range inherited {
+				if !slices.Contains(theirs, name) {
+					theirs = append(theirs, name)
+				}
+			}
 		}
 		if len(theirs) == 0 {
 			return nil, false
