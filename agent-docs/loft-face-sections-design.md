@@ -121,7 +121,9 @@ without these figures keeps the ones above.
 `Volume` and `Centroid` read the solid with the bilinear patch on each cell in
 place of its two triangles. That change is exact (`proofbound.CellTwistVolume`,
 `CellTwistMomentFromVolume`), so the twist leaves their bounds
-(`agent-docs/loft-design.md` §8.1). `heldmass.Inside` takes the corrected volume
+(`agent-docs/loft-design.md` §8.1). `cellEnds` reads which diagonal a cell is
+split along from the mesh, since a source walked the other way takes the other
+one. `heldmass.Inside` takes the corrected volume
 only where its interval lies inside the one the whole source region and the twist
 allowance give, and the centroid only inside the one the body states. The held
 mesh and `VolSymDiff` keep the twist, because a Boolean works on the mesh.

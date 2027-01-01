@@ -118,8 +118,8 @@ func readRuled(ctx context.Context, body *topo.Body, sections []BoundsSection, m
 	volume, moment := new(big.Rat), proofbound.RatV3{new(big.Rat), new(big.Rat), new(big.Rat)}
 	for i := range len(sections) - 1 {
 		for j := range n {
-			jn := (j + 1) % n
-			vLo, vHi, wLo, wHi := sections[i].Ring[j], sections[i].Ring[jn], sections[i+1].Ring[j], sections[i+1].Ring[jn]
+			from, to := cellEnds(mesh.Tris, i, j, n)
+			vLo, vHi, wLo, wHi := sections[i].Ring[from], sections[i].Ring[to], sections[i+1].Ring[from], sections[i+1].Ring[to]
 			v := proofbound.CellTwistVolume(vLo, vHi, wLo, wHi)
 			volume.Add(volume, v)
 			for axis, m := range proofbound.CellTwistMomentFromVolume(vLo, vHi, wLo, wHi, r3.Vec{}, v) {

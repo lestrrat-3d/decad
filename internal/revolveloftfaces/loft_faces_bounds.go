@@ -158,7 +158,7 @@ func ProveBounds(ctx context.Context, sections []BoundsSection,
 	roundSweep := proofbound.SweptVolumeAllow(maxRound, roundArea)
 	sourceRegion := proofbound.ProductUpper(source.SourceAreaDelta, jacobianSum)
 	wide := proofbound.AbsSumUpper(sourceRegion, wallLeg, twistVolume, roundSweep)
-	gaps, byCell := readCellGaps(sections, source, maps, proofs, jacobianSum)
+	gaps, byCell := readCellGaps(sections, mesh.Tris, source, maps, proofs, jacobianSum)
 	if byCell {
 		region := gaps.rest
 		for _, c := range gaps.cells {

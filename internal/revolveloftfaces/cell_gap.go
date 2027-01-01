@@ -119,7 +119,8 @@ func regionVolume(lo, hi *capCell, sliver float64) float64 {
 }
 
 // wallCell is the corners of one cell, v on the lower ring and w on the upper
-// one, and what the source states of its curve.
+// one, and what the source states of its curve. The held diagonal runs from vLo
+// to wHi.
 type wallCell struct {
 	vLo, vHi, wLo, wHi r3.Vec
 	// step is the source chord and turn bounds, in each source coordinate, how far the curve's velocity leaves it.
@@ -215,9 +216,20 @@ type cellGaps struct {
 	rest  float64   // region volume that lies at no one cell
 }
 
+// cellEnds is the two stations of wall cell j of a band, the one the cell's
+// diagonal leaves on the lower ring first. The facets of a cell are split from
+// that station, and a source walked the other way starts from j+1.
+func cellEnds(tris [][3]int, band, j, n int) (int, int) {
+	jn := (j + 1) % n
+	if tris[2*(band*n+j)][0] == band*n+jn {
+		return jn, j
+	}
+	return j, jn
+}
+
 // readCellGaps reads the gaps of every cell. ok is false for a source that
 // states no cell figures and for a map with no finite reading.
-func readCellGaps(sections []BoundsSection, source *facetedrecord.PointSectionRecord, maps []loftface.Map,
+func readCellGaps(sections []BoundsSection, tris [][3]int, source *facetedrecord.PointSectionRecord, maps []loftface.Map,
 	proofs []facetedrecord.LoftFaceCapBounds, jacobianSum float64) (cellGaps, bool) {
 	n, g := len(source.SourceStation), source.Gaps
 	if len(g.Sliver) != n || len(g.Sag) != n || len(g.Turn) != n {
@@ -236,10 +248,10 @@ func readCellGaps(sections []BoundsSection, source *facetedrecord.PointSectionRe
 	out := cellGaps{cells: make([]cellGap, n*(len(sections)-1)), rest: proofbound.ProductUpper(g.Tube, jacobianSum)}
 	for i := range len(sections) - 1 {
 		for j := range n {
-			jn := (j + 1) % n
+			from, to := cellEnds(tris, i, j, n)
 			lo, hi := &caps[i*n+j], &caps[(i+1)*n+j]
-			a, b := source.SourceStation[j], source.SourceStation[jn]
-			c := wallCell{vLo: sections[i].Ring[j], vHi: sections[i].Ring[jn], wLo: sections[i+1].Ring[j], wHi: sections[i+1].Ring[jn],
+			a, b := source.SourceStation[from], source.SourceStation[to]
+			c := wallCell{vLo: sections[i].Ring[from], vHi: sections[i].Ring[to], wLo: sections[i+1].Ring[from], wHi: sections[i+1].Ring[to],
 				step: [2]iv{intervaljet.Point(b.U).Sub(intervaljet.Point(a.U)), intervaljet.Point(b.V).Sub(intervaljet.Point(a.V))},
 				turn: g.Turn[j], sliver: g.Sliver[j],
 				round: proofbound.AbsSumUpper(max(proofs[i].StationRound, proofs[i+1].StationRound), proofbound.ProductUpper(max(lo.lip, hi.lip), g.Round))}
