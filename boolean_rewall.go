@@ -86,14 +86,14 @@ func rewallable(b *Body) bool {
 }
 
 func isFaceted(b *Body) bool {
-	_, ok := bodyNode(b).Payload.(facetedrecord.Payload)
+	_, ok := bodyNode(b).ReadPayload().(facetedrecord.Payload)
 	return ok
 }
 
 // noCoarser reports that b and old are both faceted and b's held mesh states no larger bound than old's.
 func noCoarser(b, old *Body) bool {
-	p, ok := bodyNode(b).Payload.(facetedrecord.Payload)
-	q, was := bodyNode(old).Payload.(facetedrecord.Payload)
+	p, ok := bodyNode(b).ReadPayload().(facetedrecord.Payload)
+	q, was := bodyNode(old).ReadPayload().(facetedrecord.Payload)
 	return ok && was && p.MeshBound <= q.MeshBound
 }
 
@@ -159,7 +159,7 @@ func refusedWall(a, b, out *Body) (*meshbool.CoarseHeldContactError, bool) {
 // faceRoles is the set of roles b's faces carry.
 func faceRoles(b *topo.Body) map[provenance.Ref]struct{} {
 	roles := map[provenance.Ref]struct{}{}
-	for _, l := range b.Lumps {
+	for _, l := range b.ReadLumps() {
 		for _, s := range l.Shells {
 			for _, f := range s.Faces {
 				for _, ref := range f.Origins {
