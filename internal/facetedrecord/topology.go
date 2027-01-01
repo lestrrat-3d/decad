@@ -95,6 +95,9 @@ func buildTopologyWithBudget(
 			End:             vertexOf(chain.Vertices[len(chain.Vertices)-1]),
 			Faces:           []*topo.Face{faces[chain.Faces[0]], faces[chain.Faces[1]]},
 		})
+		if retained && chain.LengthUnbounded {
+			e.LengthLater = retainedLength(e)
+		}
 		if axialSectionJoin {
 			e.SelectorDirection, e.SelectorDirectionProven =
 				facetedtopology.AxialChainDirection(verts, chain.Vertices)

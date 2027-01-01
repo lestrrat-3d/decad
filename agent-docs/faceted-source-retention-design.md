@@ -711,8 +711,8 @@ may sit up to their bound off the curve, and a reader that wants the curve
 reads the curve, not the endpoints. `topo.Edge.CurveBounded` stays false: the
 edge states no `CurveBound`, so a reader that needs one refuses as before, except
 `internal/edgewedge`, which proves its own bound for one class (§10.3).
-`Length`, `LengthBound` and `LengthUnbounded` keep their chain values, and a
-rim on a curved source still refuses `Length`.
+`Length`, `LengthBound` and `LengthUnbounded` keep their chain values. A rim on
+a curved source refuses `Length` unless §10.7 reads it from its retained curve.
 
 `topo.Edge.RetainedCurve` marks the edge and `ChainBound` keeps the chord
 bound the curve replaced. Three modify routes take a `FacetedCurve` as the
@@ -734,7 +734,7 @@ The curve readers split the same way the surface readers did in §4.
 | `internal/brepmodify/prism_union.go`, `internal/obliqueboss/fillet.go`, `internal/crossbore/mouth.go` | accept `RetainedCurve` as the Boolean-rim witness (§10.2) |
 | `internal/brepmodify`, `internal/modifyselect` | read the curve after a payload-class gate. A `facetedPayload` stays `ErrUnsupported` at modify S3/SX9, so the new curve opens no modify route by itself |
 | `internal/extent/angular_stop.go`, `patch_body.go`, `internal/clearance/edge_topology.go`, `internal/gatediameter/body_gate.go` | each is gated by its own payload class |
-| `Edge.Length`, `LengthBound` | unchanged (§10.2) |
+| `Edge.Length` | reads the classes of §10.7 through `topo.Edge.LengthLater`; `LengthBound` and every other reader of the node keep the chain values (§10.2) |
 | `internal/selectorquery/topo_views.go` (`Circular`), `internal/modifyselect/edge_context.go`, `export/step_analytic.go` for an `Ellipse3` rim | `Circular` does not match an ellipse; the refusal message keeps its existing ellipse text for an open arc and gains `closed ellipse through (p), centre (c), semi-axes a and b` for a whole turn; the STEP loop check refuses a retained body's edges as for any `FacetedCurve` |
 
 Tests that must tell a mesh result from an analytic one cannot use a face or
@@ -819,6 +819,31 @@ takes the body.
 E8 publishes an `Ellipse3` only from the unit tests: an oblique cylinder from a
 rotation states a departure (§3.5), and no sketch plane gives an exact
 oblique tag, so no end-to-end test reaches it.
+
+### 10.7 Lengths of retained rims
+
+A retained rim whose chain bounds no length states `LengthLater`
+(`internal/facetedrecord/edge_length.go`), which only `Edge.Length` reads. It is
+a reading of the retained curve and the two vertices, never of the chords.
+
+| Retained curve | Length | Bound |
+|---|---|---|
+| `Line3` | the distance between the two held vertices | the two vertex bounds, since each true corner lies within its bound and the rim between them is straight |
+| `Circle3` of a cylinder | `2πr`, `r` the cylinder tag's radius | the enclosure of π and the float rounding |
+| `Arc3` of a cylinder | `r·θ`, `θ` the sweep counter-clockwise about `Axis` from the start vertex to the end vertex | each end angle moves by at most `asin(δ/r) ≤ x + x³`, `x = δ/r`, for a true corner within `δ` of its vertex |
+
+The circle rows need a face whose tag is a `Cylinder` of exactly the circle's
+radius, whose axis and the curve's `Axis` are one coordinate axis, and that
+states no displacement. The centre of the circle then has the cylinder origin's
+two other coordinates exactly. A `Sphere` face or a face with an `ExtentDelta`
+declines. An arc declines where `x > 1/2` or where the two end uncertainties
+could carry the sweep across zero or a whole turn. A body or vertex that states
+a wide bound declines. A declined rim refuses `Length` as a rim with no retained
+curve does. Circles that a sphere states, ellipses, tilted axes and
+`CylinderCrossing` rims of a mesh result are not read.
+
+Tests drill a plate and notch a rod through the mesh path and compare each rim
+with the closed form, and require a cross bore's rim to keep refusing.
 
 ## 11. Why the hint helps a later Boolean, and its limit
 
