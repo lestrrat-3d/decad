@@ -1634,6 +1634,12 @@ no blend rounding. A wall of the other operand on the line of an exact wall besi
 foot, and needs no bound. Where any other cut has none, the route misses. A Boolean's result lists no unmoved wall, so
 its readings charge `BlendDelta` on every wall. A corner with no proven bound is `ErrUnsupported`.
 
+**Merged axis wall.** A Union about the axis can leave the meridian's wall on the axis in two collinear segments, which
+the corner rewrite walks as one. On a walk of two or more segments lying exactly on the exactly held axis, a later blend
+charges `BlendDelta` only at the walk's two ends. A wall on the axis sweeps no face, no blend moves it (S6 refuses a
+foot on a wall's axis end) and a common-axis Boolean gives it no shift, so the denoted wall lies on the same line: a
+junction inside the walk can move only along the axis, which changes no face, area or volume.
+
 **Displaced meridian.** A cut ball or another common-axis Boolean may have
 corners that binary64 cannot hold, so its meridian has a `SectionDelta`. The
 rewrite then needs `Payload.Carriers`, the error of each segment's line or circle
