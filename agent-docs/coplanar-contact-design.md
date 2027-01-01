@@ -2575,3 +2575,26 @@ selected edge's class lacks.
 | `TestR2ed91290ecaced4a` | a hexagonal socket in a bolt with a filleted underhead, then a ring around it | one cone face, concave fillet rims, the volume, the reason a refused chamfer and fillet give, and `Verify` Sound with the ring |
 | `TestR9d6ea6b6d4d22106` | tools narrower than the hole, across its wall, past the outer wall and ending inside | the true volume within its bound |
 | `TestRe40c81e07165598d` | a cross hole cut after the pocket | the volume the hole removes without the pocket, `Verify` Sound |
+
+### 29.16 A coaxial bore whose tool runs past both ends
+
+Input class (`revolvebore.PrepareOverrun`): a `Cut` of the axial bore class whose tool ends are flush
+(`revolvebore.Prepare`: a full Revolve with a straight-sided meridian and a sloped wall, and a prism of lines, arcs or
+circles strictly inside the meridian's smallest radius, along the axis or against it), except that the tool runs strictly
+past both of the meridian's flat ends. A tool with an end on or short of one is not of this class: the mesh Boolean of a
+pair with one flush end moves a face, so it cannot be kept beside the record.
+Neither operand has been moved, and the levels of the tool cut off at the ends are floats. It is tried last before the
+mesh Boolean (`booleandispatch.BodyScaled`).
+
+The meridian lies between its two ends, so no point of the Revolve lies past them, and `A − T` equals `A − (T ∩ slab)`
+for the slab between the ends. The record is that of the flush tool. Both tool records of the `Candidate` are cut off at
+the ends: the result's walls are read from one, and a placed copy maps the other again.
+
+**Kept mesh Boolean.** The result sets `hooks.Partial`, so an operation that refuses the record reads the mesh Boolean of
+the pair, built on its first read. A selector resolves on that mesh as §29.15's does, and `Section` reads it. A later
+Boolean reads the record, as after a flush bore. A record that does not build is a miss, which leaves the pair to the
+mesh path.
+
+| Test | Fixture | Asserts |
+|---|---|---|
+| `TestRfebe7b8c87181f6e` | a D bore past both ends of a chamfered collar, along the axis and against it, and tools with an end flush or short | the flush record's volume, area and faces, the mesh's selections and section, and the mesh path for the rest |
