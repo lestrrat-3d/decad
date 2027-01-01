@@ -201,6 +201,7 @@ Ranked by how many ordinary machined or printed parts each gap stops end to end.
 | Tier B (conic, ellipse) or Tier C (unequal-weight NURBS) segment in any build | `ErrUnsupported` (R10) until spline P9 | `agent-docs/spline-design.md` §8 Table C |
 | Tier A chain with a cusp or a joint that doubles back | `ErrUnsupported` (R19) | `agent-docs/spline-design.md` §6.5 |
 | Modify ops over free-form walls | Refused per R3–R5, except the analytic-corner slice and the chamfer of a complete smooth outer cap loop of fit splines and lines | `agent-docs/spline-design.md` §4.1, `agent-docs/modify-design.md` Part R §8.5 |
+| A later modify op on a cap-loop chamfer body other than a `Chamfer` of further whole cap loops: `Fillet`, `Shell`, another edge, part of a loop, or a second distance on an end face that already holds one; part of one loop and another whole loop in one call (two calls build it, the part first) | `ErrUnsupported` (SX10; SX4 for the one call) | `agent-docs/modify-design.md` Part R §8.3.4 |
 | Chamfer of a free-form rim with a corner past 10°, a hole loop, an unequal setback, or a placed or already blended prism; a setback reaching the rim's radius of curvature | `ErrUnsupported` (`internal/brepmodify/freeform_rim.go`); the rim chamfer is held as a mesh, and of a prism with holes it is a Cut of a cutter at the pair's chord tolerance | `agent-docs/modify-design.md` Part R §8.5 |
 
 ## Sheets and surfaces

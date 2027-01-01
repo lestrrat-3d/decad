@@ -50,6 +50,13 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 	if pp, ok := b.Payload.(prismrecord.Payload); ok && pp.InsetBlend {
 		return Result{}, fmt.Errorf(`%w: a second blend on a rounded inset needs a new corner proof`, decaderr.ErrUnsupported)
 	}
+	// Further whole cap loops of a cap-loop chamfer join its bands (§8.3.4).
+	if cbp, ok := b.Payload.(capblend.Payload); ok && asym == nil {
+		setback := capblend.Setback{Dc: dmm, DcDelta: dDelta, Ds: dmm, DsDelta: dDelta}
+		if body, matched, err := capChamferAgain(ctx, env, b, cbp, modifyselect.DropSeamEdges(b, edges), setback); matched || err != nil {
+			return Result{Body: body}, err
+		}
+	}
 	// SX10: a capBlendPayload receiver is staged before the generic
 	// "not a prism" refusal, so the more specific reason leads.
 	if err := capblend.RequireNotReceiver(b.Payload, "chamfers"); err != nil {
