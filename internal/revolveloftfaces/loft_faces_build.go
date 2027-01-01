@@ -3,10 +3,12 @@ package revolveloftfaces
 import (
 	"context"
 	"fmt"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
+	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/loftface"
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -78,7 +80,7 @@ func BuildLoftFaces(ctx context.Context, env topo.Env, sections []LoftFacesSecti
 	for i, section := range sections {
 		boundSections[i] = BoundsSection{Ring: section.Ring, BaseMeshBound: section.Slice.Base.MeshBound}
 	}
-	mesh, err = ProveBounds(ctx, boundSections, source, embedding.Maps, embedding.JacobianSum, mesh, base)
+	mesh, ruled, err := ProveBounds(ctx, boundSections, source, embedding.Maps, embedding.JacobianSum, mesh, base)
 	if err != nil {
 		return nil, err
 	}
@@ -106,8 +108,49 @@ func BuildLoftFaces(ctx context.Context, env topo.Env, sections []LoftFacesSecti
 	if err != nil {
 		return nil, err
 	}
+	if err := readRuled(ctx, body, boundSections, mesh, ruled); err != nil {
+		return nil, err
+	}
 	body.HeldChecks = []*topo.HeldCheck{heldAudit(mesh.Verts, mesh.Tris, base.Tris[:len(sections[0].Ring)], len(sections)-1)}
 	return body, nil
+}
+
+// readRuled gives body the volume and centroid of the solid with the bilinear
+// patch on each wall cell in place of its two triangles. The change is exact
+// (proofbound.CellTwistVolume), and ruled.unruled bounds what that solid and the true
+// one disagree on. The reading is taken only where it lies inside the one body
+// states already.
+func readRuled(ctx context.Context, body *topo.Body, sections []BoundsSection, mesh facetedrecord.Payload, ruled ruledGap) error {
+	n := len(sections[0].Ring)
+	volume, moment := new(big.Rat), proofbound.RatV3{new(big.Rat), new(big.Rat), new(big.Rat)}
+	for i := range len(sections) - 1 {
+		for j := range n {
+			jn := (j + 1) % n
+			vLo, vHi, wLo, wHi := sections[i].Ring[j], sections[i].Ring[jn], sections[i+1].Ring[j], sections[i+1].Ring[jn]
+			v := proofbound.CellTwistVolume(vLo, vHi, wLo, wHi)
+			volume.Add(volume, v)
+			for axis, m := range proofbound.CellTwistMomentFromVolume(vLo, vHi, wLo, wHi, r3.Vec{}, v) {
+				moment[axis].Add(moment[axis], m)
+			}
+		}
+	}
+	// CellTwistVolume reads the cell's triangles in the turn (vLo, vHi, wHi).
+	if mesh.Tris[0][1] == n+mesh.Tris[0][0] {
+		volume.Neg(volume)
+		for _, m := range moment {
+			m.Neg(m)
+		}
+	}
+	for _, m := range moment {
+		m.Mul(m, big.NewRat(1, 24))
+	}
+	held := heldmass.Held{Verts: mesh.Verts, Tris: mesh.Tris}
+	r, ok, err := heldmass.Changed(ctx, held, volume, moment, new(big.Rat).SetFloat64(ruled.unruled), topo.BoxOf(mesh.Verts...).Grown(mesh.MeshBound))
+	if err != nil || !ok {
+		return err
+	}
+	heldmass.Inside(body, r, ruled.wide)
+	return nil
 }
 
 // heldAudit is the crossing audit of the assembled shell, which the build

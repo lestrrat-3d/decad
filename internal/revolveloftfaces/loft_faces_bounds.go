@@ -7,9 +7,11 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/loftface"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -84,19 +86,25 @@ func CapBounds(ctx context.Context, capMap loftface.Map, section BoundsSection,
 	return out, nil
 }
 
+// ruledGap is two bounds on a volume error. unruled is between the true solid and
+// the polygonal ruled one: the occupied-volume bound without the twist, whose
+// volume is known exactly. wide is between the true solid and the held mesh with
+// the source region counted whole.
+type ruledGap struct{ unruled, wide float64 }
+
 // ProveBounds composes source-region, projective parameter, ruled
 // wall, bilinear twist and held-station rounding bounds without replacing
 // the authenticated fitted source by sampled cap edges.
 func ProveBounds(ctx context.Context, sections []BoundsSection,
 	source *facetedrecord.PointSectionRecord, maps []loftface.Map, jacobianSum float64, mesh facetedrecord.Payload,
-	base facetedrecord.Payload) (facetedrecord.Payload, error) {
+	base facetedrecord.Payload) (facetedrecord.Payload, ruledGap, error) {
 	proofs := make([]facetedrecord.LoftFaceCapBounds, len(sections))
 	maxRound := 0.0
 	for i, section := range sections {
 		var err error
 		proofs[i], err = CapBounds(ctx, maps[i], section, source)
 		if err != nil {
-			return facetedrecord.Payload{}, fmt.Errorf("loft cap %d: %w", i, err)
+			return facetedrecord.Payload{}, ruledGap{}, fmt.Errorf("loft cap %d: %w", i, err)
 		}
 		maxRound = max(maxRound, proofs[i].StationRound)
 	}
@@ -107,7 +115,7 @@ func ProveBounds(ctx context.Context, sections []BoundsSection,
 		for j := range n {
 			if j%256 == 0 {
 				if err := ctx.Err(); err != nil {
-					return facetedrecord.Payload{}, err
+					return facetedrecord.Payload{}, ruledGap{}, err
 				}
 			}
 			jn := (j + 1) % n
@@ -142,14 +150,25 @@ func ProveBounds(ctx context.Context, sections []BoundsSection,
 	// matched-departure leg may also charge this rounding; duplication is safe.
 	roundArea, err := proofbound.PerturbedAreaUpperContext(ctx, mesh.Verts, mesh.Tris, maxRound)
 	if err != nil {
-		return facetedrecord.Payload{}, err
+		return facetedrecord.Payload{}, ruledGap{}, err
 	}
 	roundSweep := proofbound.SweptVolumeAllow(maxRound, roundArea)
 	sourceRegion := proofbound.ProductUpper(source.SourceAreaDelta, jacobianSum)
+	wide := proofbound.AbsSumUpper(sourceRegion, wallLeg, twistVolume, roundSweep)
+	gaps, byCell := readCellGaps(sections, source, maps, proofs, jacobianSum)
+	if byCell {
+		region := gaps.rest
+		for _, c := range gaps.cells {
+			region = proofbound.AbsSumUpper(region, c.region)
+		}
+		if byCell = region < sourceRegion; byCell {
+			sourceRegion = region
+		}
+	}
 	volumeGap := proofbound.AbsSumUpper(sourceRegion, wallLeg, twistVolume, roundSweep)
 	baseArea, err := proofbound.PerturbedAreaUpperContext(ctx, base.Verts, base.Tris, base.MeshBound)
 	if err != nil {
-		return facetedrecord.Payload{}, err
+		return facetedrecord.Payload{}, ruledGap{}, err
 	}
 	baseArea = proofbound.AbsSumUpper(baseArea, base.AreaSlack)
 	endCapArea := 0.0
@@ -159,21 +178,64 @@ func ProveBounds(ctx context.Context, sections []BoundsSection,
 	}
 	heldArea, err := proofbound.PerturbedAreaUpperContext(ctx, mesh.Verts, mesh.Tris, 0)
 	if err != nil {
-		return facetedrecord.Payload{}, err
+		return facetedrecord.Payload{}, ruledGap{}, err
 	}
 	areaSlack := proofbound.AbsSumUpper(trueWallArea, endCapArea, heldArea)
 	if proofbound.IsNonFinite(meshBound) || proofbound.IsNonFinite(volumeGap) ||
 		proofbound.IsNonFinite(areaSlack) {
-		return facetedrecord.Payload{}, fmt.Errorf("%w: face-fed loft proof has no finite bounds", decaderr.ErrUnsupported)
+		return facetedrecord.Payload{}, ruledGap{}, fmt.Errorf("%w: face-fed loft proof has no finite bounds", decaderr.ErrUnsupported)
 	}
 	mesh.VertexBound = make([]float64, len(mesh.Verts))
 	for i := range mesh.VertexBound {
 		mesh.VertexBound[i] = meshBound
 	}
-	mesh.MeshBound = meshBound
 	mesh.VolSymDiff = volumeGap
+	if byCell {
+		chargeCells(&mesh, sections, gaps, proofbound.AbsSumUpper(gaps.rest, wallLeg, roundSweep), meshBound)
+		if own := ownAreaGap(mesh, gaps, len(sections), n, maxRound); own < areaSlack {
+			areaSlack, mesh.BordersInSlack = own, true
+		}
+		meshBound = facetproof.FacetBoundMax(mesh.Tris, mesh.VertexBound)
+	}
+	mesh.MeshBound = meshBound
 	mesh.AreaSlack = areaSlack
 	mesh.DPair = facetedrecord.SourceDiameterUpper(mesh.Verts, meshBound)
 	mesh.ContactAudited = true
-	return mesh, nil
+	return mesh, ruledGap{unruled: proofbound.AbsSumUpper(sourceRegion, wallLeg, roundSweep), wide: wide}, nil
+}
+
+// chargeCells gives each vertex the largest bound of the cells it is a corner
+// of, in place of whole, and says at which cell the volume error lies. rest is
+// the part of it that has no place.
+func chargeCells(mesh *facetedrecord.Payload, sections []BoundsSection, gaps cellGaps, rest, whole float64) {
+	n := len(sections[0].Ring)
+	clear(mesh.VertexBound)
+	errorCells := make([]topo.ErrorCell, 0, len(gaps.cells))
+	for k, c := range gaps.cells {
+		i, j := k/n, k%n
+		jn := (j + 1) % n
+		vLo, vHi, wLo, wHi := sections[i].Ring[j], sections[i].Ring[jn], sections[i+1].Ring[j], sections[i+1].Ring[jn]
+		bound := min(whole, proofbound.AbsSumUpper(c.leave, proofbound.CellTwistOffsetUpper(vLo, vHi, wLo, wHi)))
+		for _, v := range [4]int{i*n + j, i*n + jn, (i+1)*n + j, (i+1)*n + jn} {
+			mesh.VertexBound[v] = max(mesh.VertexBound[v], bound)
+		}
+		if volume := proofbound.AbsSumUpper(c.region, proofbound.CellTwistVolumeAllow(vLo, vHi, wLo, wHi)); volume > 0 {
+			errorCells = append(errorCells, topo.ErrorCell{Box: topo.BoxOf(vLo, vHi, wLo, wHi).Grown(bound), Volume: volume})
+		}
+	}
+	mesh.Located = topo.NewLocatedError(mesh.Verts, mesh.Tris, mesh.VolSymDiff, errorCells, rest)
+}
+
+// ownAreaGap bounds how far the area of the true body is from that of its held
+// mesh: each wall cell and each end cap is compared whole with its own two
+// triangles or its own fill. It is +Inf where a cell has no such figure.
+func ownAreaGap(mesh facetedrecord.Payload, gaps cellGaps, sections, n int, round float64) float64 {
+	out := gaps.caps
+	for _, c := range gaps.cells {
+		out = proofbound.AbsSumUpper(out, c.wall)
+	}
+	for _, t := range mesh.Tris[2*n*(sections-1):] {
+		out = proofbound.AbsSumUpper(out, proofbound.PerturbedTriangleAreaAllow(mesh.Verts[t[0]], mesh.Verts[t[1]], mesh.Verts[t[2]], round))
+	}
+	return out
 }

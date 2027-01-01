@@ -100,9 +100,24 @@ func Boolean(ctx context.Context, sources []Source, result Held, near, round flo
 
 // whole is Boolean for a result that keeps no Source: an Intersect.
 func whole(ctx context.Context, result Held, near, round float64, box topo.Box) (Reading, bool, error) {
-	volume, moment, err := integrate(proofbound.NewWorkBudget(ctx), result)
-	if err != nil || volume.Sign() <= 0 {
+	return Changed(ctx, result, new(big.Rat), [3]*big.Rat{new(big.Rat), new(big.Rat), new(big.Rat)},
+		new(big.Rat).Add(proof.FloatRat(near), proof.FloatRat(round)), box)
+}
+
+// Changed reads the solid whose volume and first moment about the origin are
+// exactly those of held plus dv and dm, within a further error volume of slack.
+// box holds the error. ok is false when no finite reading follows.
+func Changed(ctx context.Context, held Held, dv *big.Rat, dm [3]*big.Rat, slack *big.Rat, box topo.Box) (Reading, bool, error) {
+	volume, moment, err := integrate(proofbound.NewWorkBudget(ctx), held)
+	if err != nil {
 		return Reading{}, false, err
+	}
+	volume.Add(volume, dv)
+	for i := range moment {
+		moment[i].Add(moment[i], dm[i])
+	}
+	if volume.Sign() <= 0 {
+		return Reading{}, false, nil
 	}
 	var about [3]*big.Rat
 	for i := range about {
@@ -112,7 +127,6 @@ func whole(ctx context.Context, result Held, near, round float64, box topo.Box) 
 		}
 	}
 	shift(moment, volume, about)
-	slack := new(big.Rat).Add(proof.FloatRat(near), proof.FloatRat(round))
 	return read(volume, slack, moment, new(big.Rat).Mul(slack, farthest(about, box.Lo, box.Hi)), about)
 }
 
@@ -283,6 +297,22 @@ func Tighter(body *topo.Body, r Reading) error {
 		body.Centroid = c
 	}
 	return nil
+}
+
+// Inside is Tighter for a reading r that corrects the value body states. It takes the volume only where r's interval
+// lies within wide of the stated value, and the centroid only where r's ball lies inside the stated one.
+func Inside(body *topo.Body, r Reading, wide float64) {
+	v, held := r.Volume, body.Volume
+	move := new(big.Rat).Sub(proof.FloatRat(v.Value.Base()), proof.FloatRat(held.Value.Base()))
+	move.Abs(move).Add(move, proof.FloatRat(v.Bound.Base()))
+	if v.Bound.Base() < gain*held.Bound.Base() && move.Cmp(proof.FloatRat(wide)) <= 0 {
+		body.Volume = v
+	}
+	c, own := r.Centroid, body.Centroid
+	away := proofbound.AbsSumUpper(proofbound.DvLenUpper(proofbound.HeldDelta(c.Value, own.Value)), c.Bound.Base())
+	if c.Bound.Base() < gain*own.Bound.Base() && away <= own.Bound.Base() {
+		body.Centroid = c
+	}
 }
 
 // TighterArea replaces the surface area of body by area where area's bound is smaller by the factor gain. Two intervals
