@@ -14,20 +14,20 @@
 # Shard totals at the last measurement:
 #   shard 0:    156.82s over 13 tests
 #   shard 1:    224.39s over 42 tests
-#   shard 2:    231.90s over 45 tests
+#   shard 2:    216.40s over 44 tests
 #   shard 3:    111.20s over 69 tests
 #   shard 4:    216.28s over 75 tests
 #   shard 5:    218.93s over 45 tests
-#   shard 6:    197.49s over 43 tests
+#   shard 6:    142.49s over 42 tests
 #   shard 7:    146.35s over 40 tests
-#   shard 8:    211.82s over 50 tests
-#   shard 9:    157.27s over 50 tests
-#   shard 10:    197.97s over 47 tests
-#   shard 11:    212.18s over 43 tests
-#   shard 12:    185.26s over 38 tests
+#   shard 8:    231.82s over 51 tests
+#   shard 9:    172.77s over 51 tests
+#   shard 10:    252.97s over 48 tests
+#   shard 11:    192.18s over 42 tests
+#   shard 12:    303.26s over 39 tests
 #   shard 13:    177.19s over 55 tests
 #   shard 14:    185.74s over 50 tests
-#   shard 15:    115.33s over 93 tests
+#   shard 15:    115.28s over 92 tests
 #
 0	34.00	TestR5897eba4961a8223
 0	33.08	TestR81ed329bc3e7bafb
@@ -254,7 +254,7 @@
 5	0.01	TestCIReb992e480e640ef7
 5	0.01	TestR5e0609e3471c8c4e
 5	1.00	TestR4c67cb376f5a4d15
-2	15.50	TestRd79ba3f8d5b98c21
+9	15.50	TestRd79ba3f8d5b98c21
 5	0.10	TestR967fc8196d7d44de
 5	0.03	TestR99cf0c37c3f0a4a3
 5	0.70	TestR5ef83867f617f145
@@ -283,7 +283,7 @@
 5	0.01	TestR043d45eab2628c51
 5	12.40	TestRfc52ba4bc3d73f89
 5	0.60	TestR0532ec7741a7afc4
-6	55.00	TestRc072113d33d71d1a
+10	55.00	TestRc072113d33d71d1a
 6	7.09	TestR6caa1d333180de82
 6	0.16	TestR2afdd0e39a184ec4
 6	0.01	TestR4778cb416d00739a
@@ -486,7 +486,7 @@
 10	0.30	TestRb314888062653a27
 10	0.10	TestR582148290364bb79
 10	0.20	TestRa54cda168a8b6cec
-11	20.00	TestRd93c8edbb2588a5b
+8	20.00	TestRd93c8edbb2588a5b
 2	8.44	TestRfae3b43acea523c1
 5	0.18	TestR17ebb869870e069d
 0	2.47	TestR082659e6082db540
@@ -834,5 +834,5 @@
 15	0.68	TestR28c8f9f6577773e4
 15	0.04	TestR8d409ad68f290562
 15	0.10	TestRfb2d8717030344a4
-15	0.05	TestR6ad7ae9bfbea8f4b
+12	118.00	TestR6ad7ae9bfbea8f4b
 15	0.02	TestRa8278ac0459b2508
