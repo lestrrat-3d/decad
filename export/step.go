@@ -181,6 +181,11 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 				return stepPlan{}, err
 			}
 		}
+		if analytic {
+			if err := writtenWithin(body, tol); err != nil {
+				return stepPlan{}, err
+			}
+		}
 		return stepPlan{sheet: true, analytic: analytic, stated: analytic && allKeepStated(body), cylinders: cylinders, vertices: vertices, triangles: triangles,
 			components: groups, sheetFaces: faceGroups, sheetClosed: closed}, nil
 	}
@@ -192,7 +197,7 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 		return stepPlan{}, err
 	}
 	if !forceFaceted && level == decad.VerifyNone {
-		if plan, ok, err := planStandInSTEP(ctx, body); ok || err != nil {
+		if plan, ok, err := planStandInSTEP(ctx, body, tol); ok || err != nil {
 			return plan, err
 		}
 	}
@@ -216,6 +221,12 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 			}
 			analytic = analytic && edgesPaired(body)
 			stated = analytic && allKeepStated(body)
+		}
+	}
+	// A closed single face has no vertex and no edge to check.
+	if analytic && closed == nil {
+		if err := writtenWithin(body, tol); err != nil {
+			return stepPlan{}, err
 		}
 	}
 	if analytic && level == decad.VerifyNone {
@@ -263,17 +274,64 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 
 // planStandInSTEP plans the faces of the exact body that stands in for body's mesh (agent-docs/step-export-design.md
 // §9). ok=false is a miss, and body is then planned as it is: only a context error is returned.
-func planStandInSTEP(ctx context.Context, body *decad.Body) (stepPlan, bool, error) {
+func planStandInSTEP(ctx context.Context, body *decad.Body, tol units.Value) (stepPlan, bool, error) {
 	v, ok, err := closedstep.StandIn(ctx, body)
 	exact, isBody := v.(*decad.Body)
 	if err != nil || !ok || !isBody || !lumpsHaveOneOuterShell(exact) {
 		return stepPlan{}, false, ctx.Err()
 	}
 	cylinders, analytic, err := admitAnalyticSTEP(ctx, exact)
-	if err != nil || !analytic || !edgesPaired(exact) {
+	if err != nil || !analytic || !edgesPaired(exact) || writtenWithin(exact, tol) != nil {
 		return stepPlan{}, false, ctx.Err()
 	}
 	return stepPlan{analytic: true, stated: allKeepStated(exact), cylinders: cylinders, standIn: exact}, true, nil
+}
+
+// writtenWithin refuses a tol that the vertices and circles the analytic arm writes for body do not keep: a vertex
+// whose [decad.Vertex] bound is above tol, or a circle or arc edge with an end farther than tol from the circle written
+// for it. It only refuses (agent-docs/step-export-design.md, tolerance).
+func writtenWithin(body *decad.Body, tol units.Value) error {
+	limit, err := tol.In(units.Millimeter)
+	if err != nil {
+		return err
+	}
+	for _, v := range body.Vertices() {
+		bound := v.Position().Bound
+		worst, err := bound.In(units.Millimeter)
+		if err != nil {
+			return err
+		}
+		if worst > limit {
+			return fmt.Errorf("export: STEP: %w: requested tolerance %s is below a vertex bound of %s; retry with a tolerance of at least %s",
+				decad.ErrUnsupported, tol, bound, bound)
+		}
+	}
+	for _, edge := range body.Edges() {
+		var center, axis r3.Vec
+		var radius units.Value
+		switch curve := edge.Curve().(type) {
+		case decad.Circle3:
+			center, axis, radius = curve.Center, curve.Axis, curve.Radius
+		case decad.Arc3:
+			center, axis, radius = curve.Center, curve.Axis, curve.Radius
+		default:
+			continue
+		}
+		r, err := radius.In(units.Millimeter)
+		if err != nil {
+			return err
+		}
+		for _, v := range []*decad.Vertex{edge.Start(), edge.End()} {
+			from := v.Position().Value.Sub(center)
+			along := from.Dot(axis)
+			off := math.Hypot(from.Sub(axis.Scale(along)).Len()-r, along)
+			if off > limit {
+				return fmt.Errorf("export: STEP: %w: a vertex lies %s from its circle, above the requested tolerance %s",
+					decad.ErrUnsupported, units.Millimeters(off), tol)
+			}
+		}
+	}
+	return nil
 }
 
 // stepVerification is the level the writer asks the body's mesh at. The writer
@@ -626,6 +684,8 @@ func (b *fileBuilder) addSolid(name string, outer []step.Reference, voids [][]st
 // A faceted solid with one closed outer shell uses a compact FACETED_BREP,
 // unless a facet edge is shorter than 1e-7 mm: the file then holds the same
 // facets as NewSTEPFile writes them.
+// A file with analytic surfaces is refused with decad.ErrUnsupported where a vertex bound, or the distance from an end
+// of a circle or arc to the circle written for it, is above tol.
 // Geometry and references are built before the writer is touched. Invalid
 // header data also leaves the writer untouched. An I/O error may leave a
 // partial file. ctx, w, and body must not be nil.

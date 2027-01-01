@@ -68,7 +68,7 @@ Every successful mesh MUST satisfy all rows, at every level:
 |---|---|
 | **Geometry** | `Triangles` index `Vertices`; every triangle has positive area; on a `BodySolid`, every directed edge is matched by its reverse and every audited vertex link is one connected cycle; on a `BodySheet`, every component is a consistently oriented 2-manifold WITH BOUNDARY (§1.2); the winding is consistent across every shared edge and outward under the construction's own convention (§4) |
 | **Deviation** | `Bound` is a two-sided boundary bound: every point of the analytic boundary is within `Bound` of the mesh, and every point of the mesh is within `Bound` of the analytic boundary |
-| **Tolerance** | The chording component is `<= tol`; `Bound` also includes inherited payload displacement, so it can exceed `tol` |
+| **Tolerance** | The chording component is `<= tol`; `Bound` also includes inherited payload displacement and vertex rounding, so it can exceed `tol`. The mesh reports that `Bound` and is not refused for it |
 | **Provenance** | `len(SourceFaces()) == len(Triangles())`; entry `i` is the live body face whose patch triangle `i` approximates |
 | **Sharing** | Two facets meeting along one analytic edge reuse the same vertex indices; coincident coordinates in separately allocated vertices do not satisfy this rule |
 | **Determinism** | Equal payload + equal tolerance + equal level → equal vertex order, triangle order, source-face order, and export bytes. The level changes which proofs are published, NEVER a vertex, an index or an order: a `VerifyNone` mesh and a `VerifyAll` mesh of one body at one tolerance are vertex- and index-identical |
