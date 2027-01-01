@@ -199,17 +199,16 @@ func (p Payload) cutStraight(ctx context.Context, tool *topo.Body, k prismrecord
 
 // renamed names the faces of next, the prism less a straight tool whose outer loop in the prism's frame is loop. backwards
 // says that loop runs against the tool's own order. Each segment of next is a whole segment of the prism or of the tool, or
-// a line that is a piece of one, as where a notch splits an edge of the outline.
+// a line that is a piece of one, as where a notch splits an edge of the outline. The prism's segments are asked first.
 func (p Payload) renamed(next prismrecord.Payload, loop sectionrecord.LoopRecord, tool *topo.Body, backwards bool) (map[string]Names, bool) {
 	old, now := loopsOf(p.Prism.Profile), loopsOf(next.Profile)
 	if !classbgeom.NaturalRecord(old) || !classbgeom.NaturalRecord(now) {
 		return nil, false
 	}
-	var from sources
-	from.whole = make(map[[7]float64]Names)
+	walled, cut := newSources(), newSources()
 	for l, loop := range old {
 		for s, seg := range loop.Segments {
-			if names, named := p.Names[fmt.Sprintf("side(%d,%d)", l, s)]; !named || !from.add(seg, names) {
+			if names, named := p.Names[fmt.Sprintf("side(%d,%d)", l, s)]; !named || !walled.add(seg, names) {
 				return nil, false
 			}
 		}
@@ -220,15 +219,20 @@ func (p Payload) renamed(next prismrecord.Payload, loop sectionrecord.LoopRecord
 			s = len(loop.Segments) - 1 - s
 		}
 		wall := walls[fmt.Sprintf("side(0,%d)", s)]
-		if wall == nil || !from.add(seg, namesOf(wall)) {
+		if wall == nil || walled.has(seg) || !cut.add(seg, namesOf(wall)) {
 			return nil, false
 		}
 	}
 	out := map[string]Names{caps[0]: p.Names[caps[0]], caps[1]: p.Names[caps[1]]}
 	for l, loop := range now {
 		for s, seg := range loop.Segments {
-			names, found := from.of(seg)
-			if !found {
+			// A segment on a wall of the prism is that wall: the prism has material on one side of it alone, so the tool
+			// can leave nothing of its own there.
+			names, found := walled.of(seg)
+			if found == 0 {
+				names, found = cut.of(seg)
+			}
+			if found != 1 {
 				return nil, false
 			}
 			out[fmt.Sprintf("side(%d,%d)", l, s)] = names
@@ -237,44 +241,49 @@ func (p Payload) renamed(next prismrecord.Payload, loop sectionrecord.LoopRecord
 	return out, true
 }
 
-// sources are the named segments that a straight cut's section is made of.
+// sources are the named segments of one operand of a straight cut.
 type sources struct {
 	whole map[[7]float64]Names
 	lines []sectionrecord.LineSeg
 }
 
+func newSources() sources { return sources{whole: make(map[[7]float64]Names)} }
+
+// has reports whether a segment with seg's key is recorded.
+func (f sources) has(seg sectionrecord.CurveSegment) bool {
+	_, ok := f.whole[keyOf(seg)]
+	return ok
+}
+
 // add records seg under names, and reports false where a segment of the same key is there already.
 func (f *sources) add(seg sectionrecord.CurveSegment, names Names) bool {
-	key := keyOf(seg)
-	if _, twice := f.whole[key]; twice {
+	if f.has(seg) {
 		return false
 	}
-	f.whole[key] = names
+	f.whole[keyOf(seg)] = names
 	if line, ok := seg.(sectionrecord.LineSeg); ok {
 		f.lines = append(f.lines, line)
 	}
 	return true
 }
 
-// of returns the names of seg: those of the segment with its ends, or else those of the one line that seg is a piece of.
-// ok is false for a segment with no source and for a piece of two lines.
-func (f sources) of(seg sectionrecord.CurveSegment) (Names, bool) {
-	if names, ok := f.whole[keyOf(seg)]; ok {
-		return names, true
-	}
+// of returns the names of the segment that seg is, or is a piece of, and how many there are: for a line, every recorded line
+// that holds it, and for an arc or a circle, the one with its ends and centre. The names are good only where found is 1.
+func (f sources) of(seg sectionrecord.CurveSegment) (names Names, found int) {
 	piece, ok := seg.(sectionrecord.LineSeg)
 	if !ok {
-		return Names{}, false
+		if names, ok = f.whole[keyOf(seg)]; ok {
+			found = 1
+		}
+		return names, found
 	}
-	var names Names
-	found := 0
 	for _, line := range f.lines {
 		if liesOn(piece.Start, line) && liesOn(piece.End, line) {
 			names = f.whole[keyOf(line)]
 			found++
 		}
 	}
-	return names, found == 1
+	return names, found
 }
 
 // liesOn reports whether q lies on line, ends included, by exact arithmetic on the recorded coordinates.
