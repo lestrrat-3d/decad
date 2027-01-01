@@ -627,6 +627,64 @@ func (l *chamferLoop) lineBound(i int) (float64, bool) {
 	return 4*off + 4*surfaceRound(ends[0], ends[1].Sub(ends[0]).Len()), len(e.Faces) == 2
 }
 
+// straightBound bounds how far verts, the corners of a cutter of a loop of lines alone, lie from the true cutter's: no
+// chord stands for an arc, so a corner is off by its own rounding and by how far the loop's edges lie from their true
+// places, each grown by the mitre beside a short segment and by the sharpest corner it meets (wallsSettled). d is the
+// setback and over the cutter's overshoot. It reports false where an edge states no bound, and for a loop squareAndTurning
+// does not take.
+func (l *chamferLoop) straightBound(verts []r3.Vec, d, over float64) (float64, bool) {
+	if !l.squareAndTurning() {
+		return 0, false
+	}
+	round := placeRound(verts, l.origin, 0, 0)
+	bound := 0.0
+	for i, s := range l.segs {
+		edge, ok := l.lineBound(i)
+		if !ok {
+			return 0, false
+		}
+		b := proofbound.AbsSumUpper(edge, round)
+		bound = max(bound, 4*b*(1+2*maxMitre*(d+over)/s.p0.dist(s.p1))/l.cornerSine(i))
+	}
+	return bound, !math.IsInf(bound, 0) && !math.IsNaN(bound)
+}
+
+// minStraightTurn is the least sine of the turn between neighbouring segments that straightBound takes.
+const minStraightTurn = 1e-3
+
+// squareAndTurning reports whether the stored axes put every wall of the loop exactly square to the face, and every corner
+// turns by a sine of at least minStraightTurn. Both bevels then move by the same offset, and their crossing is well
+// placed. Where two segments nearly run on one line, a wall that leans only by a rounding (isNormalTo) offsets its
+// bevel differently, and the crossing moves by that difference over the turn.
+func (l *chamferLoop) squareAndTurning() bool {
+	if len(l.edges) != len(l.segs) || l.face == nil {
+		return false
+	}
+	capPlane, ok := l.face.Surface.(surfacegeom.Plane)
+	if !ok {
+		return false
+	}
+	// Frame.N is a rounded cross product, so each normal is formed exactly from the stored axes.
+	normal := func(f r3.Frame) proof.DyV3 { return proof.DvCross(proof.DyVec(f.U()), proof.DyVec(f.V())) }
+	up := normal(capPlane.Frame)
+	for i, s := range l.segs {
+		next := l.segs[(i+1)%len(l.segs)]
+		if s.wall.held != nil || !(math.Abs(s.p1.sub(s.p0).unit().cross(next.p1.sub(next.p0).unit())) >= minStraightTurn) {
+			return false
+		}
+		for _, f := range l.edges[i].Faces {
+			if f == l.face {
+				continue
+			}
+			wall, ok := f.Surface.(surfacegeom.Plane)
+			if !ok || !proof.DvDot(normal(wall.Frame), up).IsZero() {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // bevelPlanes reads the planes of the flat bevels among the split faces of the cutter solid built from rims,
 // and marks those faces flat.
 func bevelPlanes(solid *topo.Body, rims MeshRims) []topo.SplitPlane {

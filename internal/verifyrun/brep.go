@@ -137,6 +137,8 @@ func brepMinRadius(b *topo.Body, bp breprecord.Payload) (radiusOutcome, bool) {
 		}
 	}
 	fillets := make([]radiussurvey.BrepFilletRadius, 0, len(bp.LoopBands))
+	// The largest defect of the maps that place the faces a radius is read from.
+	defect := 0.0
 	// A boss or pocket shell's band adds no radius. Its patches keep distance
 	// t from a source edge the cavity wraps: the boss's root edge, or the
 	// blind pocket's floor edges and corners and the counterbore's shoulder
@@ -147,8 +149,12 @@ func brepMinRadius(b *topo.Body, bp breprecord.Payload) (radiusOutcome, bool) {
 	// axis, so it curves the convex way around the axis too.
 	for _, band := range bp.LoopBands {
 		if band.Kind == breprecord.BandFillet && band.Sigma > 0 {
-			// The tag's Minor or Radius, which a placement leaves unchanged,
+			// The tag's Minor or Radius, which a rigid placement leaves unchanged,
 			// within the radius's unit conversion.
+			if band.Face < 0 || band.Face >= len(bp.Faces) {
+				return radiusOutcome{}, false
+			}
+			defect = max(defect, proofbound.PlacementDefect(bp.Faces[band.Face].Frame, bp.Xform))
 			fillets = append(fillets, radiussurvey.BrepFilletRadius{
 				Radius: band.Setback.Dc, Bound: band.RadiusDelta(),
 			})
@@ -158,9 +164,10 @@ func brepMinRadius(b *topo.Body, bp breprecord.Payload) (radiusOutcome, bool) {
 	for _, f := range bp.Faces {
 		if !f.Planar() {
 			walls = append(walls, f.Wall)
+			defect = max(defect, proofbound.PlacementDefect(f.Frame, bp.Xform))
 		}
 	}
-	reading := radiussurvey.Brep(walls, fillets, bp.SectionDelta())
+	reading := radiussurvey.Brep(walls, fillets, bp.SectionDelta(), defect)
 	return radiusOutcome{reading: reading.Reading, bound: reading.Bound, ok: reading.OK}, reading.OK
 }
 
