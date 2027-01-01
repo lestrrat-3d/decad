@@ -4842,11 +4842,14 @@ The symmetric `Chamfer` of all twelve outer edges of a box is §4.3d's record
 with no other edge selected. P1, the box with one through-y bore, a plate of
 many holes and the bare box are cases of it.
 
-**Corner shape.** Six inset box planes and twelve six-sided bevel planes meet
-at eight shared three-plane corners, each halfway along every setback from
-the box corner. The body is the box cut by the twelve bevel half spaces and
-by nothing else, so no face appears that the request did not name, and a box
-with holes gets the corner of the bare box. Chamfering the lateral edges first
+**Corner shape.** Six inset box planes, twelve rectangular bevels and eight
+corner triangles close the body. At each box corner the chamfer lines of each
+two of its three edges meet in one point on their common face, `d` from the
+corner along both axes, and the triangle is the flat face through those three
+points, as other CAD kernels build it. The body is the box cut by the twelve
+bevel half spaces and the eight corner half spaces `a + b + c ≥ 2d`, over the
+distances to the corner's three sides, and by nothing else, so a box with
+holes gets the corner of the bare box. Chamfering the lateral edges first
 and the cap loops second would put a fourth bevel on each slanted wall and a
 different volume, so the record builds all twelve cuts at once.
 
@@ -4891,15 +4894,15 @@ box may be of any class the record holds.
 The record gains one element, `Payload.BoxBevel` (`breprecord.BoxBevel`): the
 box, the setback `d` and the six faces on its planes. Each of those faces has
 its outer loop moved in by `d`, and twelve flat bevels close the gap. At a box
-corner three bevels meet in the one point `d/2` inside it along each axis, the
-corner §4.3b builds, so the box loses `2d²(Lx + Ly + Lz) − 6d³`. The bevels are
-faces of the body, with roles `chamfer(axis,side,side)`, and no face of the
-record. The other selected edges then take route E or route L over that record,
+corner stands the triangle §4.3b builds, so the box loses
+`2d²(Lx + Ly + Lz) − (16/3)d³`. The bevels and triangles are faces of the body,
+with roles `chamfer(axis,side,side)` and `chamferCorner(side,side,side)`, and no
+face of the record. The other selected edges then take route E or route L over that record,
 as they would on the receiver.
 
 | Refusal | Condition |
 |---|---|
-| "not exactly representable" | `l ± d` or `l ± d/2` is no float for a box level `l` |
+| "not exactly representable" | `l ± d` is no float for a box level `l` |
 | "needs an exact millimetre setback" | the setback's unit conversion rounds |
 | "reaches outside the box" | a face of the record leaves the box, such as a boss on one of its sides |
 | "reaches the chamfer of the box's outer edges" | the clearance rule below fails |
@@ -4910,11 +4913,13 @@ and every loop band, the box around it has one distance to the nearer side
 along each axis, and each two of those distances MUST add to more than `d`,
 rounded against the claim (`BoxBevel.clear`, run by every build). A mouth that is
 clear on its own face does not give this: a cavity wider below its mouth can
-still reach an upright bevel. The rule is linear in the distances, so a band
-between two clear contours is clear too.
+still reach an upright bevel. At a corner with a triangle the three distances to
+that corner's sides MUST also add to more than `2d` ("reaches the chamfer of a
+corner of the box"). Both rules are linear in the distances, so a band between
+two clear contours is clear too.
 
-**Mesh.** Each bevel is fanned over its six corners, which are the record's
-own, so it adds no chord term to any bound. The twelve bevels and the six sides
+**Mesh.** Each bevel and triangle is fanned over its corners, which are the
+record's own, so it adds no chord term to any bound. They and the six sides
 bound a convex body, and by the clearance rule everything else lies inside
 that body and meets its boundary only in the inner loops of the six sides. A
 chord between two such points stays inside, so no inner facet meets a bevel.
@@ -4935,10 +4940,10 @@ The result is the box cut by one half space per selected edge:
 | none | the sharp corner stays |
 | one | the box face across that edge loses the corner along the bevel's end |
 | two | the two bevels meet in a mitre line from the third, sharp edge to their common face |
-| three | the three bevels meet in one point, as in §4.3d |
+| three | a flat triangle cuts the corner off and each bevel ends on one of its sides, as in §4.3d |
 
-Every face is flat and every corner is a sum or difference of a box level and
-`d` or `d/2`, so the body carries no displacement. Exactness, clearance and mesh
+Every face is flat and every vertex is a box level or its sum or difference with
+`d`, so the body carries no displacement. Exactness, clearance and mesh
 rules are §4.3d's. The clearance rule applies all three axis pairs, whichever
 edges are chamfered. A record this route cannot build keeps the refusal of the
 earlier routes.
@@ -4948,7 +4953,9 @@ routes refuse takes the retained edge blend on the body's faceted view
 (Part T T3). `Shell` refuses the body as it refuses every bevelled box.
 
 **Plane.** A bevel's plane is a wall's: it takes its directions from the recorded line and the box axis it runs along,
-never from placed corners, which are rounded, and carries the wall record that bounds `Face.NormalAt`.
+never from placed corners, which are rounded, and carries the wall record that bounds `Face.NormalAt`. A corner
+triangle's tag is built from placed corners, so its record charges the angle between the tag's normal and the exact
+cross product of the triangle's sides, and the undercut survey allows the pull the same turn.
 
 A consumer reads the bevels as Table DG states for a route L body, except that
 their normals are exact directions (`Payload.BevelPulls`) and they add no radius,
@@ -5062,7 +5069,7 @@ gate (a corner or edge length within 4r refuses) stay.
 | **BG3** | rectangular-boss shell (§3.1a) | `brepPayload` with `bossShell`, `stack` nil | ordinary faces plus four cylinder patches and four ellipse seams; the closed arm groups the cavity as one void shell | `face(k)` / `wall(k)`; the patches carry `filletLoop` roles |
 | **BG4** | circular-boss shell (§3.1c) | `brepPayload` with `bossShell`, `stack` nil | ordinary faces plus one whole-turn torus patch for each boss | `face(k)` / `wall(k)`; the patch carries a `filletLoop` role |
 | **BG6** | coaxial counterbore shell (§3.1e) | `brepPayload` with `pocketShell`, `stack` nil | retained source faces, two cavity linings and floors, two opening rims, one whole-turn torus patch | `face(k)` / `wall(k)`; the patch carries a `filletLoop` role |
-| **BG7** | box outer-edge chamfer, all twelve alone or with other edges (§4.3b, §4.3d), or fewer (§4.3e) | `brepPayload` with `boxBevel`, and `loopBands` for the other loops | the rewritten record's faces, the band patches and one bevel per chamfered box edge | `face(k)` / `wall(k)`; each bevel `chamfer(axis,side,side)` |
+| **BG7** | box outer-edge chamfer, all twelve alone or with other edges (§4.3b, §4.3d), or fewer (§4.3e) | `brepPayload` with `boxBevel`, and `loopBands` for the other loops | the rewritten record's faces, the band patches, one bevel per chamfered box edge and one triangle per corner of three | `face(k)` / `wall(k)`; each bevel `chamfer(axis,side,side)`, each triangle `chamferCorner(side,side,side)` |
 
 A BG1 result is an ordinary brep: general-boolean §4.5 reads it unchanged.
 A BG2 result is a brep whose body carries extra faces, and each consumer

@@ -86,7 +86,7 @@ func brepUndercuts(budget *proofbound.WorkBudget, b *topo.Body, bp breprecord.Pa
 		if face == nil {
 			return undercutOutcome{}
 		}
-		bevel.Face.Allow = allow
+		bevel.Face.Allow = proofbound.AbsSumUpper(allow, bevel.Turn)
 		verdict, ok := brepgeom.PullDecision(bevel.Face, pull, work)
 		if !breprecord.ListVerdict(&faces, &undecided, face, verdict, ok) {
 			return undercutOutcome{}

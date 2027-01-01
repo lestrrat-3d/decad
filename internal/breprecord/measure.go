@@ -208,14 +208,10 @@ func analyticWalks(ctx context.Context, profile momentinput.Profile, reads *Walk
 	return walks
 }
 
-// extentItems counts the record's faces, its loop bands and the prisms over a
-// bevelled box's own corners.
+// extentItems counts the record's faces and its loop bands. A bevelled box's
+// bevels and corner triangles have no corner that its faces do not hold.
 func (bp Payload) extentItems() int {
-	n := len(bp.Faces) + len(bp.LoopBands)
-	if bp.BoxBevel != nil {
-		n += len(bp.BoxBevel.tipViews(bp))
-	}
-	return n
+	return len(bp.Faces) + len(bp.LoopBands)
 }
 
 // ExtentAt adapts one face or band to the shared BRep extent reader.
@@ -229,10 +225,6 @@ func (bp Payload) extentWith(ctx context.Context, item int, axis r3.Vec,
 	work *freeform.FreeformWork, walks *momentinput.ProfileWalks) (float64, float64, float64, bool, error) {
 	if item < len(bp.Faces) {
 		lo, hi, bound, err := bp.Faces[item].View(bp.Xform).ExtentBoundedAlong(ctx, axis, work, walks)
-		return lo, hi, bound, true, err
-	}
-	if tip := item - len(bp.Faces) - len(bp.LoopBands); tip >= 0 {
-		lo, hi, bound, err := bp.BoxBevel.tipViews(bp)[tip].ExtentBoundedAlong(ctx, axis, work, nil)
 		return lo, hi, bound, true, err
 	}
 	band := bp.LoopBands[item-len(bp.Faces)]

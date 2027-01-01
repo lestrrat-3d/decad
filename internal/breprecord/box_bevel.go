@@ -12,7 +12,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
-	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/partialchamfer"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -20,6 +19,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
+	"github.com/lestrrat-3d/decad/internal/surfacenormal"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -31,10 +31,11 @@ import (
 // record are the box's planes, and one flat bevel stands on each chamfered
 // edge. A box face moves in by D along a chamfered edge of its own, and loses
 // a corner where a chamfered edge ends on it. Two bevels that meet are cut
-// along their common line; three meet in the one point D/2 inside the box
-// corner along each axis. The bevels are faces of the body and no face of the
-// record. Every other face of the record lies inside the box, clear of the
-// bevels (clear).
+// along their common line. Where three meet, a flat triangle through the three
+// box faces' inset corners cuts the corner off, and each bevel ends on one of
+// its sides. The bevels and triangles are faces of the body and no face of the
+// record. Every other face of the record lies inside the box, clear of them
+// (clear).
 type BoxBevel struct {
 	// Box is the sharp box's two levels along each reference axis.
 	Box [3][2]float64
@@ -72,8 +73,8 @@ func (bv BoxBevel) tipped(side [3]int) bool {
 
 func boxCorner(corner int) [3]int { return [3]int{corner & 1, corner >> 1 & 1, corner >> 2} }
 
-// BevelPatch is one bevel: its role and its corners in reference coordinates,
-// counterclockwise seen from outside.
+// BevelPatch is one bevel or corner triangle: its role and its corners in
+// reference coordinates, counterclockwise seen from outside.
 type BevelPatch struct {
 	Role   string
 	Points [][3]float64
@@ -81,9 +82,14 @@ type BevelPatch struct {
 	// low end where the bevel's two sides are alike, else the high end.
 	Span [2][3]float64
 	// Axis is the reference axis the bevel runs along, and Side the box side
-	// it lies on along the two axes after it in cyclic order.
+	// it lies on along the two axes after it in cyclic order. A corner triangle
+	// has neither, and no Span.
 	Axis int
 	Side [2]int
+	// Corner marks the triangle at a box corner where three bevels meet, and At
+	// is that corner's side along each axis.
+	Corner bool
+	At     [3]int
 }
 
 // inward is d, signed to point into the box from its plane on side.
@@ -104,10 +110,10 @@ func (bv BoxBevel) at(axis, side int, inset float64) float64 {
 	return bv.Box[axis][side] + inward(side, inset)
 }
 
-// Patches lists the bevels, by axis and then by side.
+// Patches lists the bevels, by axis and then by side, and then the corner
+// triangles.
 func (bv BoxBevel) Patches() []BevelPatch {
-	out := make([]BevelPatch, 0, 12)
-	half := bv.D / 2
+	out := make([]BevelPatch, 0, 20)
 	for axis := range 3 {
 		b, c := (axis+1)%3, (axis+2)%3
 		for sb := range 2 {
@@ -123,7 +129,7 @@ func (bv BoxBevel) Patches() []BevelPatch {
 				}
 				// An end of the bevel reaches the box plane on a side whose
 				// own edge at that corner stays sharp.
-				end := func(side int) (onB, onC [3]float64, tip [][3]float64) {
+				end := func(side int) (onB, onC [3]float64) {
 					var at [3]int
 					at[axis], at[b], at[c] = side, sb, sc
 					var alongB, alongC float64
@@ -133,16 +139,11 @@ func (bv BoxBevel) Patches() []BevelPatch {
 					if bv.chamfered(b, at) {
 						alongC = bv.D
 					}
-					if bv.tipped(at) {
-						tip = [][3]float64{point(side, half, half, half)}
-					}
-					return point(side, alongB, 0, bv.D), point(side, alongC, bv.D, 0), tip
+					return point(side, alongB, 0, bv.D), point(side, alongC, bv.D, 0)
 				}
-				onB0, onC0, tip0 := end(0)
-				onB1, onC1, tip1 := end(1)
-				points := append([][3]float64{onB0}, tip0...)
-				points = append(points, onC0, onC1)
-				points = append(append(points, tip1...), onB1)
+				onB0, onC0 := end(0)
+				onB1, onC1 := end(1)
+				points := [][3]float64{onB0, onC0, onC1, onB1}
 				span := [2][3]float64{onB0, onC0}
 				if sb != sc {
 					slices.Reverse(points)
@@ -153,7 +154,43 @@ func (bv BoxBevel) Patches() []BevelPatch {
 			}
 		}
 	}
+	for corner := range 8 {
+		at := boxCorner(corner)
+		if !bv.tipped(at) {
+			continue
+		}
+		points := [][3]float64{bv.faceInset(0, at), bv.faceInset(1, at), bv.faceInset(2, at)}
+		// The three points in axis order turn counterclockwise seen from
+		// outside at a corner with an even number of low sides.
+		if (at[0]+at[1]+at[2])%2 == 0 {
+			slices.Reverse(points)
+		}
+		out = append(out, BevelPatch{Role: bv.cornerRole(at), Points: points, Corner: true, At: at})
+	}
 	return out
+}
+
+// faceInset is the corner of the box face across axis at the box corner on at,
+// moved in by D along both of that face's axes.
+func (bv BoxBevel) faceInset(axis int, at [3]int) [3]float64 {
+	var p [3]float64
+	for k := range 3 {
+		p[k] = bv.at(k, at[k], bv.D)
+	}
+	p[axis] = bv.Box[axis][at[axis]]
+	return p
+}
+
+// cornerRole is chamferCorner(side,side,side) over the named axes in order.
+func (bv BoxBevel) cornerRole(at [3]int) string {
+	var sides [3]int
+	for k, side := range at {
+		if bv.Named[k] < 0 {
+			side = 1 - side
+		}
+		sides[bv.namedAxis(k)] = side
+	}
+	return fmt.Sprintf("chamferCorner(%d,%d,%d)", sides[0], sides[1], sides[2])
 }
 
 // role is chamfer(axis,side,side) over the named axes, the sides in the
@@ -190,14 +227,9 @@ func (bv BoxBevel) Fits() bool {
 
 // Exact reports whether every corner the bevels need is a float.
 func (bv BoxBevel) Exact() bool {
-	half := bv.D / 2
-	if half+half != bv.D {
-		return false
-	}
 	for axis, levels := range bv.Box {
 		for side, level := range levels {
-			if !rationalSumEquals(level, inward(side, bv.D), bv.at(axis, side, bv.D)) ||
-				!rationalSumEquals(level, inward(side, half), bv.at(axis, side, half)) {
+			if !rationalSumEquals(level, inward(side, bv.D), bv.at(axis, side, bv.D)) {
 				return false
 			}
 		}
@@ -342,7 +374,9 @@ func (x *bevelExtent) include(e brepgeom.Embed, w survey2d.SegmentWalk, z0, z1, 
 // D, so a face inside the box is clear where, for every two axes, its box's
 // distances to the nearest box sides add to more than D. The condition is
 // linear in each pair, so it also covers every patch a loop band spans
-// between two contours that satisfy it.
+// between two contours that satisfy it. A corner triangle also cuts away the
+// points whose distances to its three box sides add to less than 2D, so at
+// each such corner those distances must add to more.
 func (bv BoxBevel) clear(ctx context.Context, bp Payload, btopo *Topology) error {
 	side := map[int]bool{}
 	for _, sides := range bv.Faces {
@@ -408,6 +442,23 @@ func (bv BoxBevel) admit(x bevelExtent, role string) error {
 			return fmt.Errorf(`%w: brep face %s reaches the chamfer of the box's outer edges`, decaderr.ErrUnsupported, role)
 		}
 	}
+	for corner := range 8 {
+		at := boxCorner(corner)
+		if !bv.tipped(at) {
+			continue
+		}
+		var from [3]float64
+		for k, levels := range bv.Box {
+			if at[k] == 0 {
+				from[k] = freeform.DownRound(x.lo[k] - levels[0])
+			} else {
+				from[k] = freeform.DownRound(levels[1] - x.hi[k])
+			}
+		}
+		if !(freeform.DownRound(freeform.DownRound(from[0]+from[1])+from[2]) > 2*bv.D) {
+			return fmt.Errorf(`%w: brep face %s reaches the chamfer of a corner of the box`, decaderr.ErrUnsupported, role)
+		}
+	}
 	return nil
 }
 
@@ -418,8 +469,8 @@ type bevelEdge struct {
 }
 
 // boxBevelEdges builds the edges the box faces share with the bevels and the
-// seams between two bevels: where three meet, from each box face's corner to
-// the tip; where two meet, from the sharp box edge to their common box face.
+// seams between two bevels: where three meet, the sides of the corner
+// triangle between the box faces' corners; where two meet, from the sharp box edge to their common box face.
 func boxBevelEdges(alloc topo.Alloc, bp Payload, btopo *Topology, placeVertex func(c [3]float64, faceDelta, levelDelta, endAllow float64) *topo.Vertex, out *openSet) error {
 	bv := bp.BoxBevel
 	out.bevel = make(map[brepgeom.EdgeKey]bevelEdge, 48)
@@ -451,10 +502,10 @@ func boxBevelEdges(alloc topo.Alloc, bp Payload, btopo *Topology, placeVertex fu
 	}
 	for corner := range 8 {
 		side := boxCorner(corner)
-		var inset, tip [3]float64
+		var inset [3]float64
 		var sharp, count int
 		for k := range 3 {
-			inset[k], tip[k] = bv.at(k, side[k], bv.D), bv.at(k, side[k], bv.D/2)
+			inset[k] = bv.at(k, side[k], bv.D)
 			if bv.chamfered(k, side) {
 				count++
 			} else {
@@ -464,9 +515,7 @@ func boxBevelEdges(alloc topo.Alloc, bp Payload, btopo *Topology, placeVertex fu
 		switch count {
 		case 3:
 			for axis := range 3 {
-				from := inset
-				from[axis] = bv.Box[axis][side[axis]]
-				if err := seam(from, tip); err != nil {
+				if err := seam(bv.faceInset(axis, side), bv.faceInset((axis+1)%3, side)); err != nil {
 					return err
 				}
 			}
@@ -505,7 +554,13 @@ func attachBoxBevel(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref 
 			}
 			loop.CoEdges = append(loop.CoEdges, topo.CoEdge{Edge: be.edge, Forward: be.from == from})
 		}
-		plane, record, err := walls[i].tag()
+		var plane surfacegeom.Plane
+		var record *topo.NormalRef
+		if patch.Corner {
+			plane, record, err = bp.cornerTag(patch)
+		} else {
+			plane, record, err = walls[i].tag()
+		}
 		if err != nil {
 			return nil, bandMass{}, err
 		}
@@ -516,7 +571,9 @@ func attachBoxBevel(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref 
 		area, areaBound := heldOf(areaIv)
 		face := topobuild.NewFace(alloc, topo.Face{Area: area, AreaBound: areaBound, Surface: plane, NormalRecord: record,
 			Origins: []provenance.Ref{{Producer: ref, Role: patch.Role}}, Body: body, Loops: []*topo.Loop{loop}})
-		walls[i].view.StateWallPlane(face, []sectionrecord.CurveSegment{walls[i].line}, []int{0})
+		if !patch.Corner {
+			walls[i].view.StateWallPlane(face, []sectionrecord.CurveSegment{walls[i].line}, []int{0})
+		}
 		for _, ce := range loop.CoEdges {
 			ce.Edge.Faces = append(ce.Edge.Faces, face)
 		}
@@ -534,7 +591,8 @@ type bevelWall struct {
 	line sectionrecord.LineSeg
 }
 
-// bevelWalls lists the bevels as walls, in the order of Patches.
+// bevelWalls lists the bevels as walls, in the order of Patches, which puts
+// them before the corner triangles.
 func (bp Payload) bevelWalls() ([]bevelWall, error) {
 	embeds, err := Embeds(bp.Faces)
 	if err != nil {
@@ -542,6 +600,9 @@ func (bp Payload) bevelWalls() ([]bevelWall, error) {
 	}
 	var out []bevelWall
 	for _, patch := range bp.BoxBevel.Patches() {
+		if patch.Corner {
+			break
+		}
 		fi := bp.BoxBevel.Faces[patch.Axis][1]
 		var outward [3]float64
 		for i, side := range patch.Side {
@@ -574,53 +635,16 @@ func (w bevelWall) tag() (surfacegeom.Plane, *topo.NormalRef, error) {
 	return plane, topo.RefNormalRecord(w.view.NewWallLift().Record(plane, []sectionrecord.CurveSegment{w.line}, []int{0}, nil)), nil
 }
 
-// tipViews are the prisms whose extents cover the points where three bevels
-// meet, the only corners of the bevels no face of the record holds. With all
-// twelve edges chamfered one prism has all eight points as its corners. A box
-// with fewer has a prism a point, from it to the box's centre, which the body
-// covers.
-func (bv BoxBevel) tipViews(bp Payload) []prismrecord.Payload {
-	half := bv.D / 2
-	prism := func(u0, u1, v0, v1, z0, z1 float64) prismrecord.Payload {
-		corner := func(u, v float64) sectionrecord.Point2 { return sectionrecord.Point2{U: u, V: v} }
-		line := func(a, b sectionrecord.Point2) sectionrecord.CurveSegment {
-			return sectionrecord.LineSeg{Start: a, End: b, TEnd: 1}
-		}
-		view := bp.RefView()
-		view.Z0, view.Z1 = z0, z1
-		view.Profile = momentinput.Profile{Outer: sectionrecord.LoopRecord{Segments: []sectionrecord.CurveSegment{
-			line(corner(u0, v0), corner(u1, v0)), line(corner(u1, v0), corner(u1, v1)),
-			line(corner(u1, v1), corner(u0, v1)), line(corner(u0, v1), corner(u0, v0)),
-		}}}
-		return view
-	}
-	if bv.Full() {
-		return []prismrecord.Payload{prism(bv.at(0, 0, half), bv.at(0, 1, half), bv.at(1, 0, half), bv.at(1, 1, half),
-			bv.at(2, 0, half), bv.at(2, 1, half))}
-	}
-	var out []prismrecord.Payload
-	for corner := range 8 {
-		side := boxCorner(corner)
-		if !bv.tipped(side) {
-			continue
-		}
-		var lo, hi [3]float64
-		for k, levels := range bv.Box {
-			tip, middle := bv.at(k, side[k], half), levels[0]/2+levels[1]/2
-			lo[k], hi[k] = min(tip, middle), max(tip, middle)
-		}
-		out = append(out, prism(lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]))
-	}
-	return out
-}
-
-// BevelPull is a bevel's role beside the wall that has its normal.
+// BevelPull is a bevel's or corner triangle's role beside a face that has its normal.
 type BevelPull struct {
 	Role string
 	Face brepgeom.PullFace
+	// Turn is how far Face's normal is from the patch's own.
+	Turn float64
 }
 
-// BevelPulls states each bevel as a wall swept along its own axis, for a survey of outward normals.
+// BevelPulls states each bevel as a wall swept along its own axis, and each corner triangle as a plane, for a survey of
+// outward normals.
 func (bp Payload) BevelPulls() ([]BevelPull, error) {
 	if bp.BoxBevel == nil {
 		return nil, nil
@@ -629,11 +653,64 @@ func (bp Payload) BevelPulls() ([]BevelPull, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]BevelPull, len(walls))
-	for i, patch := range bp.BoxBevel.Patches() {
-		out[i] = BevelPull{Role: patch.Role, Face: brepgeom.PullFace{Frame: walls[i].view.Frame, Transform: bp.Xform, Wall: walls[i].line}}
+	patches := bp.BoxBevel.Patches()
+	out := make([]BevelPull, len(patches))
+	for i, patch := range patches {
+		if !patch.Corner {
+			out[i] = BevelPull{Role: patch.Role, Face: brepgeom.PullFace{Frame: walls[i].view.Frame, Transform: bp.Xform, Wall: walls[i].line}}
+			continue
+		}
+		// The placement's own rounding is the survey's to allow, so the plane is stated before it.
+		unplaced := bp
+		unplaced.Xform = r3.Identity()
+		plane, record, err := unplaced.cornerTag(patch)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = BevelPull{Role: patch.Role, Turn: record.Record().Charge().Turn,
+			Face: brepgeom.PullFace{Frame: plane.Frame, Transform: bp.Xform, Planar: true, Outward: true}}
 	}
 	return out, nil
+}
+
+// cornerTurn is the topo.NormalRecord of a corner triangle: how far its plane tag's normal is from the triangle's.
+type cornerTurn float64
+
+// Charge is the turn alone.
+func (t cornerTurn) Charge() topo.NormalCharge { return topo.NormalCharge{Turn: float64(t)} }
+
+// cornerTag is a corner triangle's plane facing out. The tag is built from placed corners, which are rounded, so its
+// record charges how far the tag's normal is from the exact cross product of the triangle's sides under the record's
+// frame and placement.
+func (bp Payload) cornerTag(patch BevelPatch) (surfacegeom.Plane, *topo.NormalRef, error) {
+	view := bp.RefView()
+	o, a, b := patch.Points[0], patch.Points[1], patch.Points[2]
+	if view.Reflected() {
+		a, b = b, a
+	}
+	at := func(p [3]float64) r3.Vec { return view.Point(p[0], p[1], p[2]) }
+	side := func(p [3]float64) r3.Vec { return view.Dir(p[0]-o[0], p[1]-o[1], p[2]-o[2]) }
+	frame, err := r3.NewFrame(at(o), side(a), side(b))
+	if err != nil {
+		return surfacegeom.Plane{}, nil, fmt.Errorf(`%w: a corner triangle has no plane: %s`, decaderr.ErrDegenerate, err)
+	}
+	basis := view.Xform.Basis()
+	var columns [3]proofarith.DyV3
+	for k, axis := range [3]r3.Vec{view.Frame.U(), view.Frame.V(), view.Frame.N()} {
+		d := proofarith.DyVec(axis)
+		columns[k] = proofarith.DvAdd(proofarith.DvAdd(proofarith.DvScale(proofarith.DyVec(basis.EX), d[0]),
+			proofarith.DvScale(proofarith.DyVec(basis.EY), d[1])), proofarith.DvScale(proofarith.DyVec(basis.EZ), d[2]))
+	}
+	exact := func(p [3]float64) proofarith.DyV3 {
+		d := proofarith.DvSub(proofarith.DyVec(r3.NewVec(p[0], p[1], p[2])), proofarith.DyVec(r3.NewVec(o[0], o[1], o[2])))
+		return proofarith.DvAdd(proofarith.DvAdd(proofarith.DvScale(columns[0], d[0]), proofarith.DvScale(columns[1], d[1])),
+			proofarith.DvScale(columns[2], d[2]))
+	}
+	turn, status := surfacenormal.DirectionAllow(proofarith.DvCross(exact(a), exact(b)), frame.N())
+	if status != surfacenormal.Proven {
+		return surfacegeom.Plane{}, nil, fmt.Errorf(`%w: a corner triangle's normal has no bound`, decaderr.ErrUnsupported)
+	}
+	return surfacegeom.Plane{Frame: frame}, topo.RefNormalRecord(cornerTurn(turn)), nil
 }
 
 // HasPatches reports whether the body has faces that are no face of the

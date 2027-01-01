@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
 	"github.com/lestrrat-3d/units"
@@ -41,10 +43,11 @@ func (w wedge) flushEnds() int {
 
 // chamferByWedges chamfers edges of the axis-square solid b by d (agent-docs/orthogonal-design.md B17):
 // the chamfer of a convex edge removes the triangular wedge between the two faces and the plane that cuts d along each,
-// so the result is b less the union of those wedges, which at a corner where two or more selected edges meet is the
-// solid within every chamfer plane, as a CAD chamfer of several edges is. Each wedge is cut by a prism a little longer
-// than the edge and a little taller than the wedge, so that no face of the tool lies in a face of the solid, one Cut
-// after another. handled is false, with no error, when the route does not apply: a receiver that is neither an axis-square
+// so the result is b less the union of those wedges. Where three selected edges meet, it also removes what lies
+// before the flat triangle through the points at which the chamfer lines of each two of them meet, as a CAD chamfer of
+// those edges does. Each wedge is cut by a prism a little longer than the edge and a little taller than the wedge, and
+// each corner by a four-faced tool (cornerTool), so that no face of a tool but its chamfer plane lies in a face of the
+// solid, one Cut after another. handled is false, with no error, when the route does not apply: a receiver that is neither an axis-square
 // mesh solid nor an exact Boolean result of one, an edge that is not a convex edge square to the axes between two such faces, or an edge
 // whose neighbourhood holds material beyond the wedge, where a longer tool would cut more than the wedge, and the
 // caller keeps its refusal.
@@ -72,11 +75,32 @@ func chamferByWedges(ctx context.Context, d *Document, b *Body, edges []*Edge, d
 	// A tool with an end flush with the solid meets it by the shifted retry, which charges each Boolean its shift,
 	// so the tools that run on into material go first, exact, and the flush ones last.
 	slices.SortStableFunc(wedges, func(x, y wedge) int { return x.flushEnds() - y.flushEnds() })
+	corners, ok := wedgeCorners(wedges, dmm)
+	if !ok {
+		return nil, false, nil
+	}
 	toolCtx, capture := privateConstructionContext(ctx)
 	var tools []*Body
 	defer func() { removeTools(ctx, tools) }()
-	for _, w := range wedges {
-		tool, err := buildWedgeTool(toolCtx, d, w, dmm)
+	// The corner tools run on into material, so they go before the first wedge whose tool ends flush.
+	flush := slices.IndexFunc(wedges, func(w wedge) bool { return w.flushEnds() != 0 })
+	if flush < 0 {
+		flush = len(wedges)
+	}
+	for k := range len(wedges) + 1 {
+		if k == flush {
+			for i, corner := range corners {
+				tool, err := cornerTool(toolCtx, d, corner, dmm, i)
+				if err != nil {
+					return nil, false, err
+				}
+				tools = append(tools, tool)
+			}
+		}
+		if k == len(wedges) {
+			break
+		}
+		tool, err := buildWedgeTool(toolCtx, d, wedges[k], dmm)
 		if err != nil {
 			return nil, false, err
 		}
@@ -87,6 +111,125 @@ func chamferByWedges(ctx context.Context, d *Document, b *Body, edges []*Edge, d
 		return nil, false, err
 	}
 	return out, true, nil
+}
+
+// wedgeCorner is a point where three selected edges meet, with the unit directions of the three edges from it.
+type wedgeCorner struct {
+	at   r3.Vec
+	dirs [3]r3.Vec
+}
+
+// wedgeCorners lists the points where three selected edges meet as the edges of one octant: each edge's two faces are
+// square to the other two edges, behind them at a convex corner and before them at a concave one. ok is false where
+// such a corner has an edge shorter than d, or a tool that stops at it: the corner's tool would reach past what the
+// wedges' fit checks read.
+func wedgeCorners(wedges []wedge, d float64) ([]wedgeCorner, bool) {
+	type end struct {
+		w         wedge
+		dir       r3.Vec
+		extension float64
+	}
+	var points []r3.Vec
+	ends := map[r3.Vec][]end{}
+	for _, w := range wedges {
+		along := w.b.Sub(w.a)
+		axis, sign, ok := unitAxis(along.Scale(1 / along.Len()))
+		if !ok {
+			return nil, false
+		}
+		for k, p := range []r3.Vec{w.a, w.b} {
+			if _, seen := ends[p]; !seen {
+				points = append(points, p)
+			}
+			e := end{w: w, dir: unitVec(axis, sign), extension: w.e0}
+			if k == 1 {
+				e.dir, e.extension = unitVec(axis, -sign), w.e1
+			}
+			ends[p] = append(ends[p], e)
+		}
+	}
+	var out []wedgeCorner
+	for _, p := range points {
+		at := ends[p]
+		if len(at) != 3 {
+			continue
+		}
+		octant := true
+		for i, e := range at {
+			s := -1.0
+			if e.w.concave {
+				s = 1
+			}
+			b, c := at[(i+1)%3].dir.Scale(s), at[(i+2)%3].dir.Scale(s)
+			octant = octant && (e.w.n1 == b && e.w.n2 == c || e.w.n1 == c && e.w.n2 == b)
+		}
+		if !octant {
+			continue
+		}
+		for _, e := range at {
+			if e.extension == 0 || !(e.w.b.Sub(e.w.a).Len() >= d) {
+				return nil, false
+			}
+		}
+		out = append(out, wedgeCorner{at: p, dirs: [3]r3.Vec{at[0].dir, at[1].dir, at[2].dir}})
+	}
+	return out, true
+}
+
+// cornerTool builds the k-th corner's tool: four triangles whose first face is the plane through the three points d
+// along two edges from the corner. In distances along the three edges, that face's corners are (d+t, d+t, −2t) and its
+// turns, and the fourth point is (d−t)/2 along each. The other three faces then lie inside the three wedges, and the
+// whole tool inside what the wedges' fit checks read, since t is at most d/4 and every margin at least d/2. t differs
+// from one corner to the next, so that no two tools share a plane.
+// A vertex that rounds is published with its distance from the exact point as its bound ([cornerVertex]), which the
+// Boolean charges to the result.
+func cornerTool(ctx context.Context, d *Document, c wedgeCorner, dmm float64, k int) (*Body, error) {
+	t := dmm * (0.25 - float64(k)/256)
+	rd, rt := proofarith.FloatRat(dmm), proofarith.FloatRat(t)
+	far := new(big.Rat).Add(rd, rt)
+	near := new(big.Rat).Mul(big.NewRat(-2, 1), rt)
+	apex := new(big.Rat).Mul(big.NewRat(1, 2), new(big.Rat).Sub(rd, rt))
+	verts := make([]r3.Vec, 4)
+	bound := 0.0
+	for i, s := range [][3]*big.Rat{{near, far, far}, {far, near, far}, {far, far, near}, {apex, apex, apex}} {
+		p, off := cornerVertex(c, s)
+		verts[i], bound = p, math.Max(bound, off)
+	}
+	tris := [][3]int{{0, 1, 2}, {0, 3, 1}, {1, 3, 2}, {2, 3, 0}}
+	// The faces wind outward where the apex is behind the first one.
+	if verts[1].Sub(verts[0]).Cross(verts[2].Sub(verts[0])).Dot(verts[3].Sub(verts[0])) > 0 {
+		for i := range tris {
+			tris[i][1], tris[i][2] = tris[i][2], tris[i][1]
+		}
+	}
+	mesh, err := newOwnedMeshBody(ctx, verts, tris)
+	if err != nil {
+		return nil, err
+	}
+	return solidFromMeshSourceBoundary(ctx, d, mesh, d.producerID(ctx), bound, nil)
+}
+
+// cornerVertex is the float point nearest s along the corner's three edges from it, and an upper bound on its distance
+// from the exact point: the sum of the three coordinates' exact errors, rounded up.
+func cornerVertex(c wedgeCorner, s [3]*big.Rat) (r3.Vec, float64) {
+	at := [3]float64{c.at.X, c.at.Y, c.at.Z}
+	var out [3]float64
+	off := new(big.Rat)
+	for axis := range out {
+		exact := proofarith.FloatRat(at[axis])
+		for i, dir := range c.dirs {
+			along := [3]float64{dir.X, dir.Y, dir.Z}[axis]
+			exact.Add(exact, new(big.Rat).Mul(proofarith.FloatRat(along), s[i]))
+		}
+		out[axis], _ = exact.Float64()
+		diff := new(big.Rat).Sub(proofarith.FloatRat(out[axis]), exact)
+		off.Add(off, diff.Abs(diff))
+	}
+	bound, exact := off.Float64()
+	if !exact {
+		bound = math.Nextafter(bound, math.Inf(1))
+	}
+	return r3.NewVec(out[0], out[1], out[2]), bound
 }
 
 // wedgeReceiver returns the axis-square mesh the wedge checks read: the held mesh of a faceted solid, or the mesh of an
