@@ -199,6 +199,22 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 	}
 
 	res, fast := pairkernel.AxisBoxes(a, b)
+	// A cut body's gap read from the body it was cut from is final where it meets the requested tolerance. One wider than
+	// that is kept to be compared with the kernel's reading of the body's own faces.
+	var cut *pairkernel.Result
+	if !fast && cfg.Clearances {
+		found, ok, err := cutPairGap(ctx, history, a, b, geomCache)
+		if err != nil {
+			return verifyPairOutcome{}, err
+		}
+		if ok {
+			if pass, _, _ := gapTolerance(pairkernel.GapMeasurement(found), found.Diam, cfg.Rel); pass {
+				res, fast = found, true
+			} else {
+				cut = &found
+			}
+		}
+	}
 	if !fast {
 		if !cfg.Clearances && drilledBorePair(history, a, b) {
 			return out, nil
@@ -266,13 +282,12 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 			}
 		}
 	}
-	if res.Verdict == boundaryaudit.PairUndecided && cfg.Clearances {
-		found, ok, err := cutPairGap(ctx, history, a, b, geomCache)
-		if err != nil {
-			return verifyPairOutcome{}, err
-		}
-		if ok {
-			res = found
+	if cut != nil {
+		switch res.Verdict {
+		case boundaryaudit.PairUndecided:
+			res = *cut
+		case boundaryaudit.PairDisjoint:
+			res = bothGaps(res, *cut)
 		}
 	}
 	if cfg.Clearances && (res.Verdict == boundaryaudit.PairUndecided || wide && res.Verdict == boundaryaudit.PairDisjoint) {

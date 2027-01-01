@@ -161,6 +161,7 @@ func buildBodyGeom(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, bool
 			g.faces = append(g.faces, built.Faces...)
 			g.verts = append(g.verts, built.Vertices...)
 			g.delta, g.carrierDelta = built.Delta, built.Delta
+			g.movedWalls = built.Moved
 		}
 	case breprecord.Payload:
 		var built clearance.BodyCarriers
