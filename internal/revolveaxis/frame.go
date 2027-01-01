@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 )
 
@@ -35,6 +36,26 @@ type Frame struct {
 // IsAxis reports whether a resolved meridian walk sweeps no face.
 func (ax Frame) IsAxis(w survey2d.SegmentWalk) bool {
 	return Classify(w, ax.SnapTol) == WallAxis
+}
+
+// Recorded returns a plane-local point's coordinates along and across the axis
+// where both are exact: the axis is stated with no bound and runs along one of
+// the plane's own directions, either way round. along is the point's own
+// coordinate up to sign, and across is its other coordinate, which the axis
+// holds at across of its anchor. ok is false for every other axis.
+func (ax Frame) Recorded() (along, across func(sectionrecord.Point2) float64, ok bool) {
+	if ax.AUBound != 0 || ax.AVBound != 0 || ax.DUBound != 0 || ax.DVBound != 0 {
+		return nil, nil, false
+	}
+	u := func(p sectionrecord.Point2) float64 { return p.U }
+	v := func(p sectionrecord.Point2) float64 { return p.V }
+	switch {
+	case math.Abs(ax.DU) == 1 && ax.DV == 0:
+		return func(p sectionrecord.Point2) float64 { return ax.DU * p.U }, v, true
+	case ax.DU == 0 && math.Abs(ax.DV) == 1:
+		return func(p sectionrecord.Point2) float64 { return ax.DV * p.V }, u, true
+	}
+	return nil, nil, false
 }
 
 // ToAxis maps a plane-local point into (z, ρ) axis coordinates. It reads

@@ -1,7 +1,6 @@
 package contactround
 
 import (
-	"math"
 	"math/big"
 
 	vocab "github.com/lestrrat-3d/decad/report"
@@ -13,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/pair/sphere"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -64,7 +64,7 @@ func SphereRecord(b *topo.Body) (SphereProof, bool) {
 	if !ok {
 		return SphereProof{}, false
 	}
-	along, across, ok := axisCoordinates(rp.Ax.DU, rp.Ax.DV)
+	along, across, ok := revolveaxis.Frame{AU: rp.Ax.AU, AV: rp.Ax.AV, DU: rp.Ax.DU, DV: rp.Ax.DV}.Recorded()
 	if !ok {
 		return SphereProof{}, false
 	}
@@ -137,21 +137,6 @@ func oneSphereFace(b *topo.Body) (*topo.Face, bool) {
 	}
 	_, ok := faces[0].Surface.(surfacegeom.Sphere)
 	return faces[0], ok
-}
-
-// axisCoordinates returns a section point's coordinates along and across an axis of direction (du, dv). Along a sketch
-// axis, either way round, both are the point's own coordinates up to sign, so they are exact. ok is false for any other
-// direction.
-func axisCoordinates(du, dv float64) (along, across func(sectionrecord.Point2) float64, ok bool) {
-	u := func(p sectionrecord.Point2) float64 { return p.U }
-	v := func(p sectionrecord.Point2) float64 { return p.V }
-	switch {
-	case math.Abs(du) == 1 && dv == 0:
-		return func(p sectionrecord.Point2) float64 { return du * p.U }, v, true
-	case du == 0 && math.Abs(dv) == 1:
-		return func(p sectionrecord.Point2) float64 { return dv * p.V }, u, true
-	}
-	return nil, nil, false
 }
 
 // ClassifySphereBox binds the neutral complete-ball result to the
