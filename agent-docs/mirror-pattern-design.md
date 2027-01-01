@@ -578,6 +578,24 @@ under an in-plane motion of the section:
     keeps its denotation and every same-level proof. A level that moves drops
     its denotation: `DenotedLevel` answers only for the displacement recorded
     with it.
+  - A copied prism's level that moves, and denoted one rational before the
+    motion, records that rational with the motion: the receiver's frame and
+    placement, the pattern's inputs and the instance
+    (`denotation.SharedMotion`). The motion is rigid, so two levels of one
+    motion are equal, or in order, exactly as their source rationals are, and
+    `LevelRange.SameLevel` and `AtOrBelow` read them so. Only the two-prism
+    route of `prismcells.TryAnalytic` reads the record
+    (`UnionZIntervalMatchesShared`, `CutZIntervalSpansShared`), and only where
+    both operands still hold the frame and placement the motion started from,
+    with no axial shift. Every other route compares the ranges alone. Under
+    carried work (`proofbound.WithWork`) that route compares them alone too,
+    so no trial spends the budget the mesh path needs. A copy against the receiver, against another instance, or under
+    another pattern stays unproven. So do copies transformed after patterning,
+    twice-patterned copies, `Patterned` groups and stacked receivers, whose
+    record is dropped or never written.
+  - Where a Union or Cut is admitted only by such a record and the prism route
+    or the build of its result refuses, that route declines
+    (`prismcells.LevelsNeedSharedMotion`) and the mesh path takes the pair.
 - **A shelled tube.** A tube holds the bound of its cavity's rounded corners
   beside its record, and a moved or grouped record cannot keep it. The frame
   keeping instance and the group add that bound to `sectionDelta`.

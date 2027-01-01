@@ -163,7 +163,16 @@ func loserReaches(win *big.Rat, winDelta float64, lose *big.Rat, loseDelta float
 // endpoint is a valid span when both denote one rational. Equal held floats
 // within a displacement prove nothing, so such a pair declines.
 func CutZIntervalSpans(target, tool Operand) bool {
-	t0, t1, z0, z1, ok := IntervalRanges(target, tool)
+	return spans(IntervalRanges(target, tool))
+}
+
+// CutZIntervalSpansShared is CutZIntervalSpans that also reads the record of a
+// motion both operands share (sharedIntervalRanges).
+func CutZIntervalSpansShared(target, tool Operand) bool {
+	return spans(sharedIntervalRanges(target, tool))
+}
+
+func spans(t0, t1, z0, z1 LevelRange, ok bool) bool {
 	return ok && z0.AtOrBelow(t0) && t1.AtOrBelow(z1)
 }
 
@@ -172,12 +181,23 @@ func CutZIntervalSpans(target, tool Operand) bool {
 // denotes one rational (LevelRange.SameLevel). A displaced level without a
 // denotation proves no equality.
 func UnionZIntervalMatches(pa, pb Operand) bool {
+	return intervalMatches(pa, pb, IntervalRanges)
+}
+
+// UnionZIntervalMatchesShared is UnionZIntervalMatches that also reads the
+// record of a motion both operands share (sharedIntervalRanges).
+func UnionZIntervalMatchesShared(pa, pb Operand) bool {
+	return intervalMatches(pa, pb, sharedIntervalRanges)
+}
+
+func intervalMatches(pa, pb Operand,
+	ranges func(pa, pb Operand) (a0, a1, b0, b1 LevelRange, ok bool)) bool {
 	a0, a1 := proofarith.FloatRat(pa.Z0), proofarith.FloatRat(pa.Z1)
 	z0, z1, ok := ShiftedInterval(pa, pb)
 	if a0 == nil || a1 == nil || !ok || a0.Cmp(z0) != 0 || a1.Cmp(z1) != 0 {
 		return false
 	}
-	r0, r1, s0, s1, ok := IntervalRanges(pa, pb)
+	r0, r1, s0, s1, ok := ranges(pa, pb)
 	return ok && r0.SameLevel(s0) && r1.SameLevel(s1)
 }
 

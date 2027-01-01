@@ -166,6 +166,8 @@ func (c frameChange) slab(budget *proofbound.WorkBudget, in stackedrecord.Slab) 
 		return in, false, err
 	}
 	in.Regions = []momentinput.Profile{{Outer: loop}}
+	// A moved level's record is stated for the leaf's own placement.
+	in.Z0Denoted, in.Z1Denoted = in.Z0Denoted.Unshared(), in.Z1Denoted.Unshared()
 	if c.At[2].Sign() == 0 && !c.Flip {
 		return in, true, nil
 	}

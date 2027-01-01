@@ -88,7 +88,33 @@ func TryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 			result.Carriers = nil
 		}
 	}
+	if err != nil && ctx.Err() == nil && LevelsNeedSharedMotion(ctx, op, a, b) {
+		// Only the shared motion admitted this pair. Without it the mesh path
+		// takes the pair, so no refusal here may replace that answer.
+		return prismrecord.Payload{}, false, nil
+	}
 	return result, ok, err
+}
+
+// LevelsNeedSharedMotion reports that TryAnalytic's level gate holds for the
+// pair only by the record of a motion both operands share. Such a pair takes
+// the mesh path wherever the prism route or the build of its result refuses.
+// Under carried work (proofbound.WithWork) no pair reads the record: a trial
+// that falls back would spend what the mesh path needs.
+func LevelsNeedSharedMotion(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload) bool {
+	pa, okA := a.(prismrecord.Payload)
+	pb, okB := b.(prismrecord.Payload)
+	if !okA || !okB || proofbound.CarriedWork(ctx) != nil {
+		return false
+	}
+	oa, ob := pa.PlacementOperand(), pb.PlacementOperand()
+	switch op {
+	case meshbool.OpUnion:
+		return !prismplacement.UnionZIntervalMatches(oa, ob) && prismplacement.UnionZIntervalMatchesShared(oa, ob)
+	case meshbool.OpCut:
+		return !prismplacement.CutZIntervalSpans(oa, ob) && prismplacement.CutZIntervalSpansShared(oa, ob)
+	}
+	return false
 }
 
 func tryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload) (prismrecord.Payload, bool, error) {
@@ -154,14 +180,16 @@ func tryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 		if len(pa.Profile.Holes) != 0 || len(pb.Profile.Holes) != 0 { // G6: both hole-free
 			return prismrecord.Payload{}, false, nil
 		}
-		if !prismplacement.UnionZIntervalMatches(pa.PlacementOperand(), pb.PlacementOperand()) { // G5
+		if !prismplacement.UnionZIntervalMatches(pa.PlacementOperand(), pb.PlacementOperand()) && // G5
+			!LevelsNeedSharedMotion(ctx, op, pa, pb) {
 			return prismrecord.Payload{}, false, nil
 		}
 	case meshbool.OpCut:
 		if len(pb.Profile.Holes) != 0 { // G6: the TOOL must be hole-free; the target's own holes carry through
 			return prismrecord.Payload{}, false, nil
 		}
-		if !prismplacement.CutZIntervalSpans(pa.PlacementOperand(), pb.PlacementOperand()) { // G5, §3.2's Cut row
+		if !prismplacement.CutZIntervalSpans(pa.PlacementOperand(), pb.PlacementOperand()) && // G5, §3.2's Cut row
+			!LevelsNeedSharedMotion(ctx, op, pa, pb) {
 			return prismrecord.Payload{}, false, nil
 		}
 	default:
