@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/stationbound"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -103,6 +104,9 @@ func tessellateMesh(ctx context.Context, b *topo.Body, cbp Payload, chord float6
 
 	pl := cbp.PrismLike(0, 0)
 	work := freeform.NewFreeformWork()
+	// The side stations and each cap sample's motion read the same station
+	// turns, on every loop of the body.
+	ctx = stationbound.SharedStations(ctx)
 	budget := proofbound.NewWorkBudget(ctx)
 	loops := cbp.Loops()
 	lms := make([]LoopMesh, len(loops))
