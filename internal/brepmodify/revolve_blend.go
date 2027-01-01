@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/modifyselect"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
+	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
@@ -280,10 +281,33 @@ func buildBlendedMeridian(ctx context.Context, env topo.Env, sel string, matched
 		ArcShift:     rp.ArcShift,
 		ShiftedLines: rp.ShiftedLines,
 	}
+	if record == nil && rounded != 0 && rp.BlendDelta == 0 && rp.ArcShift == 0 {
+		out.ExactWalls, out.ConnectorWalls = blendWalls(rp.Profile.Outer, profile.Outer, segs)
+	}
 	if record != nil && record.SectionDelta != 0 {
 		out.SectionDelta, out.SectionWhole, out.Carriers = record.SectionDelta, true, record
 	}
 	return revolveplan.Build(ctx, env, out, work)
+}
+
+// blendWalls splits the outer loop a blend rewrote from receiver, an exact meridian: the walls that lie on a carrier of
+// receiver, and the walls the blend added.
+func blendWalls(receiver, loop sectionrecord.LoopRecord,
+	segs []map[int]struct{}) (exact, connectors []sectionrecord.CurveSegment) {
+	for i, seg := range loop.Segments {
+		if len(segs) > 0 {
+			if _, added := segs[0][i]; added {
+				connectors = append(connectors, seg)
+				continue
+			}
+		}
+		if slices.ContainsFunc(receiver.Segments, func(from sectionrecord.CurveSegment) bool {
+			return prismcells.SameCarrier(from, seg)
+		}) {
+			exact = append(exact, seg)
+		}
+	}
+	return exact, connectors
 }
 
 // revolveJunctionsOf lists every off-axis junction of the receiver, per loop,

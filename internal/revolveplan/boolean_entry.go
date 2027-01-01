@@ -147,7 +147,9 @@ type commonAxisCells struct {
 	// from where they belong.
 	shift float64
 	// sameWalls is MovedWalls' own: the shift opens no face the result's walls do not stand for.
-	sameWalls  bool
+	sameWalls bool
+	// blend is the result's BlendDelta: the operands' own, and how far that moves the cuts on their walls.
+	blend      float64
 	ownerA     []int
 	ownerB     []int
 	scene      *sketch.Sketch
@@ -260,8 +262,29 @@ func arrangeCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op me
 	if err != nil || !ok {
 		return commonAxisCells{}, false, err
 	}
+	// A junction blend's rounding moves the walls too, and no gate reads it, so its charge is stated on its own: each
+	// operand's, and the longer way it moves a cut. Two walls can meet under both errors and under neither alone, so the
+	// cuts are proven again with each wall moved by the sum of its own. Where they have no bound, the pair misses.
+	blend := max(ra.BlendDelta, rb.BlendDelta)
+	if blend != 0 {
+		roundedA := roundedWalls(meridianA.Outer, ra.Ax, ra, func(i int) int { return ownerA[i] })
+		roundedB := roundedWalls(meridianB.Outer, ra.Ax, rb, func(i int) int {
+			if mirrored { // the restated walk runs backwards
+				return len(rb.Profile.Outer.Segments) - 1 - ownerB[i]
+			}
+			return ownerB[i]
+		})
+		addShifts(roundedA, shiftA)
+		addShifts(roundedB, shiftB)
+		moved, _, bounded, err := sceneDelta.MovedWalls(budget, tags, profiles, selected, meridianA.Outer, meridianB.Outer,
+			roundedA, roundedB)
+		if err != nil || !bounded {
+			return commonAxisCells{}, false, err
+		}
+		blend = max(blend, moved)
+	}
 	cells := commonAxisCells{
-		ra: ra, rb: rb, mirrored: mirrored, shift: shift, ownerA: ownerA, ownerB: ownerB, scene: s, tags: tags,
+		ra: ra, rb: rb, mirrored: mirrored, shift: shift, blend: blend, ownerA: ownerA, ownerB: ownerB, scene: s, tags: tags,
 		coincident: coincident, sceneDelta: sceneDelta, reexpress: reexpress, selected: selected,
 		sameWalls: sameWalls,
 	}
@@ -359,6 +382,8 @@ func (c commonAxisCells) record(ctx context.Context, budget *proofbound.WorkBudg
 	result.SectionDelta = sceneDelta.Merged(0, 0, reexpress.Delta, cutDelta)
 	result.SectionWhole = false
 	result.ArcShift = c.shift
+	result.BlendDelta = c.blend
+	result.ExactWalls, result.ConnectorWalls = nil, nil
 	result.ShiftedLines = ra.ShiftedLines || rb.ShiftedLines
 	// The result's walls are the operands' own carriers, so its centres and lines are as good as both operands'.
 	result.RadialShift = c.shift != 0 && c.sameWalls && ra.ShiftIsRadial() && rb.ShiftIsRadial()
@@ -393,6 +418,45 @@ func shiftedWalls(loop sectionrecord.LoopRecord, ax revolveaxis.Frame, rp Payloa
 		}
 	}
 	return shifts
+}
+
+// roundedWalls is how far each wall of loop, a meridian of rp stated about ax, lies from the one a junction blend was
+// asked to state: rp.BlendDelta on every wall off the axis that rp does not list as exact. own maps a segment of loop to
+// the one of rp it is part of.
+func roundedWalls(loop sectionrecord.LoopRecord, ax revolveaxis.Frame, rp Payload, own func(int) int) []prismcells.WallShift {
+	shifts := make([]prismcells.WallShift, len(loop.Segments))
+	for i, seg := range loop.Segments {
+		if s, ok := seg.(sectionrecord.LineSeg); ok && onAxisLine(ax, s.Start) && onAxisLine(ax, s.End) {
+			shifts[i].Axis = true
+			continue
+		}
+		if rp.BlendDelta == 0 {
+			continue
+		}
+		held := rp.Profile.Outer.Segments[own(i)]
+		switch held.(type) {
+		case sectionrecord.LineSeg, sectionrecord.ArcSeg:
+			if slices.Contains(rp.ExactWalls, held) {
+				continue
+			}
+			shifts[i].Blend = slices.Contains(rp.ConnectorWalls, held)
+		}
+		shifts[i].By = rp.BlendDelta
+	}
+	return shifts
+}
+
+// addShifts moves each wall of to by what shifts, the same loop's ArcShift readings, moves it. The sum is rounded up.
+func addShifts(to, shifts []prismcells.WallShift) {
+	for i := range to {
+		switch by := shifts[i].By; {
+		case by == 0:
+		case to[i].By == 0:
+			to[i].By = by
+		default:
+			to[i].By = proofbound.AbsSumUpper(to[i].By, by)
+		}
+	}
 }
 
 func commonAxisKeep(op meshbool.OperationKind) func(bool, bool) bool {

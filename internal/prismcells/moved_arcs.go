@@ -13,9 +13,12 @@ import (
 
 // WallShift is what MovedWalls is told of one wall. By bounds how far the wall lies from the one it denotes
 // (ArcRadiusShift). Axis marks a wall that lies exactly on the line both operands are turned about.
+// Blend marks the wall a junction blend added: a fillet's arc or a chamfer's line, which in the denoted loop meets the
+// carrier of a wall beside it only at their shared point.
 type WallShift struct {
-	By   float64
-	Axis bool
+	By    float64
+	Axis  bool
+	Blend bool
 }
 
 // MovedWalls bounds how far the arrangement of a and b, the two operands' outer loops, moves where shiftsA and shiftsB
@@ -34,7 +37,8 @@ type WallShift struct {
 //   - apart: the held walls stay more than d apart, so the denoted ones do not meet;
 //   - met at a vertex of the arrangement, whether it cut a wall there or both walls end there. meetingOf bounds how far
 //     every such point near the vertex lies from it, and otherCrossing proves that there is none elsewhere;
-//   - one carrier with a shared span, which is charged its gap and d.
+//   - one carrier with a shared span, which is charged its gap and d;
+//   - a blend wall and a wall of the other operand on the carrier of an unshifted wall beside it (footMeet).
 //
 // A vertex and a span must also lie on the boundary of the selected cells. A cell that appears or vanishes there then
 // lies within the charge of the result's boundary. Away from it nothing would state such a cell, as where an empty
@@ -73,6 +77,19 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 			return d.A
 		}
 		return plus(dx.By, walk(x)), plus(dy.By, walk(y))
+	}
+	loops := map[bool]momentinput.LoopRecord{false: a, true: b}
+	touch := func(x, y Origin) bool {
+		if x.IsB == y.IsB {
+			return false
+		}
+		if shift(y).Blend {
+			x, y = y, x
+		}
+		dx, dy := displaced(x, y)
+		return shift(x).Blend && shift(y).By == 0 && x.Hole < 0 && y.Hole < 0 &&
+			footMeet(loops[x.IsB], x.Segment, loops[y.IsB], y.Segment, plus(dx, dy),
+				func(i int) bool { return shift(Origin{IsB: x.IsB, Hole: -1, Segment: i}).By == 0 })
 	}
 	coincident, ok, err := crossOperandEdges(budget, tags, profiles)
 	if err != nil || !ok {
@@ -124,7 +141,7 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 					return 0, false, false, nil
 				}
 				dx, dy := displaced(x, y)
-				if dx == 0 && dy == 0 {
+				if dx == 0 && dy == 0 || touch(x, y) {
 					continue
 				}
 				m, ok := meetingOf(p, q, dx, dy)
@@ -145,7 +162,7 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 				return 0, false, false, err
 			}
 			dx, dy := displaced(Origin{Hole: -1, Segment: i}, Origin{IsB: true, Hole: -1, Segment: j})
-			if dx == 0 && dy == 0 {
+			if dx == 0 && dy == 0 || touch(Origin{Hole: -1, Segment: i}, Origin{IsB: true, Hole: -1, Segment: j}) {
 				continue
 			}
 			sum := plus(dx, dy)
@@ -167,6 +184,50 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 	return moved, !crowdedVertex(vertices, tags, shift), true, nil
 }
 
+// footMeet reports that wall j of other meets the blend wall i of loop only where i meets its own neighbor, an exact
+// wall on j's carrier. The denoted blend wall reaches that carrier there and nowhere else, and it meets j as it meets the
+// neighbor, so the meeting moves only along the carrier, as far as the foot does. Both ends of j must lie more than
+// reach from that point: the point itself is only that close to the held one.
+func footMeet(loop momentinput.LoopRecord, i int, other momentinput.LoopRecord, j int, reach float64,
+	exact func(int) bool) bool {
+	n := len(loop.Segments)
+	if i >= n || j >= len(other.Segments) {
+		return false
+	}
+	var from, to momentinput.Point2
+	switch added := loop.Segments[i].(type) {
+	case ArcSeg:
+		from, to = added.Start, added.End
+	case LineSeg:
+		from, to = added.Start, added.End
+	default:
+		return false
+	}
+	wall := other.Segments[j]
+	ends, ok := clearPartOf(wall)
+	r, okR := floatRats(reach)
+	if !ok || !okR || ends.low != nil {
+		return false
+	}
+	r2 := r[0].Mul(r[0], r[0])
+	for _, k := range [2]int{(i + n - 1) % n, (i + 1) % n} {
+		line, ok := loop.Segments[k].(LineSeg)
+		if !ok || !exact(k) || !SameCarrier(line, wall) {
+			continue
+		}
+		for _, p := range [2]momentinput.Point2{from, to} {
+			if p != line.Start && p != line.End {
+				continue
+			}
+			at, ok := floatRats(p.U, p.V)
+			if ok && squaredGap(at, ends.a).Cmp(r2) > 0 && squaredGap(at, ends.b).Cmp(r2) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // crowdedVertex reports a vertex with a shifted wall where walls on three or more carriers end. A wall on the axis
 // bounds nothing here.
 func crowdedVertex(vertices map[[2]float64][]vertexEnd, tags map[sketch.Entity]Origin, shift func(Origin) WallShift) bool {
@@ -179,7 +240,7 @@ func crowdedVertex(vertices map[[2]float64][]vertexEnd, tags map[sketch.Entity]O
 				continue
 			}
 			shifted = shifted || wall.By != 0
-			if !slices.ContainsFunc(walls, func(w momentinput.CurveSegment) bool { return sameCarrier(w, e.seg) }) {
+			if !slices.ContainsFunc(walls, func(w momentinput.CurveSegment) bool { return SameCarrier(w, e.seg) }) {
 				walls = append(walls, e.seg)
 			}
 		}
@@ -190,8 +251,8 @@ func crowdedVertex(vertices map[[2]float64][]vertexEnd, tags map[sketch.Entity]O
 	return false
 }
 
-// sameCarrier reports that a and b lie on one line or one circle, read exactly. A segment with no carrier matches none.
-func sameCarrier(a, b momentinput.CurveSegment) bool {
+// SameCarrier reports that a and b lie on one line or one circle, read exactly. A segment with no carrier matches none.
+func SameCarrier(a, b momentinput.CurveSegment) bool {
 	x, errX := carrierOf(a)
 	y, errY := carrierOf(b)
 	if errX != nil || errY != nil || x.line != y.line {
