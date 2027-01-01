@@ -127,7 +127,6 @@
 1	2.80	TestRaccf52f7660b3ed7
 1	0.40	TestR84b22feec3ad3ede
 1	0.30	TestR3e1b55da0e531054
-1	18.40	TestR049e9dfe36110a4c
 1	0.01	TestR7e411d0c5dd25e07
 1	0.01	TestR812345cfd652151e
 1	1.00	TestR9ecbcb822244ff22
@@ -2429,7 +2428,6 @@
 10	0.01	TestRbbadd5a57fa9d764
 10	0.01	TestR2b06265d72f44182
 10	0.01	TestR81fab9a54c99bcf6
-1	18.10	TestRa8c084dc604808bb
 10	0.01	TestR3120d199dc1cb719
 10	0.40	TestR9d0f25cc5e0d8d4f
 10	0.01	TestR8964c795ce111cef
@@ -2606,7 +2604,6 @@
 10	24.28	TestRb0455af158a8ffd9
 10	0.01	TestRf5caac9e548eba12
 10	0.01	TestReb28a6c7f3d31980
-10	9.50	TestR042fa1106ea7dde4
 1	27.50	TestRd14240d154875572
 10	18.70	TestR2baf71773b4c8dc1
 1	11.10	TestRa5adc225059cddcc
@@ -4631,20 +4628,23 @@
 0	4.00	TestRc154827604962405
 3	0.02	TestRcc12e8d3dc79ac68
 3	1.00	TestRf783fe5c5de53d04
-#   shard 0:  726.18s over 26 tests
-#   shard 1:  764.97s over 310 tests
+#   shard 0:  735.68s over 27 tests
+#   shard 1:  728.47s over 308 tests
 #   shard 2:  585.90s over 265 tests
 #   shard 3:  385.58s over 301 tests
-#   shard 4:  627.59s over 357 tests
+#   shard 4:  645.69s over 358 tests
 #   shard 5:  614.76s over 274 tests
-#   shard 6:  595.19s over 271 tests
+#   shard 6:  613.59s over 272 tests
 #   shard 7:  532.73s over 283 tests
 #   shard 8:  478.91s over 276 tests
 #   shard 9:  754.54s over 281 tests
-#   shard 10:  470.65s over 275 tests
+#   shard 10:  461.15s over 274 tests
 #   shard 11:  456.02s over 270 tests
 #   shard 12:  828.34s over 321 tests
 #   shard 13:  530.54s over 253 tests
 #   shard 14:  506.47s over 259 tests
 #   shard 15:  424.67s over 595 tests
 15	8.93	TestR63fa20e8529e782e
+6	18.40	TestR049e9dfe36110a4c
+4	18.10	TestRa8c084dc604808bb
+0	9.50	TestR042fa1106ea7dde4
