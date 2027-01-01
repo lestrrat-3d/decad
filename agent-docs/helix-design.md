@@ -675,6 +675,11 @@ then adds the caps:
    runs along the surface, so that part is second order in the station step
    and the cell's gap is third order. Where the arm states no bound it falls
    back to `proofbound.CellTwistAreaAllow`;
+   A coil wall reads the projected arm once per cell, so the arm first
+   evaluates in double-double with a proven error bound and returns only a
+   float that arithmetic proves to be the exact route's own; any sign or
+   rounding it cannot decide goes to the exact route
+   (`internal/proofbound/cell_twist_filter.go`);
 2. that patch → bilinear patch on the TRUE corners: each corner moves at
    most `r`, the largest station rounding, so each derivative moves at most
    `2r` and the density at most `2r·|∂sB| + (|∂λB| + 2r)·2r`, with

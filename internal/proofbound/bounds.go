@@ -1730,11 +1730,21 @@ func CellTwistAreaLinearFromSpans(spans CellSpans, twistQuarterUpper float64) fl
 // its own surface, this is second order in the twist where the quadratic
 // arm's |A|² + |B|² is first. A c at or below zero withdraws the arm with
 // +Inf. Every vector and product is exact; |W| is rounded up and the
-// quotient rounded up.
+// quotient rounded up. cellTwistAreaProjectedFast returns the same float
+// where double-double arithmetic proves it.
 func CellTwistAreaProjectedAllow(vLo, vHi, wLo, wHi r3.Vec) float64 {
 	if !FiniteVec(vLo) || !FiniteVec(vHi) || !FiniteVec(wLo) || !FiniteVec(wHi) {
 		return math.Inf(1)
 	}
+	if out, ok := cellTwistAreaProjectedFast(vLo, vHi, wLo, wHi); ok {
+		return out
+	}
+	return cellTwistAreaProjectedExact(vLo, vHi, wLo, wHi)
+}
+
+// cellTwistAreaProjectedExact is CellTwistAreaProjectedAllow over finite
+// corners in exact arithmetic.
+func cellTwistAreaProjectedExact(vLo, vHi, wLo, wHi r3.Vec) float64 {
 	da := HeldDelta(vHi, vLo)
 	g := HeldDelta(wLo, vLo)
 	twist := proofarith.DvSub(HeldDelta(vLo, vHi), HeldDelta(wLo, wHi))
