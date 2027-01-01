@@ -128,7 +128,10 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 		topobuild.AddTriangle(mesh, tri, result)
 		topobuild.SetFaceBound(mesh, result, src.Tool.FaceBound[face])
 	}
-	parts := []movedPart{{src.Host, src.HostProjection, hostEnd}, {src.Tool, src.ToolProjection, len(mesh.Triangles)}}
+	parts := []movedPart{
+		{mesh: src.Host, move: src.HostProjection, end: hostEnd},
+		{mesh: src.Tool, move: src.ToolProjection, end: len(mesh.Triangles)},
+	}
 	bossOffset := len(mesh.Vertices)
 	if src.Boss != nil {
 		part, err := addBoss(ctx, mesh, p, src, byRole, faceRole, radius, proofs)
@@ -213,7 +216,7 @@ func addBoss(ctx context.Context, mesh *topo.Mesh, p revolvebore.Payload, src So
 		topobuild.AddTriangle(mesh, [3]int{tri[0] + offset, tri[1] + offset, tri[2] + offset}, result)
 		topobuild.SetFaceBound(mesh, result, src.Boss.FaceBound[face])
 	}
-	return movedPart{src.Boss, src.BossProjection, len(mesh.Triangles)}, nil
+	return movedPart{mesh: src.Boss, move: src.BossProjection, end: len(mesh.Triangles)}, nil
 }
 
 // movedPart is a source mesh and how far its cap vertices move onto the shared cap plane. The assembled mesh holds the
@@ -222,6 +225,9 @@ type movedPart struct {
 	mesh *topo.Mesh
 	move float64
 	end  int
+	// proved says that the mesh came with the proof that its facets meet only where they share corners, for its CoordBound.
+	// A turned part's mesh with proofs does (revolvetess.TessellateRevolve). A part that moves is checked in sew.
+	proved bool
 }
 
 // shift is how far any vertex of the part lies from its place on the assembled body.
@@ -320,51 +326,121 @@ func auditMesh(ctx context.Context, mesh *topo.Mesh, delta float64, contacts boo
 }
 
 // unchecked lists the facets whose pairs are still open. It leaves out the facets of a proved face. It also leaves out a
-// facet f of a part that has moved, where the part's shift is at least delta and f's box lies more than twice delta from
-// the box of every other part and from the box of the caps' open facets.
+// facet f of a part that has a proof of its own, where the part's shift is at least delta and f's box lies more than twice
+// delta from the box of every open facet of the other parts and the caps.
 //
 // No pair that could meet is lost. For a facet g beside such an f there are three cases:
 //   - g is on a proved face, and capClear proved that face against every other facet.
-//   - g is of the same part. The part's closed mesh holds both facets with the same corners, and auditMesh has checked it
-//     for the whole shift.
-//   - g is of another part or an open cap, so it lies in the box that f clears. Each corner moves by delta at most, so
-//     more than twice delta on one axis keeps the two apart.
+//   - g is of the same part. The part's closed mesh holds both facets with the same corners, and its proof covers the whole
+//     shift: its own where it has not moved, and sew's where it has.
+//   - g is of another part or an open cap, so f's box clears its box. Each corner moves by delta at most, so more than twice
+//     delta on one axis keeps the two apart.
 func unchecked(mesh *topo.Mesh, proved map[*topo.Face]bool, parts []movedPart, delta float64) [][3]int {
 	at := 0
-	facets, group := make([][3]int, 0, len(mesh.Triangles)), make([]int, 0, len(mesh.Triangles))
-	boxes := make([]*[2]r3.Vec, len(parts)+1)
+	facets, boxes := make([][3]int, 0, len(mesh.Triangles)), make([][2]r3.Vec, 0, len(mesh.Triangles))
+	all := make([][2]r3.Vec, len(parts)+1)
+	starts := make([]int, len(parts)+2) // where the open facets of each part begin, the caps' last
 	for i, tri := range mesh.Triangles {
 		for at < len(parts) && i >= parts[at].end {
 			at++
+			starts[at] = len(facets)
 		}
 		if proved[mesh.Source[i]] {
 			continue
 		}
-		facets, group = append(facets, tri), append(group, at)
 		box := meshbool.TriBox(mesh.Vertices, tri)
-		if all := boxes[at]; all == nil {
-			boxes[at] = &box
-		} else {
-			all[0] = r3.Vec{X: min(all[0].X, box[0].X), Y: min(all[0].Y, box[0].Y), Z: min(all[0].Z, box[0].Z)}
-			all[1] = r3.Vec{X: max(all[1].X, box[1].X), Y: max(all[1].Y, box[1].Y), Z: max(all[1].Z, box[1].Z)}
+		if len(facets) == starts[at] {
+			all[at] = box
 		}
+		all[at] = joinBox(all[at], box)
+		facets, boxes = append(facets, tri), append(boxes, box)
+	}
+	for at++; at < len(starts); at++ {
+		starts[at] = len(facets)
 	}
 	margin := proofbound.ProductUpper(2, delta)
-	open := facets[:0]
-	for i, tri := range facets {
-		own := group[i]
-		near := own == len(parts) || !(parts[own].move > 0 && parts[own].shift() >= delta)
-		if !near {
-			box := meshbool.TriBox(mesh.Vertices, tri)
-			near = slices.ContainsFunc(boxes, func(b *[2]r3.Vec) bool {
-				return b != nil && b != boxes[own] && !revolvemesh.BoxGapExceeds(box, *b, margin)
-			})
+	near := func(a, b [2]r3.Vec) bool { return !revolvemesh.BoxGapExceeds(a, b, margin) }
+	open, left := facets[:0], maxFacetBoxTests
+	var others [][2]r3.Vec // the boxes of the other groups' facets near the part
+	var nearby []int       // the part's facets near the common box of others, by their place in it
+	for own := range all {
+		mine, first := facets[starts[own]:starts[own+1]], starts[own]
+		if own == len(parts) || !((parts[own].proved || parts[own].move > 0) && parts[own].shift() >= delta) {
+			open = append(open, mine...)
+			continue
 		}
-		if near {
-			open = append(open, tri)
+		others, nearby = others[:0], nearby[:0]
+		var common [2]r3.Vec
+		for g := 0; g < len(all) && left > 0; g++ {
+			theirs := boxes[starts[g]:starts[g+1]]
+			if left--; g == own || len(theirs) == 0 || !near(all[own], all[g]) {
+				continue
+			}
+			if left -= len(theirs); left <= 0 {
+				break
+			}
+			for _, b := range theirs {
+				if !near(all[own], b) {
+					continue
+				}
+				if len(others) == 0 {
+					common = b
+				}
+				common, others = joinBox(common, b), append(others, b)
+			}
+		}
+		// Only a facet near the common box of others can be near one of them.
+		if len(others) > 0 && left > len(mine) {
+			left -= len(mine)
+			for i := range mine {
+				if near(boxes[first+i], common) {
+					nearby = append(nearby, i)
+				}
+			}
+			if len(nearby) > 0 && len(others) > left/len(nearby) {
+				left = 0
+			} else {
+				left -= len(others) * len(nearby)
+			}
+		} else if len(others) > 0 {
+			left = 0
+		}
+		if left <= 0 {
+			// The rest is read more coarsely: a part that has not moved stays open, and one box stands for a group.
+			left = 0
+			if parts[own].move == 0 {
+				open = append(open, mine...)
+				continue
+			}
+			others, nearby = others[:0], nearby[:0]
+			for g := range all {
+				if g != own && starts[g] < starts[g+1] {
+					others = append(others, all[g])
+				}
+			}
+			for i := range mine {
+				nearby = append(nearby, i)
+			}
+		}
+		// open shares the storage of facets and never passes the facet that is read.
+		for _, i := range nearby {
+			if slices.ContainsFunc(others, func(b [2]r3.Vec) bool { return near(boxes[first+i], b) }) {
+				open = append(open, mine[i])
+			}
 		}
 	}
 	return open
+}
+
+// maxFacetBoxTests is the most boxes and pairs of boxes unchecked reads for a mesh before it goes on more coarsely.
+const maxFacetBoxTests = 1 << 22
+
+// joinBox is the least box around a and b.
+func joinBox(a, b [2]r3.Vec) [2]r3.Vec {
+	return [2]r3.Vec{
+		{X: min(a[0].X, b[0].X), Y: min(a[0].Y, b[0].Y), Z: min(a[0].Z, b[0].Z)},
+		{X: max(a[1].X, b[1].X), Y: max(a[1].Y, b[1].Y), Z: max(a[1].Z, b[1].Z)},
+	}
 }
 
 func projectionVolume(mesh *topo.Mesh, delta float64) float64 {

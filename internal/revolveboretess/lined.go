@@ -92,7 +92,7 @@ func Lined(ctx context.Context, body *topo.Body, of pipejoin.Lining, host *topo.
 			topobuild.AddTriangle(mesh, tri, image[face])
 			topobuild.SetFaceBound(mesh, image[face], proofbound.AbsSumUpper(from.FaceBound[face], move))
 		}
-		parts = append(parts, movedPart{from, move, len(mesh.Triangles)})
+		parts = append(parts, movedPart{mesh: from, move: move, end: len(mesh.Triangles)})
 		return nil
 	}
 	if err := add(of.Host, host, of.OnPost, nil, nil, false); err != nil {
