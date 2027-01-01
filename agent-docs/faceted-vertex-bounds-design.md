@@ -1436,8 +1436,13 @@ from, chorded no coarser than 0.99 of the later pair's gate, and runs the Boolea
 (`rewallRefused`). The input class is any `Cut`, `Union` or `Intersect` over an operand that is itself the faceted
 result of a two-body Boolean. The second result replaces the first only when all of these hold:
 
-- the rebuilt operand is faceted, states no warning, and its faces carry the same roles as the operand's;
-- the second result is faceted, states no warning, and carries no refusal of its own.
+- the rebuilt operand is faceted, states no warning, no larger mesh bound than the operand, and its faces carry the
+  same roles;
+- the second result is faceted, states no warning and no larger mesh bound than the first, and every held check it
+  adds passes. The operation runs those checks itself; each keeps its answer for `Verify`.
+
+Neither Boolean takes a coarser rung after a work ceiling, and a held floor past the 0.99 ceiling refuses the rebuild,
+so the ceiling is never exceeded.
 
 Otherwise the first result stands, so the rebuild adds no refusal, and an operation whose first result carries no
 gate refusal does no extra work. The gate and its numbers are unchanged: no facet coarser than the gate is admitted.

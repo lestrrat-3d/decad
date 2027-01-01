@@ -17,12 +17,15 @@ import (
 // chord sagitta plus rounding, so the request stays a little under the gate.
 const rewallShare = 0.99
 
+// noCoarseningKey marks a build that takes no coarser rung after a work ceiling (booleanBodyWith).
+type noCoarseningKey struct{}
+
 // rewallRefused answers a Boolean whose result carries a chain-depth refusal on a faceted operand's held walls, the
-// refusal Verify would report (agent-docs/faceted-vertex-bounds-design.md §5.1). It builds that operand again from the
+// refusal Verify would report (agent-docs/faceted-vertex-bounds-design.md §5). It builds that operand again from the
 // two bodies it came from, chorded no coarser than this pair's gate, and runs the Boolean on it. The second result
-// replaces out only when it builds, states no warning and carries no refusal of its own; otherwise out stands. The
-// rebuilt operand is private: it takes the operand's producer identity, so its faces keep their roles, and no document
-// record changes. The only error is ctx's.
+// replaces out only when it builds without coarsening, states no warning, no larger mesh bound than out, and every
+// check it added passes; otherwise out stands. The rebuilt operand is private: it takes the operand's producer
+// identity, so its faces keep their roles, and no document record changes. The only error is ctx's.
 func rewallRefused(ctx context.Context, d *Document, op meshbool.OperationKind, a, b *Body, cfg booleanConfig,
 	out *Body) (*Body, error) {
 	held, ok := refusedWall(a, b, out)
@@ -39,7 +42,7 @@ func rewallRefused(ctx context.Context, d *Document, op meshbool.OperationKind, 
 	if in[0].spare != nil || in[1].spare != nil {
 		return out, nil
 	}
-	trial, keep := topo.WithTrialChecks(ctx)
+	trial, keep := topo.WithTrialChecks(context.WithValue(ctx, noCoarseningKey{}, true))
 	twin, ok := rebuiltOperand(booleaneval.WithChordCeiling(trial, held.Gate*rewallShare), kind, in, old)
 	if err := ctx.Err(); err != nil || !ok {
 		return out, err
@@ -49,12 +52,13 @@ func rewallRefused(ctx context.Context, d *Document, op meshbool.OperationKind, 
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
-	if err != nil || !rewallable(finer) || !isFaceted(finer) {
+	if err != nil || !rewallable(finer) || !noCoarser(finer, out) {
 		return out, nil
 	}
 	topo.InheritHeldChecks(trial, bodyNode(finer), []*topo.Body{bodyNode(operands[0]), bodyNode(operands[1])})
-	if len(addedRefusals(finer, a, b)) != 0 {
-		return out, nil
+	passed := addedChecksPass(ctx, finer, a, b)
+	if err := ctx.Err(); err != nil || !passed {
+		return out, err
 	}
 	keep()
 	return finer, nil
@@ -64,7 +68,7 @@ func rewallRefused(ctx context.Context, d *Document, op meshbool.OperationKind, 
 // no warning and whose faces carry the same roles as old's.
 func rebuiltOperand(ctx context.Context, kind meshbool.OperationKind, in [2]*Body, old *Body) (*Body, bool) {
 	twin, err := booleanBodyWith(ctx, kind, in[0], in[1], old.n.Origin.Producer, booleanConfig{})
-	if err != nil || !rewallable(twin) || !isFaceted(twin) ||
+	if err != nil || !rewallable(twin) || !noCoarser(twin, old) ||
 		!maps.Equal(faceRoles(bodyNode(twin)), faceRoles(bodyNode(old))) {
 		return nil, false
 	}
@@ -83,23 +87,45 @@ func isFaceted(b *Body) bool {
 	return ok
 }
 
-// addedRefusals lists the known refusals of out's checks that neither operand carried.
-func addedRefusals(out, a, b *Body) []error {
+// noCoarser reports that b and old are both faceted and b's held mesh states no larger bound than old's.
+func noCoarser(b, old *Body) bool {
+	p, ok := bodyNode(b).Payload.(facetedrecord.Payload)
+	q, was := bodyNode(old).Payload.(facetedrecord.Payload)
+	return ok && was && p.MeshBound <= q.MeshBound
+}
+
+// addedChecks lists out's held checks that neither operand carried.
+func addedChecks(out, a, b *Body) []*topo.HeldCheck {
 	inherited := slices.Concat(bodyNode(a).UnrunChecks(), bodyNode(b).UnrunChecks())
-	var refusals []error
+	var added []*topo.HeldCheck
 	for _, c := range bodyNode(out).UnrunChecks() {
-		if err := c.Refusal(); err != nil && !slices.Contains(inherited, c) {
-			refusals = append(refusals, err)
+		if !slices.Contains(inherited, c) {
+			added = append(added, c)
 		}
 	}
-	return refusals
+	return added
+}
+
+// addedChecksPass runs every check out added. A replacement is taken only when Verify would find nothing new to refuse,
+// and each check keeps its answer, so Verify does not run it again.
+func addedChecksPass(ctx context.Context, out, a, b *Body) bool {
+	for _, c := range addedChecks(out, a, b) {
+		if c.Run(ctx) != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // refusedWall is the chain-depth refusal out added, when every refusal it added is one and they name one faceted
 // operand.
 func refusedWall(a, b, out *Body) (*meshbool.CoarseHeldContactError, bool) {
 	var found *meshbool.CoarseHeldContactError
-	for _, err := range addedRefusals(out, a, b) {
+	for _, c := range addedChecks(out, a, b) {
+		err := c.Refusal()
+		if err == nil {
+			continue
+		}
 		var held *meshbool.CoarseHeldContactError
 		if !errors.As(err, &held) || found != nil && held.Operand != found.Operand {
 			return nil, false
