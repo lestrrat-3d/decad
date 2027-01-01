@@ -53,6 +53,14 @@ func buildCarriers(budget *proofbound.WorkBudget, rp revolveplan.Payload) (Revol
 		return no, false, err
 	}
 	built := clearance.BuildRevolveCarriers(in)
+	// A placement that is not an exact isometry stretches every radius the record states.
+	if defect := proofbound.PlacementDefect(rp.Frame, rp.Xform); defect != 0 {
+		for _, f := range built.Faces {
+			if f.Kind == clearance.CkCylinder || f.Kind == clearance.CkSphere {
+				f.RadiusBound = proofbound.PlacedRadiusCharge(f.Radius, defect)
+			}
+		}
+	}
 
 	// Delta mirrors the prism carrier builder's three terms: the exact
 	// frame/placement point rounding, angular displacement times the radial

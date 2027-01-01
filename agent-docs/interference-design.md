@@ -132,7 +132,8 @@ disjoint. Touching boxes are included: box contact cannot prove body contact,
 but it does prove no positive-volume overlap.
 
 Box separation does not measure the true gap. Under `WithClearances()`, the
-analytic clearance kernel still runs.
+analytic clearance kernel still runs. Where a pair's interiors are proven apart by any path and no route measured
+its gap, one point proven to lie on both bodies states a gap of exactly zero (clearance §6.1).
 
 ### 3.2 Analytic pair kernel
 

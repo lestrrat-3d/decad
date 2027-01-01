@@ -91,13 +91,14 @@ func PrismWallCarrier(p PrismCarrierFrame, w survey2d.SegmentWalk) (*CFace, bool
 	h := p.Z1 - p.Z0
 	if w.IsCircular() {
 		f := &CFace{
-			Kind:   CkCylinder,
-			Axis:   nDir,
-			RefU:   p.dir(1, 0, 0),
-			RefV:   p.dir(0, 1, 0),
-			Radius: w.Radius,
-			ZWin:   NewLinWindow(0, h),
-			Sweep:  AngWindow{Full: w.Closed},
+			Kind:        CkCylinder,
+			Axis:        nDir,
+			RefU:        p.dir(1, 0, 0),
+			RefV:        p.dir(0, 1, 0),
+			Radius:      w.Radius,
+			RadiusBound: w.RadiusBound,
+			ZWin:        NewLinWindow(0, h),
+			Sweep:       AngWindow{Full: w.Closed},
 		}
 		f.Anchor = p.point(f, w.CU, w.CV, p.Z0)
 		if !w.Closed {
@@ -107,6 +108,8 @@ func PrismWallCarrier(p PrismCarrierFrame, w survey2d.SegmentWalk) (*CFace, bool
 		// carrier's own rims.
 		p.point(f, w.CU, w.CV, p.Z1)
 		f.Box = BoxUnion(AxisCircleBox(f.Anchor, f.Axis, f.ZWin.Lo, w.Radius), AxisCircleBox(f.Anchor, f.Axis, f.ZWin.Hi, w.Radius))
+		f.RadiusBound = proofbound.AbsSumUpper(f.RadiusBound,
+			proofbound.PlacedRadiusCharge(w.Radius, proofbound.PlacementDefect(p.Frame, p.Transform)))
 		midTh := (w.Th0 + w.Th1) / 2
 		f.Wit = append(f.Wit,
 			p.sample(w.CU+w.Radius*math.Cos(midTh), w.CV+w.Radius*math.Sin(midTh), (p.Z0+p.Z1)/2),
