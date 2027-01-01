@@ -232,7 +232,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	// the digest holds, and no payload keeps a mesh that has it set.
 	reflect.TypeFor[topo.Mesh]():         {"Surface", "Refused", "Kept", "DirectOnly", "Admit"},
 	reflect.TypeFor[topo.LocatedError](): {"late", "once"}, // makes Cells
-	reflect.TypeFor[Body]():              {"pairReports", "digest", "placement", "cut", "cutOf", "spare", "onFaces", "faces", "facesRun"},
+	reflect.TypeFor[Body]():              {"pairReports", "digest", "placement", "cut", "cutOf", "spare", "written", "onFaces", "faces", "facesRun"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},
 	// LengthLater reads a length from cuts the payload holds, and only Edge.Length calls it.

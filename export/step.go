@@ -78,7 +78,8 @@ func WithSTEPOrganization(organization string) STEPOption {
 // connected part of a source face whose triangles lie exactly on one plane, else one per triangle.
 // A solid with cavities writes a BREP_WITH_VOIDS: the outer shell and each void
 // shell as an ORIENTED_CLOSED_SHELL
-// (agent-docs/step-export-design.md §9). A body of several lumps writes one
+// (agent-docs/step-export-design.md §9). A round cavity that a Cut left strictly inside a prism is written with its
+// exact faces on the body that Cut returned, although it holds a mesh. A body of several lumps writes one
 // solid per lump, all as items of one representation. A supported sheet is an open surface model.
 // ctx and body must not be nil.
 func NewSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header step.Header) (step.Document, error) {
@@ -124,6 +125,8 @@ func newSTEPFile(ctx context.Context, body *decad.Body, tol units.Value, header 
 type stepPlan struct {
 	sheet    bool
 	analytic bool
+	// standIn, not nil, is the exact body whose faces are written in place of the planned body's mesh.
+	standIn *decad.Body
 	// stated reports whether the faces are proven to keep within statedUncertainty, which the file then states.
 	stated        bool
 	compactFacets bool
@@ -188,6 +191,11 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 	if err != nil {
 		return stepPlan{}, err
 	}
+	if !forceFaceted && level == decad.VerifyNone {
+		if plan, ok, err := planStandInSTEP(ctx, body); ok || err != nil {
+			return plan, err
+		}
+	}
 	shells := body.Shells()
 	analytic, stated := false, false
 	var closed *closedstep.Coverage
@@ -251,6 +259,21 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 		analytic: analytic, stated: stated, closed: closed, cylinders: cylinders, vertices: vertices, triangles: triangles,
 		components: components, solids: solids, faceLabels: labels, wholeFlat: !forceFaceted,
 	}, nil
+}
+
+// planStandInSTEP plans the faces of the exact body that stands in for body's mesh (agent-docs/step-export-design.md
+// §9). ok=false is a miss, and body is then planned as it is: only a context error is returned.
+func planStandInSTEP(ctx context.Context, body *decad.Body) (stepPlan, bool, error) {
+	v, ok, err := closedstep.StandIn(ctx, body)
+	exact, isBody := v.(*decad.Body)
+	if err != nil || !ok || !isBody || !lumpsHaveOneOuterShell(exact) {
+		return stepPlan{}, false, ctx.Err()
+	}
+	cylinders, analytic, err := admitAnalyticSTEP(ctx, exact)
+	if err != nil || !analytic || !edgesPaired(exact) {
+		return stepPlan{}, false, ctx.Err()
+	}
+	return stepPlan{analytic: true, stated: allKeepStated(exact), cylinders: cylinders, standIn: exact}, true, nil
 }
 
 // stepVerification is the level the writer asks the body's mesh at. The writer
@@ -507,6 +530,9 @@ func (b *fileBuilder) addSTEPContext(exact, faceted bool) stepContext {
 // addSTEPSolids writes the plan's faces and returns one item per lump,
 // MANIFOLD_SOLID_BREP or BREP_WITH_VOIDS, named name.
 func (b *fileBuilder) addSTEPSolids(ctx context.Context, body *decad.Body, name string, plan stepPlan) ([]step.Reference, error) {
+	if plan.standIn != nil {
+		body = plan.standIn
+	}
 	var faces []step.Reference
 	var faceComponent []int
 	var err error

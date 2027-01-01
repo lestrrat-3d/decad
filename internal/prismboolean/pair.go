@@ -170,8 +170,21 @@ func TryStackedBlindCut(ctx context.Context, a, b topo.Payload) (stackedrecord.P
 
 // TryCavityCut cuts a tool that lies strictly inside a prism or a stack,
 // touching none of its faces, into a stacked record with a closed cavity
-// (stackedrecord.ApplyCavityCut). ok=false is a miss.
+// (stackedrecord.ApplyCavityCut). It takes a curved target with a straight tool,
+// the pair whose mesh result is slow and approximate. Other pairs keep the mesh,
+// which answers more of their surveys. ok=false is a miss.
 func TryCavityCut(ctx context.Context, a, b topo.Payload) (stackedrecord.Payload, bool, error) {
+	return cavityCut(ctx, a, b, false)
+}
+
+// TryRoundCavityCut is TryCavityCut for a curved tool, the pairs whose Cut keeps
+// its mesh result: the record is what the STEP writer writes of that body
+// (agent-docs/step-export-design.md §9). ok=false is a miss.
+func TryRoundCavityCut(ctx context.Context, a, b topo.Payload) (stackedrecord.Payload, bool, error) {
+	return cavityCut(ctx, a, b, true)
+}
+
+func cavityCut(ctx context.Context, a, b topo.Payload, roundTool bool) (stackedrecord.Payload, bool, error) {
 	sp, ok := a.(stackedrecord.Payload)
 	if !ok {
 		p, prism := a.(prismrecord.Payload)
@@ -191,9 +204,7 @@ func TryCavityCut(ctx context.Context, a, b topo.Payload) (stackedrecord.Payload
 	if err != nil || !ok {
 		return stackedrecord.Payload{}, false, err
 	}
-	// A curved target with a straight tool is where the mesh result is slow and
-	// approximate. Other pairs keep the mesh, which answers more of their surveys.
-	if !curvedStack(sp) || curvedProfile(tool.Profile) {
+	if curvedProfile(tool.Profile) != roundTool || !roundTool && !curvedStack(sp) {
 		return stackedrecord.Payload{}, false, nil
 	}
 	return stackedrecord.ApplyCavityCut(ctx, budget, sp, outer, tool)
