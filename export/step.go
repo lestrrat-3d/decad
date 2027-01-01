@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/edgetable"
 	"github.com/lestrrat-3d/decad/internal/facedeparture"
 	"github.com/lestrrat-3d/decad/internal/heldproof"
+	"github.com/lestrrat-3d/decad/internal/payloadclass"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/stationbound"
@@ -289,13 +290,18 @@ func planStandInSTEP(ctx context.Context, body *decad.Body, tol units.Value) (st
 
 // writtenWithin refuses a tol that the vertices and circles the analytic arm writes for body do not keep: a vertex
 // whose [decad.Vertex] bound is above tol, or a circle or arc edge with an end farther than tol from the circle written
-// for it. It only refuses (agent-docs/step-export-design.md, tolerance).
+// for it. The vertex bounds of a faceted body are not read: a mesh Boolean states them above tight tolerances at
+// ordinary coordinates. It only refuses (agent-docs/step-export-design.md, geometry contract).
 func writtenWithin(body *decad.Body, tol units.Value) error {
 	limit, err := tol.In(units.Millimeter)
 	if err != nil {
 		return err
 	}
-	for _, v := range body.Vertices() {
+	var vertices []*decad.Vertex
+	if !payloadclass.HoldsFacets(body) {
+		vertices = body.Vertices()
+	}
+	for _, v := range vertices {
 		bound := v.Position().Bound
 		worst, err := bound.In(units.Millimeter)
 		if err != nil {
@@ -684,8 +690,8 @@ func (b *fileBuilder) addSolid(name string, outer []step.Reference, voids [][]st
 // A faceted solid with one closed outer shell uses a compact FACETED_BREP,
 // unless a facet edge is shorter than 1e-7 mm: the file then holds the same
 // facets as NewSTEPFile writes them.
-// A file with analytic surfaces is refused with decad.ErrUnsupported where a vertex bound, or the distance from an end
-// of a circle or arc to the circle written for it, is above tol.
+// A file with analytic surfaces is refused with decad.ErrUnsupported where a vertex bound of a body that is not faceted,
+// or the distance from an end of a circle or arc to the circle written for it, is above tol.
 // Geometry and references are built before the writer is touched. Invalid
 // header data also leaves the writer untouched. An I/O error may leave a
 // partial file. ctx, w, and body must not be nil.
