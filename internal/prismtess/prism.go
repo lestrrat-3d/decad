@@ -5,11 +5,14 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -385,6 +388,15 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 			mesh.Triangles[i][1], mesh.Triangles[i][2] = mesh.Triangles[i][2], mesh.Triangles[i][1]
 		}
 	}
+	if !sheet && replay == nil {
+		rot, err := massmoment.PrismRotation(pp.Frame, pp.Xform)
+		if err != nil {
+			return nil, err
+		}
+		if err := flipCollapsedCaps(ctx, mesh, topology.Points, vertexStore, rot, capStart, capEnd); err != nil {
+			return nil, err
+		}
+	}
 	// Every vertex sits on the RECORDED boundary at one of the recorded sweep
 	// levels — within what its own construction rounded (vertexStore) — and a
 	// payload holds each level and each section only within its own displacement
@@ -540,4 +552,28 @@ func setPlanarFacetBounds(mesh *topo.Mesh, trim, axial map[*topo.Face]float64, s
 		return
 	}
 	mesh.SetPlanarRecord(tessellation.PlanarFacetRecord(mesh.Vertices, mesh.Triangles, mesh.Source, tessellation.OnPlane, trim, axial, store, section))
+}
+
+// flipCollapsedCaps runs meshbool.FlipCollapsed over each cap; every facet keeps its place and source face.
+func flipCollapsedCaps(ctx context.Context, mesh *topo.Mesh, points []sectionrecord.Point2, store []float64, rot [3][3]*big.Rat, capStart, capEnd *topo.Face) error {
+	chart := func(v int) sectionrecord.Point2 { return points[v/2] } // each point holds a vertex at either end
+	undo := map[int][3]int{}
+	for _, end := range []*topo.Face{capStart, capEnd} {
+		at, tris := []int(nil), [][3]int(nil)
+		for i, face := range mesh.Source {
+			if face == end {
+				at, tris = append(at, i), append(tris, mesh.Triangles[i])
+			}
+		}
+		if err := meshbool.FlipCollapsed(ctx, mesh.Vertices, chart, rot, tris); err != nil {
+			return err
+		}
+		for k, i := range at {
+			if tris[k] != mesh.Triangles[i] {
+				undo[i], mesh.Triangles[i] = mesh.Triangles[i], tris[k]
+			}
+		}
+	}
+	tessellation.UndoCostlySwaps(mesh.Vertices, mesh.Triangles, mesh.Source, store, undo)
+	return nil
 }

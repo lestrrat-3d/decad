@@ -3,6 +3,7 @@ package tessellation
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -58,6 +59,28 @@ func StoreAreaAllow(vertices []r3.Vec, triangles [][3]int, store []float64) floa
 		total = proofbound.AbsSumUpper(total, proofbound.PerturbedTriangleAreaAllow(a, b, c, d))
 	}
 	return total
+}
+
+// UndoCostlySwaps puts back the facets undo holds, by index, unless the swapped mesh keeps all that its area and
+// occupied-volume allowances sum over the facets, each read as those allowances read it, no larger than before.
+func UndoCostlySwaps[F comparable](vertices []r3.Vec, triangles [][3]int, source []F, store []float64, undo map[int][3]int) {
+	if len(undo) == 0 {
+		return
+	}
+	plain := slices.Clone(triangles)
+	for i, tri := range undo {
+		plain[i] = tri
+	}
+	storeMax := slices.Max(store)
+	grows := StoreAreaAllow(vertices, triangles, store) > StoreAreaAllow(vertices, plain, store) ||
+		proofbound.PerturbedAreaUpper(vertices, triangles, storeMax) > proofbound.PerturbedAreaUpper(vertices, plain, storeMax)
+	was := FaceAreaUpper(vertices, plain, source, store)
+	for face, area := range FaceAreaUpper(vertices, triangles, source, store) {
+		grows = grows || area > was[face]
+	}
+	if grows {
+		copy(triangles, plain)
+	}
 }
 
 // FaceAreaUpper bounds each source face's true patch area using its held

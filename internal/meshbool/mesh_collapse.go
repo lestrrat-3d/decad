@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/edgetable"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -946,4 +947,67 @@ func weldPinches(step func() error, tris [][3]int, links map[int]map[int][]int) 
 		}
 	}
 	return false, nil
+}
+
+// FlipCollapsed swaps, in place, the longest edge of each facet of one planar face whose corners lie on one line
+// within flatUlps float steps of verts, which rounding can turn over; no vertex or boundary edge moves. tris are wound
+// alike, chart gives plane coordinates and rot maps them exactly to verts (massmoment.PrismRotation). By exact signs the
+// new pair covers the old pair's chart region once and both stored new facets face the face's side, or the pair stays.
+func FlipCollapsed(ctx context.Context, verts []r3.Vec, chart func(int) sectionrecord.Point2, rot [3][3]*big.Rat, tris [][3]int) error {
+	axis := func(k int) proof.Xpt { return proof.XptFromRats(rot[0][k], rot[1][k], rot[2][k]) }
+	up := proof.Xcross(axis(0), axis(1)) // the side a counterclockwise chart facet faces
+	facing := func(tri [3]int) int {
+		a, b, c := proof.XptOf(verts[tri[0]]), proof.XptOf(verts[tri[1]]), proof.XptOf(verts[tri[2]])
+		return proof.XdotSign(proof.XtriangleNormal(a, b, c), up)
+	}
+	probe := &StitchedMesh{Verts: verts}
+	var across map[[2]int]int // each directed edge's facet; built at the first collapsed facet
+	side := func(tri [3]int) int {
+		a, b, c := chart(tri[0]), chart(tri[1]), chart(tri[2])
+		return proof.Orient2Sign(a.U, a.V, b.U, b.V, c.U, c.V)
+	}
+	put := func(t int) {
+		for k := range 3 {
+			across[[2]int{tris[t][k], tris[t][(k+1)%3]}] = t
+		}
+	}
+	for again := true; again; {
+		again = false
+		for t := range tris {
+			if t%256 == 0 {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+			}
+			if !probe.collapsed(tris[t], true) {
+				continue
+			}
+			if across == nil {
+				across = make(map[[2]int]int, 3*len(tris))
+				for i := range tris {
+					put(i)
+				}
+			}
+			k, _ := needleEdge(verts, tris[t])
+			x, y, b := tris[t][k], tris[t][(k+1)%3], tris[t][(k+2)%3]
+			n, ok := across[[2]int{y, x}]
+			if !ok {
+				continue
+			}
+			d := tris[n][0] + tris[n][1] + tris[n][2] - x - y
+			first, second := [3]int{b, x, d}, [3]int{y, b, d}
+			s := side(tris[n])
+			if s == 0 || side(tris[t]) == -s || side(first) != s || side(second) != s || facing(first) != s || facing(second) != s ||
+				probe.collapsed(first, true) || probe.collapsed(second, true) {
+				continue
+			}
+			delete(across, [2]int{x, y})
+			delete(across, [2]int{y, x})
+			tris[t], tris[n] = first, second
+			put(t)
+			put(n)
+			again = true // a neighbour passed over may now have a facet to swap with
+		}
+	}
+	return nil
 }

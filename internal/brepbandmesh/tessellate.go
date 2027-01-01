@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -203,6 +204,7 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	// faceCapSlack is each planar face's own share of its curved edges'
 	// chord-versus-arc area: one cap's share per curved edge it bounds.
 	faceCapSlack := map[*topo.Face]float64{}
+	undo := map[int][3]int{} // each swapped facet as it was clipped
 	for fi, f := range bp.Faces {
 		if !f.Planar() {
 			continue
@@ -289,10 +291,32 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		if err != nil {
 			return nil, err
 		}
-		for _, tri := range tris {
+		held := make([]r3.Vec, len(meshIdx))
+		for i, v := range meshIdx {
+			held[i] = mesh.Vertices[v]
+		}
+		rot, err := massmoment.PrismRotation(bp.Faces[fi].Frame, bp.Xform)
+		if err != nil {
+			return nil, err
+		}
+		clipped := slices.Clone(tris)
+		// A band's allowances also read its facets at its own motion bounds, so a banded body keeps its facets.
+		if len(bands) == 0 {
+			if err := meshbool.FlipCollapsed(ctx, held, func(i int) sectionrecord.Point2 { return pts[i] }, rot, tris); err != nil {
+				return nil, err
+			}
+		}
+		for k, tri := range tris {
 			a, b, c := meshIdx[tri[0]], meshIdx[tri[1]], meshIdx[tri[2]]
 			if !f.Outward {
 				b, c = c, b
+			}
+			if tri != clipped[k] {
+				x, y, z := meshIdx[clipped[k][0]], meshIdx[clipped[k][1]], meshIdx[clipped[k][2]]
+				if !f.Outward {
+					y, z = z, y
+				}
+				undo[len(mesh.Triangles)] = [3]int{x, y, z}
 			}
 			topobuild.AddTriangle(mesh, [3]int{a, b, c}, face)
 		}
@@ -310,6 +334,7 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	if err := emitBoxBevel(bp, mesh, faceOfRole, addVertex); err != nil {
 		return nil, err
 	}
+	tessellation.UndoCostlySwaps(mesh.Vertices, mesh.Triangles, mesh.Source, store, undo)
 	if bp.Xform.IsReflection() {
 		for i := range mesh.Triangles {
 			mesh.Triangles[i][1], mesh.Triangles[i][2] = mesh.Triangles[i][2], mesh.Triangles[i][1]
