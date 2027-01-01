@@ -6,9 +6,12 @@ import (
 	"math"
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/closedstep"
 	"github.com/lestrrat-3d/decad/internal/contactround"
 	"github.com/lestrrat-3d/decad/internal/facedeparture"
+	"github.com/lestrrat-3d/decad/internal/measurement"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismboolean"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -17,6 +20,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchflux"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -27,13 +31,14 @@ func init() {
 }
 
 // keepWritten gives result, the mesh of a Cut that left a cavity inside a, the recipe of the exact record of that Cut,
-// which the STEP writer alone reads (agent-docs/step-export-design.md §9). It builds nothing now. No image of result
+// which the STEP writer and the area readings read (agent-docs/step-export-design.md §9). It builds nothing now. No image of result
 // takes the recipe: a move rounds the mesh one step at a time and the record by its composed transform.
 func (result *Body) keepWritten(ctx context.Context, a, b *Body, ref producerID) {
 	if _, faceted := ownNode(result).ReadPayload().(facetedPayload); !faceted || len(result.Shells()) < 2 {
 		return
 	}
-	target, tool := ownNode(a).ReadPayload(), ownNode(b).ReadPayload()
+	operandA, operandB := ownNode(a), ownNode(b)
+	target, tool := operandA.ReadPayload(), operandB.ReadPayload()
 	result.written = &cutShape{values: ctx, build: func(ctx context.Context) (*Body, error) {
 		ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), a.n.Doc)
 		defer release()
@@ -41,7 +46,15 @@ func (result *Body) keepWritten(ctx context.Context, a, b *Body, ref producerID)
 		if err != nil || !ok {
 			return nil, cmp.Or(err, ErrUnsupported)
 		}
-		return bodyResult(stackedrecord.Build(ctx, envOf(a.n.Doc, ref), record, stackedrecord.OwnPlan{}))
+		body, err := stackedrecord.Build(ctx, envOf(a.n.Doc, ref), record, stackedrecord.OwnPlan{})
+		if err != nil {
+			return nil, err
+		}
+		// The record's faces take the operands' names, by which Face.Area finds the face it reads.
+		if err := boolupstream.Attach(ctx, meshbool.OpCut, body, operandA, operandB); err != nil {
+			return nil, err
+		}
+		return bodyHandle(body), nil
 	}}
 }
 
@@ -59,11 +72,59 @@ func readWritten(ctx context.Context, body any) (any, bool, error) {
 	held, heldErr := b.Volume()
 	exact, exactErr := record.Volume()
 	if heldErr != nil || exactErr != nil || len(record.Lumps()) != len(b.Lumps()) || len(record.Shells()) != len(b.Shells()) ||
-		math.Abs(held.Value.Base()-exact.Value.Base()) > held.Bound.Base()+exact.Bound.Base() {
+		!measurement.IntervalsMeet(held.Value.Base(), held.Bound.Base(), exact.Value.Base(), exact.Bound.Base()) {
 		return nil, false, ctx.Err()
 	}
 	return record, true, nil
 }
+
+// writtenRecord is the exact record of b's cavity that the area readings take, or nil. It needs b's private recipe
+// (Body.written), and reads it through readWritten, which drops a record that b's volume or shells disprove.
+func (b *Body) writtenRecord() *Body {
+	record, ok, err := readWritten(context.Background(), b)
+	if !ok || err != nil {
+		return nil
+	}
+	exact, _ := record.(*Body)
+	return exact
+}
+
+// writtenArea is the area of the face of f's body's exact record that carries f's names. It needs the root handles of
+// both bodies, and calls topobuild.SameOrigins to match the names. ok is false where f's names pick no single face of either.
+func (f *Face) writtenArea() (Measurement, bool) {
+	if f.n.Body == nil {
+		return Measurement{}, false
+	}
+	b := bodyHandle(f.n.Body)
+	if b == nil || b.written == nil || f.n.Body != bodyIdentityNode(b) {
+		return Measurement{}, false
+	}
+	record := b.writtenRecord()
+	if record == nil {
+		return Measurement{}, false
+	}
+	named := 0
+	for _, g := range b.Faces() {
+		if topobuild.SameOrigins(g.n.Origins, f.n.Origins) {
+			named++
+		}
+	}
+	var match *Face
+	for _, g := range record.Faces() {
+		if topobuild.SameOrigins(g.n.Upstream, f.n.Origins) {
+			if match != nil {
+				return Measurement{}, false
+			}
+			match = g
+		}
+	}
+	if named != 1 || match == nil {
+		return Measurement{}, false
+	}
+	exact, err := match.Area()
+	return exact, err == nil
+}
+
 func readClosedSurface(ctx context.Context, body, face any) (closedstep.Coverage, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return closedstep.Coverage{}, false, err

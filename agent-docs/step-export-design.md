@@ -290,9 +290,13 @@ The record is written only where its lumps and shells count as the body's, its v
 body's (a check that only refuses), and the analytic arm takes every face. Any miss or refusal writes the mesh as
 above. Only the body the `Cut` returned holds the recipe. No later operation takes it, `Transform` and `Copy`
 included: a move rounds the mesh one step at a time and the record by its composed transform, and no bound here
-covers how far the two part, so an image writes its mesh. `NewFacetedSTEPFile`, the other
-formats and every reading of the body take the mesh alone. The file therefore states true cylinders while
-`Body.Area` is the mesh's reading, whose bound holds the exact area.
+covers how far the two part, so an image writes its mesh and states its mesh's areas.
+
+`Body.Area` and `Face.Area` of that body read the record too, under the same admission as the writer. Each takes the
+record's reading only where it states a smaller bound than the mesh's and the two intervals meet, and a face only where
+one face of the record carries the body face's operand names. Two intervals that do not meet disprove the record's reading.
+The first such call builds the record. `NewFacetedSTEPFile`, the other formats and every other reading of the body take
+the mesh alone, `Verify` among them.
 
 | Decision | Rule |
 |---|---|
