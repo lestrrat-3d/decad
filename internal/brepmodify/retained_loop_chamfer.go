@@ -626,12 +626,16 @@ func lineCircle(line, circle offsetCurve) []pt2 {
 // touchSine is the sine of the turn under which two segments count as tangent where they meet.
 const touchSine = 1e-9
 
+// turnSine is the sine of the turn between the unit directions a and b. Every reading against touchSine or
+// minStraightTurn takes it: the conversions keep the products from fusing, so swapping a and b changes no bit.
+func turnSine(a, b pt2) float64 { return math.Abs(float64(a.x*b.y) - float64(a.y*b.x)) }
+
 // touches reports whether prev and next meet in a tangent junction, whose offset corner moves straight along the normal
-// of prev. Where they turn by a sine of up to touchSine, that corner leaves the offset of next, and the true mitre, by
+// of prev. Where they turn by a sine under touchSine, that corner leaves the offset of next, and the true mitre, by
 // no more than the setback times that sine each.
 func touches(prev, next loopSeg) bool {
 	tin, tout := tangent(prev, next.p0), tangent(next, next.p0)
-	return math.Abs(tin.cross(tout)) < touchSine && tin.dot(tout) > 0
+	return turnSine(tin, tout) < touchSine && tin.dot(tout) > 0
 }
 
 // corner is where the segments before and after v, each moved by t into the material, meet: the mitre of the offset.

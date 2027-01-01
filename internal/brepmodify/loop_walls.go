@@ -682,7 +682,7 @@ func (l *chamferLoop) turnBound(verts []r3.Vec, h float64, first, count int) flo
 	return bound
 }
 
-// lineJoins refuses a join of two straight segments that turns by no more than touchSine and whose bevels are not proven
+// lineJoins refuses a join of two straight segments that turns by a sine under touchSine and whose bevels are not proven
 // to move by one offset, over the count segments from first; closed joins the last to the first. corner takes such a join
 // as one line, but bevels that move apart cross that difference over the turn away, which no bound covers as the turn
 // goes to zero. Segments whose held ends run exactly on one line have no crossing.
@@ -780,7 +780,7 @@ func (l *chamferLoop) squareAndTurning() bool {
 	up := storedNormal(capPlane.Frame)
 	for i, s := range l.segs {
 		next := l.segs[(i+1)%len(l.segs)]
-		if s.wall.held != nil || !(math.Abs(s.p1.sub(s.p0).unit().cross(next.p1.sub(next.p0).unit())) >= minStraightTurn) {
+		if s.wall.held != nil || !(turnSine(s.p1.sub(s.p0).unit(), next.p1.sub(next.p0).unit()) >= minStraightTurn) {
 			return false
 		}
 		for _, f := range l.edges[i].Faces {
@@ -876,7 +876,8 @@ func (l *chamferLoop) cornerSine(i int) float64 {
 		if o.arc {
 			continue
 		}
-		if across := math.Abs(o.p1.sub(o.p0).unit().dot(along.leftNormal())); across > touchSine {
+		// touches takes a sine under touchSine, so this one takes the rest.
+		if across := turnSine(along, o.p1.sub(o.p0).unit()); across >= touchSine {
 			sine = min(sine, across)
 		}
 	}
