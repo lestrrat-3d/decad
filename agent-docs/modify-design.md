@@ -1621,7 +1621,12 @@ size's conversion bound), and a later blend starts from the earlier bound in eve
 bound as `Payload.BlendDelta`, which only the revolve's edge length, area, volume, centroid and mass readings
 and its mesh charge: every face bound, the area slack, the occupied-volume bound and a Boolean's coordinate
 reservation add it. Its `SectionDelta` stays zero, so sections, Booleans, `QuarterTurn` and later blends read the record as
-before. A corner with no proven bound is `ErrUnsupported`.
+before. The blend also lists the walls that stay on the receiver's own lines
+(`Payload.ExactWalls`) and the walls it added (`Payload.ConnectorWalls`). A common-axis Boolean states its result's
+`BlendDelta` from both operands' bounds and from how far they move the cuts (`prismcells.SceneDelta.MovedWalls`),
+moving each wall by the sum of that and its arc shift. Walls listed as exact take no blend rounding. A wall of the other operand on the line of an exact wall beside an added
+wall meets it only at the foot, and needs no bound. Where any other cut has none, the route misses.
+A corner with no proven bound is `ErrUnsupported`.
 
 **Displaced meridian.** A cut ball or another common-axis Boolean may have
 corners that binary64 cannot hold, so its meridian has a `SectionDelta`. The
