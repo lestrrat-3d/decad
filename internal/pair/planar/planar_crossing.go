@@ -50,7 +50,11 @@ func (k *planarKernel) crossings() error {
 					}
 					continue
 				}
-				if sp == 0 && sq == 0 && !k.sitesUnread() && !sidePlanesRejectEdge(edges, e, tris, t) {
+				// An edge between two corners of the facet lies on its boundary, so it
+				// has no point strictly inside.
+				if sp == 0 && sq == 0 && !k.sitesUnread() &&
+					(cornerAt(tris, t, edges, edge[0]) < 0 || cornerAt(tris, t, edges, edge[1]) < 0) &&
+					!sidePlanesRejectEdge(edges, e, tris, t) {
 					k.edgeInFacet(edges, edge, tris, t)
 				}
 			}
@@ -112,6 +116,22 @@ func (k *planarKernel) crossings() error {
 // distance scan alone decides. The crossing scan then adds no more sites.
 func (k *planarKernel) sitesUnread() bool { return k.stopAtCap || len(k.crossed) > 0 }
 
+// cornerAt returns which corner of facet t is the very point of vertex v of
+// verts, or -1 when the float boxes do not prove one. Equal tight boxes are
+// equal exact points, and a point at a corner needs no arithmetic to place.
+func cornerAt(tris *planarPrep, t int, verts *planarPrep, v int) int {
+	x := &verts.vertBox[v]
+	if !x.tight {
+		return -1
+	}
+	for i, u := range tris.s.Tris[t] {
+		if at := &tris.vertBox[u]; at.tight && at.lo == x.lo {
+			return i
+		}
+	}
+	return -1
+}
+
 // crossingPlaneSign returns the exact sign of the vertex against the facet
 // plane. The adaptive orientation uses exact float coordinates when available.
 // For other coordinates an outward dot enclosure may still prove the sign.
@@ -119,6 +139,9 @@ func crossingPlaneSign(tris *planarPrep, t int, verts *planarPrep, v int) int {
 	tri := &tris.s.Tris[t]
 	a, b, c := &tris.vertBox[tri[0]], &tris.vertBox[tri[1]], &tris.vertBox[tri[2]]
 	d := &verts.vertBox[v]
+	if cornerAt(tris, t, verts, v) >= 0 {
+		return 0
+	}
 	if a.tight && b.tight && c.tight && d.tight {
 		if sign, decided := proof.OrientSignFloat(boxPoint(a), boxPoint(b), boxPoint(c), boxPoint(d)); decided {
 			return sign
@@ -185,10 +208,29 @@ func edgeThroughInterior(tris *planarPrep, t int, edges *planarPrep, edge [2]int
 // positive-area region: no edge line of either weakly separates them.
 func coplanarAreaOverlap(a *planarPrep, ta int, b *planarPrep, tb int) bool {
 	separates := func(p *planarPrep, t int, other *planarPrep, ot int) bool {
-		planes, boxes := p.sidePlanes(t)
+		// A facet's side planes are built only for a vertex that is not one of
+		// its own corners.
+		var planes *[3]proof.DyV3
+		var boxes *[3]floatBox
+		var corner [3]int
+		for j, v := range other.s.Tris[ot] {
+			corner[j] = cornerAt(p, t, other, v)
+		}
 		for i := range 3 {
 			outside := true
-			for _, v := range other.s.Tris[ot] {
+			for j, v := range other.s.Tris[ot] {
+				// Side i runs from corner i to the next: a corner on it is on
+				// the plane, and the opposite corner is inside.
+				if c := corner[j]; c >= 0 {
+					if c != i && c != (i+1)%3 {
+						outside = false
+						break
+					}
+					continue
+				}
+				if planes == nil {
+					planes, boxes = p.sidePlanes(t)
+				}
 				if vertexSide(p, t, i, &planes[i], &boxes[i], other, v) > 0 {
 					outside = false
 					break
