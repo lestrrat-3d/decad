@@ -2185,6 +2185,10 @@ including a certified crossing of one circle-prism cap. The
 exact slab profiles of a stack-backed BRep or of any stacked prism (a blind
 pocket, a boss, a cavity) can be cut strictly inside one
 slab by a plane preserving their recorded coordinates, one profile per region.
+A partial Revolve, or a Sweep along one arc, whose meridian holds only lines
+and circles is cut by a plane holding its axis that reaches the sweep in one
+half-plane clear of its ends; the profile is that meridian, bounded
+unless every coordinate is exact.
 A rounded slot or notch shell sections along any of its cardinal axes,
 with a bounded radius where a plane cuts through the rounded cavity transition.
 A rectangular-boss shell sections along those axes too. A vertical slice
@@ -2343,6 +2347,12 @@ its section within a proven displacement of the section it denotes
 (agent-docs/prism-boolean-design.md §7); that displacement is reserved from tol
 before any chord is chosen, so a tol it exhausts is [ErrUnsupported](<#ErrUnsupported>) too.
 A body this evaluator did not build at all is also [ErrUnsupported](<#ErrUnsupported>).
+
+A pipe with bores through its walls, as a [Cut](<#Cut>) of a round bar leaves it, is
+meshed at tol itself where tol is at least four times the chord tolerance the
+cut's Booleans ask for, so the mesh is coarser and [Mesh.Bound](<#Mesh.Bound>) larger than
+theirs, and still within tol. Finer tolerances read the Booleans' mesh
+(agent-docs/bored-shaft-design.md §8).
 
 A [BodySheet](<#BodySheet>) built by a surface-result prism or revolve
 (\`SurfaceResult\`) meshes its walls exactly as the solid the same
@@ -4578,13 +4588,20 @@ the sense of the 2D profile walk that produced the edge, NOT the 3D material
 angle across it; the two agree where two walls meet and part company at a
 rim.
 
+An edge whose [Edge.Wedge](<#Edge.Wedge>) reads reflex is never convex: a boss root, a notch
+floor or an inside corner reads concave. Every other edge reads the walk
+described below, which also answers an edge whose wedge is undecided.
+
 Every profile is walked with the material on the left: the outer loop
 counter-clockwise, every hole clockwise (internal/momentregion). Three classes of edge
 read that walk:
 
 - A JUNCTION edge, where two walls meet, is convex when the walk turns
   left there — the material wedge closes to less than a half turn — and
-  concave when it turns right. This one is also the material angle.
+  concave when it turns right. This one is also the material angle. A
+  tangent junction, one that turns by no more than a sine of 1e-9, turns
+  neither way: IsConvex is false there and neither Convex() nor Concave()
+  picks it.
 - A RIM edge, a wall's own copy in a cap plane, takes the sense of the
   wall it runs along: a CIRCULAR wall by its own turn — walked
   counter-clockwise convex, clockwise concave — and a STRAIGHT wall, which
@@ -4595,15 +4612,15 @@ read that walk:
   faces, and the sweep is the angle between them.
 
 [Stitch](<#Stitch>) reads two kinds of edge anew: an edge it welded, and an edge
-between two faces of a sheet it turned over. Where the faces decide the
-material angle, such an edge is convex when that angle, on the side the body
-keeps, is under a half turn. Where they do not, as at a smooth joint, a
-welded edge can keep the rim flag of its first sheet, and a straight edge of
-a turned sheet is convex only if it was concave before and its faces are
-proven to meet at an angle. On a body whose every face is a [Plane](<#Plane>) with
+between two faces of a sheet it turned over. A line or circular edge whose
+faces are proven to meet smoothly is a tangent junction. Otherwise, where the
+faces decide the material angle, such an edge is convex when that angle, on
+the side the body keeps, is under a half turn. Where they do not, a welded edge can keep the rim flag of its first sheet,
+and a straight edge of a turned sheet is convex only if it was concave
+before and its faces are proven to meet at an angle. On a body whose every face is a [Plane](<#Plane>) with
 straight edges and a normal bound of zero, the two held normals decide a
 welded edge that its two faces walk in opposite directions. They do so
-without that proof, and two equal ones make the edge concave.
+without that proof, and two equal ones make a tangent junction.
 
 So a HOLE's rim edges are CONCAVE, and so are the rim edges of a concave
 round bitten out of the outer boundary — even though the material across
@@ -4643,7 +4660,9 @@ chord understates the curved locus the exact offset family denotes
 (agent-docs/modify-design.md Part R §8.3), and a corner whose locus enclosure this
 evaluator cannot build refuses the same way rather than publish an
 understated Bound. A rim of a Loft that was built from straight chords is
-that chord, and reads its length.
+that chord, and reads its length. A [CylinderCrossing](<#CylinderCrossing>) edge reads the length
+of the curve its two cylinders define, computed on the first call, where
+both are proven round under one map, and refuses otherwise.
 
 Known gap: a cut that only grazes a curved face can leave a kept straight
 edge's length too large, because it does not cover a part removed between the
@@ -4664,9 +4683,10 @@ Start returns the edge's start vertex.
 <pre>func (e *<a href="#Edge">Edge</a>) Wedge() <a href="#EdgeWedge">EdgeWedge</a></pre>
 
 Wedge reads the MATERIAL wedge across the edge: whether the solid's material
-angle there is reflex or salient. It is not IsConvex, which reads the
-walked boundary: a boss root on a Union result is IsConvex but
-WedgeReflex, and a hole's rim is concave by IsConvex but WedgeSalient.
+angle there is reflex or salient. A WedgeReflex edge is never IsConvex. A
+salient edge can still read concave by IsConvex, which keeps a walked
+boundary's sense there: a hole's rim is concave by IsConvex but
+WedgeSalient.
 
 It answers only where the two faces' outward normals ([Face](<#Face>).NormalAt) decide
 the sign of their turn beyond their proven bounds at every end of the edge,
@@ -4720,21 +4740,24 @@ Circular matches edges whose curve is a full circle or a circular arc.
 
 <pre>func Concave() <a href="#EdgePredicate">EdgePredicate</a></pre>
 
-Concave matches edges [Edge](<#Edge>).IsConvex reports concave — the walked-boundary
-convention, not the 3D material angle across the edge, but for the edges a
-Stitch read anew. This is the predicate
-that picks a hole's rim edges, and the rim of a concave round bitten out of
-the outer boundary. It skips an edge whose [Edge](<#Edge>).ConvexityUndecided is true.
+Concave matches edges [Edge](<#Edge>).IsConvex reports concave. This is the predicate
+that picks a boss root and an inside corner, and also a hole's rim edges and
+the rim of a concave round bitten out of the outer boundary, whose material
+wedge is salient. It skips an edge whose [Edge](<#Edge>).ConvexityUndecided is true,
+and a tangent junction, which turns neither way (see [Edge](<#Edge>).IsConvex), so it
+does not pick every edge IsConvex reads false.
 
 <a name="Convex"></a>
 #### func Convex
 
 <pre>func Convex() <a href="#EdgePredicate">EdgePredicate</a></pre>
 
-Convex matches edges [Edge](<#Edge>).IsConvex reports convex — the walked-boundary
-convention, not the 3D material angle across the edge, but for the edges a
-Stitch read anew. Read [Edge](<#Edge>).IsConvex before selecting on it: a hole's rim edges are CONCAVE, so this predicate
-never picks them. It skips an edge whose [Edge](<#Edge>).ConvexityUndecided is true.
+Convex matches edges [Edge](<#Edge>).IsConvex reports convex. It never picks an edge
+whose material wedge is reflex, such as a boss root. Elsewhere it is the
+walked-boundary convention and not the 3D material angle: read [Edge](<#Edge>).IsConvex
+before selecting on it, because a hole's rim edges are CONCAVE, so this
+predicate never picks them. It skips an edge whose [Edge](<#Edge>).ConvexityUndecided is true, and
+a tangent junction.
 
 <a name="CreatedBy"></a>
 #### func CreatedBy
@@ -9085,7 +9108,8 @@ body. Do returns ONE body holding every instance of spec, b included, and
 retires b (agent-docs/mirror-pattern-design.md §4.3, §6.1). Its gates are
 PatternCopies'. The instances combine by the first rule that applies:
 
-1. A straight prism or a prism group on the frame-keeping arm whose
+1. A straight prism or a prism group on the frame-keeping arm, or whose
+   turn in its own section plane is exactly the pattern's turn, whose
    instances sketch proves pairwise disjoint becomes one prism group: a
    one-slab stacked prism holding every instance's regions on the
    receiver's frame and interval. No boolean runs. Instances that touch
