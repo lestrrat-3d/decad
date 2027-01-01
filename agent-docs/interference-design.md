@@ -887,17 +887,17 @@ does not change that set — `cupPayload.Thickness`/`Sense` and
 `prismPayload.BlendSegs`/`BlendKind` — is deliberately excluded. Equal
 represented-set fields in `prismPayload`, `cupPayload`, or `revolvePayload`
 prove identical represented sets. So do equal parts, bore and wall in `pipejoin.Payload`, a prism with bent bars
-(`agent-docs/coplanar-contact-design.md` §29.7), with each bar standing at the same places. A placement writes its
-transform into every part of a span, the one the span's kind does not read too, so both records' pipes are compared
-as placed by their own transform.
+(`agent-docs/coplanar-contact-design.md` §29.7), with each bar standing at the same places. Its prisms pass the prism
+certificate, and each span of a pipe passes the prism or the revolve certificate, whichever its kind is built from; an
+arc span's exact sweep must be equal too.
 
 For prisms, both endpoint levels must have equal exact denotations. For cups,
 the open, outer, and cavity levels must each have equal exact denotations.
 Missing or stale displaced-level evidence withholds the certificate.
 
 The certificate additionally requires each operand's record to BE the set it
-denotes. A `pipejoin.Payload` with a prism that is not exact, or a pipe that carries an off-path displacement, does not
-pass. A `prismPayload` carrying a nonzero section displacement
+denotes. A `pipejoin.Payload` with a prism that is not exact or is an inset tube, or a pipe with a span cut along its
+own axis or an off-path displacement, does not pass. A `prismPayload` carrying a nonzero section displacement
 (`agent-docs/prism-boolean-design.md` §7), or a `cupPayload` carrying a nonzero
 offset displacement (`agent-docs/modify-design.md` §9), denotes a set its record is
 only within that displacement of, so two equal such records say nothing about

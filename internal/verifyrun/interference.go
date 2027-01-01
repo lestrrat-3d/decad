@@ -56,7 +56,7 @@ func analyticBodiesEqual(budget *proofbound.WorkBudget, a, b *topo.Body) (bool, 
 		}
 	case pipejoin.Payload:
 		if pb, ok := b.Payload.(pipejoin.Payload); ok {
-			return pa.SameSet(pb), nil
+			return pa.SameSet(budget, pb)
 		}
 	}
 	return false, nil
