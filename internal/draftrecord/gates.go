@@ -133,12 +133,13 @@ func FromPrism(ctx context.Context, env topo.Env, pp prismrecord.Payload, nearSt
 }
 
 // Extrude builds the tapered extrude whose base is the draft payload base; a
-// section that straddles the sketch plane builds as a two-sided draft.
-func Extrude(ctx context.Context, env topo.Env, base Payload) (*topo.Body, error) {
-	if base.Z0 < 0 && base.Z1 > 0 {
+// sweep that straddles the level the section starts from, held at start within
+// startDelta, builds as a two-sided draft.
+func Extrude(ctx context.Context, env topo.Env, base Payload, start, startDelta float64) (*topo.Body, error) {
+	if base.Z0 < start && base.Z1 > start {
 		negative, positive := base, base
-		negative.Z1, negative.Z1Delta, negative.NearStart = 0, 0, false
-		positive.Z0, positive.Z0Delta, positive.NearStart = 0, 0, true
+		negative.Z1, negative.Z1Delta, negative.NearStart = start, startDelta, false
+		positive.Z0, positive.Z0Delta, positive.NearStart = start, startDelta, true
 		return BuildTwoSided(ctx, env, TwoSidedPayload{Negative: negative, Positive: positive})
 	}
 	return Build(ctx, env, base)

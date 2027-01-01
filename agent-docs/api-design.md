@@ -1890,6 +1890,10 @@ that boss"). `ToFace` carries no `Direction` to reverse, so clamping the offset
 non-negative would make one of those two ordinary intents unrepresentable.
 `ErrNegativeMagnitude` therefore does **not** apply to `ToFace.Offset` (§12).
 
+**A start offset is a signed length too.** `ExtrudeCommand.StartOffset` and `CutExtrudeCommand.StartOffset` move the
+plane the linear extent is measured from along the sketch plane's normal. It is a position on that axis, positive on the
+`Along` side, not a magnitude, so `ErrNegativeMagnitude` does not apply (`agent-docs/evaluator-design.md` §5).
+
 `Direction` is a two-valued enumeration. There is no "both": a sweep that runs both
 ways is `Symmetric`, `TwoSided`, `SymmetricAngle` or `TwoSidedAngle`, stated
 structurally.

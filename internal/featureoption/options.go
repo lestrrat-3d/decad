@@ -49,6 +49,18 @@ func ValidateTaper(a units.Value) error {
 	return nil
 }
 
+// ValidateStartOffset checks that an extrude's start offset is a
+// representable length, of either sign. It reads nothing but the value.
+func ValidateStartOffset(d units.Value) error {
+	if d.Kind() != units.Length {
+		return fmt.Errorf(`%w: a start offset must be a length, got %s`, decaderr.ErrUnitKind, d.Kind())
+	}
+	if v, err := d.In(units.Millimeter); err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		return fmt.Errorf(`%w: the start offset is not representable`, decaderr.ErrNotFinite)
+	}
+	return nil
+}
+
 // SweepConfig is the folded sweep input set.
 type SweepConfig struct {
 	AttachAtStart bool

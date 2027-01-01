@@ -328,7 +328,7 @@ name its methods and special rules.
   Shell and `ShellClosed` each have `Sense` and `FaceThickness`. Offset and Thicken have `Side`. `ShellClosed(b, t)`
   is the closed shell (M6). `FilletChord`, `ChamferAngle`, `Draft`, `MoveFace` and `ConeFromFace` have no method.
 - Sketch-fed features: Extrude, Revolve, Sweep and Loft each declare `SurfaceResult` (§6, M11). The other methods
-  are `Extrude.Taper`, `CutExtrude.Taper`, `Loft.Alignment`, `Loft.Splits`, `Sweep.MitredJoins`,
+  are `Extrude.StartOffset`, `Extrude.Taper`, `CutExtrude.StartOffset`, `CutExtrude.Taper`, `Loft.Alignment`, `Loft.Splits`, `Sweep.MitredJoins`,
   `Sweep.SectionScale`, `Sweep.Twist`, `Coil.LeftHand`, `Emboss.RimFillet`, `Emboss.Draft`, `WebPath.Draft` and
   `WebPath.Overrun`. `LoftChain`, `LoftFromPoint`, `LoftFaces`, `LoftFacesToCone`, `PatchProfile` and `CutRevolve`
   have no method. `LoftSections.CircularCorrespondence` folds its twin (M8). `LoftFacesToCone(sections, cone,

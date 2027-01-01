@@ -107,15 +107,16 @@ func squareSweepAxis(frame r3.Frame) bool {
 }
 
 // ThroughAll resolves a through-all stop over the live bodies: the sweep runs
-// from the sketch plane frame in the travel sense through the far side of
-// every body it meets (agent-docs/evaluator-design.md §5). It returns the signed
+// from start on the sketch plane frame in the travel sense through the far
+// side of every body it meets (agent-docs/evaluator-design.md §5). It returns the signed
 // stop coordinate along the plane normal, that coordinate's proven axial
 // displacement, the met bodies' producers, nearest far side first, and the
 // exact level the stop denotes, nil when no record proves one (ThroughStops.Finish).
 // No body in the path is ErrDegenerate.
-func ThroughAll(frame r3.Frame, travel float64, live []*topo.Body) (float64, float64, []provenance.Producer, *big.Rat, error) {
+func ThroughAll(frame r3.Frame, travel float64, start Start, live []*topo.Body) (float64, float64, []provenance.Producer, *big.Rat, error) {
 	dir := frame.N().Scale(travel)
 	stops := NewThroughStops[provenance.Producer](frame.Origin(), dir, travel, squareSweepAxis(frame))
+	stops.From(start)
 	axisChecked := false
 	for _, b := range live {
 		// A sheet encloses no material to stop a sweep.

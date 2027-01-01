@@ -187,7 +187,7 @@ a sheet. The `decad.Section` type constraint covers both.
 
 | Function | Builds |
 |---|---|
-| `decad.Extrude(d, s, sec, e)` | A prism along the sketch normal, sized by a `decad.Extent`. `ExtrudeCommand.Taper` leans the walls and `ExtrudeCommand.SurfaceResult` builds a sheet. |
+| `decad.Extrude(d, s, sec, e)` | A prism along the sketch normal, sized by a `decad.Extent`. `ExtrudeCommand.StartOffset` starts it off the sketch plane, `ExtrudeCommand.Taper` leans the walls and `ExtrudeCommand.SurfaceResult` builds a sheet. |
 | `decad.Revolve(d, s, sec, axis, a)` | A solid of revolution about a `decad.Axis`, sized by a `decad.AngularExtent`. `RevolveCommand.SurfaceResult` builds a sheet. A section that touches the axis at a corner, with no side along it, builds a solid below a full turn; over a full turn or as a sheet the surface would pinch to a point there, and `Do` returns `ErrDegenerate`. |
 | `decad.SheetMetal(d, thickness, innerRadius, width, legs, bends)` | A bent strip of flat legs and circular bends as a solid. `Do` returns the body and a `decad.SheetMetalReport` with its flat pattern length, from the K-factor 0.44 or the one `SheetMetalCommand.KFactor` sets. An error from `Do` carries `OperationSheetMetal`, and the history records the strip's `OperationExtrude`. |
 | `decad.Sweep(d, s, sec, path)` | A section moved along a `*decad.Path`. `SweepCommand.Twist` turns the section as it travels, `SweepCommand.MitredJoins` admits corners, `SweepCommand.SectionScale` states a factor per span and `SweepCommand.SurfaceResult` builds a sheet. |
@@ -315,7 +315,7 @@ Each command declares its own methods. A method called twice keeps the second ca
 
 | Method | Command |
 |---|---|
-| `Taper` | `ExtrudeCommand`, `CutExtrudeCommand` |
+| `StartOffset`, `Taper` | `ExtrudeCommand`, `CutExtrudeCommand` |
 | `Alignment`, `Splits` | `LoftCommand` |
 | `CircularCorrespondence` | `LoftSectionsCommand` |
 | `MitredJoins`, `SectionScale`, `Twist` | `SweepCommand` |
@@ -327,6 +327,12 @@ Each command declares its own methods. A method called twice keeps the second ca
 
 `LoftChainCommand`, `LoftFromPointCommand`, `LoftFacesCommand`, `PatchProfileCommand` and `CutRevolveCommand`
 have no method.
+
+`StartOffset(d)` takes a signed length along the sketch plane's normal, positive on the `decad.Along` side. The sweep
+starts on the plane that far from the sketch plane: a distance runs from it, a `ThroughAll` or `ToFace` stop lies beyond
+it, and a `Taper` leans the walls from it. The result is what a sketch on a plane offset by `d` would extrude. With
+`StartOffset`, `Do` returns `ErrUnsupported` for a `ToFace` stop at a face tilted from the sweep or a face of a faceted
+body, and for a bounded `Body.Section` profile.
 
 ## Modifying bodies
 

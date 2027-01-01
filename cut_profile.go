@@ -49,12 +49,21 @@ type CutExtrudeCommand struct {
 	profiles []*sketch.Profile           // copied at CutExtrude
 	e        Extent                      // copied at CutExtrude, with the selector of a ToFace stop
 	taper    opcommand.Slot[units.Value] // set by Taper
+	start    opcommand.Slot[units.Value] // set by StartOffset
 }
 
 // Taper leans the tool's walls as [ExtrudeCommand.Taper] does for each
 // profile. A second call replaces the first.
 func (c *CutExtrudeCommand) Taper(a units.Value) *CutExtrudeCommand {
 	c.taper.Set(a, featureoption.ValidateTaper(a))
+	return c
+}
+
+// StartOffset starts each tool's sweep on the plane offset from the sketch
+// plane by d, as [ExtrudeCommand.StartOffset] does. A second call replaces the
+// first.
+func (c *CutExtrudeCommand) StartOffset(d units.Value) *CutExtrudeCommand {
+	c.start.Set(d, featureoption.ValidateStartOffset(d))
 	return c
 }
 
@@ -68,7 +77,7 @@ func (c *CutExtrudeCommand) Do(ctx context.Context) (*Body, error) {
 }
 
 func (c *CutExtrudeCommand) run(ctx context.Context) (*Body, error) {
-	st := extrudeSettings{taper: c.taper, taperSubject: "Taper"}
+	st := extrudeSettings{taper: c.taper, taperSubject: "Taper", start: c.start}
 	return cutProfiles(ctx, OperationCutExtrude, c.target, c.s, c.profiles,
 		func(toolCtx context.Context, d *Document, p *sketch.Profile) (*Body, error) {
 			return extrudeTool(toolCtx, d, c.s, p, c.e, st)

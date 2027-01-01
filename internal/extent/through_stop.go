@@ -27,7 +27,10 @@ type ThroughStops[T any] struct {
 	travel, base float64
 	square       bool
 	exactBase    *big.Rat
-	stops        []throughStop[T]
+	// start is how far along dir the sweep's start plane lies past the sketch
+	// plane, nil when the sweep starts on the sketch plane.
+	start *big.Rat
+	stops []throughStop[T]
 }
 
 // NewThroughStops starts a body-relative stop reading in the travel direction.
@@ -39,6 +42,18 @@ func NewThroughStops[T any](origin, dir r3.Vec, travel float64, square bool) *Th
 		s.exactBase = ratDot(ratVec(origin), ratVec(dir))
 	}
 	return s
+}
+
+// From moves the start of the sweep to the level start along the sketch
+// normal: only material beyond that plane is in the sweep's path. The stop
+// level Finish publishes still counts from the sketch plane.
+func (s *ThroughStops[T]) From(start Start) {
+	if !start.IsSet() || s.exactBase == nil {
+		return
+	}
+	dir := ratVec(s.dir)
+	along := new(big.Rat).Mul(proofarith.FloatRat(s.travel), start.Exact)
+	s.start = along.Mul(along, ratDot(dir, dir))
 }
 
 // Add examines a body's held far endpoint and both of its proven endpoint
@@ -58,8 +73,19 @@ func (s *ThroughStops[T]) Add(hi, bound, axial float64, ref T, denoted *big.Rat)
 	}
 	// Compare in world coordinates. Subtracting a distant origin can
 	// round distinct far sides to the same local coordinate.
-	tol := RelativeStopTolerance(math.Max(math.Abs(hi), math.Abs(s.base)))
-	threshold := new(big.Rat).Add(s.exactBase, proofarith.FloatRat(tol))
+	scale := math.Max(math.Abs(hi), math.Abs(s.base))
+	from := s.exactBase
+	if s.start != nil {
+		from = new(big.Rat).Add(from, s.start)
+		// A start offset may cancel the sketch origin, so the start plane's
+		// own magnitude replaces it.
+		scale = math.Max(math.Abs(hi), proofbound.RatFloatUp(new(big.Rat).Abs(from)))
+		if proofbound.IsNonFinite(scale) {
+			return errStartPlane
+		}
+	}
+	tol := RelativeStopTolerance(scale)
+	threshold := new(big.Rat).Add(from, proofarith.FloatRat(tol))
 	h, d := proofarith.FloatRat(hi), proofarith.FloatRat(delta)
 	switch {
 	case new(big.Rat).Sub(h, d).Cmp(threshold) > 0:
@@ -67,7 +93,11 @@ func (s *ThroughStops[T]) Add(hi, bound, axial float64, ref T, denoted *big.Rat)
 	case new(big.Rat).Add(h, d).Cmp(threshold) <= 0:
 		return nil
 	default:
-		return fmt.Errorf(`%w: a through-all sweep cannot decide whether a body is in its path: its far side sits %v mm beyond the sketch plane, known only to a displacement of %v mm`, decaderr.ErrUnsupported, hi-s.base, delta)
+		beyond, plane := hi-s.base, "sketch plane"
+		if s.start != nil {
+			beyond, plane = hi-proofbound.RatFloatUp(from), "start plane"
+		}
+		return fmt.Errorf(`%w: a through-all sweep cannot decide whether a body is in its path: its far side sits %v mm beyond the %s, known only to a displacement of %v mm`, decaderr.ErrUnsupported, beyond, plane, delta)
 	}
 	s.stops = append(s.stops, throughStop[T]{hi: hi, delta: delta, denoted: denoted, ref: ref})
 	return nil
@@ -117,6 +147,11 @@ func (s *ThroughStops[T]) Finish() (float64, float64, []T, *big.Rat, error) {
 		delta = max(delta, proofarith.RationalFloatError(denoted, stop))
 	}
 	if proofbound.IsNonFinite(stop) || proofbound.IsNonFinite(delta) {
+		// With a start offset the start plane can be in range while the level,
+		// counted from the sketch plane, is not.
+		if s.start != nil {
+			return 0, 0, nil, nil, errStartPlane
+		}
 		return 0, 0, nil, nil, fmt.Errorf("%w: through-all level or bound is not finite", decaderr.ErrUnsupported)
 	}
 	if denoted != nil {

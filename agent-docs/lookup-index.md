@@ -74,8 +74,8 @@ Feature files of Extrude, Draft, sheet metal, Sweep, coil, Revolve and Loft.
 Alignment, Axis, Build, CircularCorrespondence, Coil, CoilCommand, ConeFromFace, ConeFromFaceCommand, Draft
 DraftCommand, Extrude, ExtrudeCommand, FromChains, FromProfiles, KFactor, LeftHand, Loft, LoftChain, LoftFaces
 LoftFacesCommand, LoftFacesToCone, LoftFromPoint, LoftSections, LoftSectionsCommand, NeutralPlane, Payload
-Revolve, RevolveCommand, SheetMetal, SheetMetalCommand, SheetMetalReport, Splits, SurfaceResult, Sweep
-SweepCommand, Taper, ToFace, ToFaceAngular, Walls
+Revolve, RevolveCommand, SheetMetal, SheetMetalCommand, SheetMetalReport, Splits, StartOffset, SurfaceResult
+Sweep, SweepCommand, Taper, ToFace, ToFaceAngular, Walls
 
 Internal packages:
 - `extent/`: Exact `ToFace` level for a planar Revolve wall or angular cap

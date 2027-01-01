@@ -403,6 +403,22 @@ directly and passes the source displacement into `prismPayload.SectionDelta`.
 Only a straight solid sweep with an independent `Distance` extent consumes this
 bound; other options and profile consumers refuse it. See section design.
 
+**Start offset.** `StartOffset(d)` moves the start of a linear extent from the sketch plane to the level `d` along the
+plane normal (`internal/extent/start.go`). The section and frame do not change; only the interval does.
+
+- A caller-stated distance (`Distance`, `Symmetric`, `DistanceSide`) runs from `d`. Its level is the exact rational sum
+  of `d` and the distance: the payload holds the nearest float, records the sum as the denoted level, and charges the
+  difference as that end's axial displacement. A sum the float holds charges zero.
+- A `ToFace` or `ThroughAll` stop keeps the level it resolves to without an offset. Its side, travel sense and reach are
+  read from the start plane: a face on that plane is `ErrDegenerate`, and `ThroughAll` meets only material beyond it.
+- The end no extent states sits on `d`, with `d`'s own conversion displacement.
+- A taper leans the walls from `d`, and a sweep on both sides of `d` drafts as two slabs joined there.
+- An interval that rounds to one float is `ErrDegenerate`.
+- A start plane past the float range, or a stop read from one, is `ErrNotFinite`.
+- A zero `d` is the sketch plane.
+- The slanted and tilted `ToFace` cuts sweep from the sketch plane, so with an offset their stop faces keep the
+  `ErrUnsupported` of the perpendicular cap. A bounded `Body.Section` profile with an offset is `ErrUnsupported`.
+
 Faces, per recorded loop segment (roles in parentheses):
 
 | Segment | Side face |

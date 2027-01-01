@@ -348,7 +348,7 @@ returns `decad.ErrConsumed`.
 | `decad.ThickenCommand` | struct | The sheet, the thickness and the `ThickenCommand.Side` side. `Do` returns `*decad.Body`. | `decad.Thicken` |
 | `decad.MoveFaceCommand` | struct | The body, the face selector and the signed distance. `Do` returns `*decad.Body`. | `decad.MoveFace` |
 | `decad.ConeFromFaceCommand` | struct | The Revolve body, the face selector and the far plane. `Do` returns the cone and leaves the Revolve live. | `decad.ConeFromFace` |
-| `decad.ExtrudeCommand` | struct | The document, sketch, section, extent and the `ExtrudeCommand.Taper` and `ExtrudeCommand.SurfaceResult` settings. `Do` returns `*decad.Body`. | `decad.Extrude` |
+| `decad.ExtrudeCommand` | struct | The document, sketch, section, extent and the `ExtrudeCommand.StartOffset`, `ExtrudeCommand.Taper` and `ExtrudeCommand.SurfaceResult` settings. `Do` returns `*decad.Body`. | `decad.Extrude` |
 | `decad.RevolveCommand` | struct | The document, sketch, section, axis, angular extent and the `RevolveCommand.SurfaceResult` setting. `Do` returns `*decad.Body`. | `decad.Revolve` |
 | `decad.SweepCommand` | struct | The document, sketch, section, path and the `SweepCommand.Twist`, `SweepCommand.MitredJoins`, `SweepCommand.SectionScale` and `SweepCommand.SurfaceResult` settings. `Do` returns `*decad.Body`. | `decad.Sweep` |
 | `decad.CoilCommand` | struct | The document, sketch, profile, axis, pitch, turns and the `CoilCommand.LeftHand` setting. `Do` returns `*decad.Body`. | `decad.Coil` |
@@ -360,7 +360,7 @@ returns `decad.ErrConsumed`.
 | `decad.PatchProfileCommand` | struct | The document, the sketch and the profile. `Do` returns a one-face sheet. | `decad.PatchProfile` |
 | `decad.EmbossCommand` | struct | The body, the sketch, the profiles, the face selector, the mode, the height and the `EmbossCommand.RimFillet` and `EmbossCommand.Draft` settings. `Do` returns `*decad.Body`. | `decad.Emboss` |
 | `decad.WebPathCommand` | struct | The body, the sketch, the path entities, the thickness, the extent and the `WebPathCommand.Draft` and `WebPathCommand.Overrun` settings. `Do` returns `*decad.Body`. | `decad.WebPath` |
-| `decad.CutExtrudeCommand` | struct | The target, the sketch, the profiles, the extent and the `CutExtrudeCommand.Taper` setting. `Do` returns `*decad.Body`. | `decad.CutExtrude` |
+| `decad.CutExtrudeCommand` | struct | The target, the sketch, the profiles, the extent and the `CutExtrudeCommand.StartOffset` and `CutExtrudeCommand.Taper` settings. `Do` returns `*decad.Body`. | `decad.CutExtrude` |
 | `decad.CutRevolveCommand` | struct | The target, the sketch, the profiles, the axis and the angular extent. `Do` returns `*decad.Body`. | `decad.CutRevolve` |
 | `decad.TransformCommand` | struct | The body and the rigid transform. `Do` returns the placed body and retires the input. | `decad.Transform` |
 | `decad.CopyCommand` | struct | The source body and the `CopyCommand.Place` placement. `Do` returns `*decad.Body` and leaves the source live. | `decad.Copy` |
