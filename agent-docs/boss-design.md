@@ -61,8 +61,8 @@ decline the pair. So a round boss on an end face of a straight prism is built in
 |---|---|
 | O1 | The accepted input is a straight prism record that has a placement, or whose frame is off the coordinate axes, and an end face of it. A prism in place on a coordinate plane keeps the world reading, which is already its own. |
 | O2 | The pillar takes the prism's frame origin and the end face's axes (`prismrecord.Payload.CapFrame` under no placement), starts `embed` behind the recorded level of that end (`StartOffset`), and then takes the prism's placement bit for bit. |
-| O3 | `At` is mapped into those coordinates by the inverse placement, with the same rounding as the in-plane reading of `At` on any face. The face states the contact: only the centre's place in the face is read from `At`. |
-| O4 | The pillar is built this way only where `at`, the placement's translation, the frame origin, the centre and the cap level are each within 1e6 mm, and where `level - embed` (or `level + embed`) and `height + embed` are floats with no rounding. Elsewhere large coordinates can cancel and lose the centre, or a rounded start can move the boss's end, so the boss keeps the world reading. |
+| O3 | `At`'s place in the face is solved from `At`, the placement, the prism's frame and the cap level in rationals. The face states the contact: `At`'s offset along the face's normal is not read. |
+| O4 | The pillar is built this way only where the placement takes each axis of the face frame exactly onto a coordinate axis, and where the centre solving `at = Xform(origin + u U + v V + level N)`, `level - embed` (or `level + embed`) and `height + embed` are floats with no rounding. A rounded one of them would be taken as stated and move the boss with no bound on it, so the boss keeps the world reading. A prism turned by other than quarter turns, or drawn on a slanted plane, therefore keeps it. |
 | O5 | `BossShaped`, and a boss with a `Bore`, `Draft`, `RootFillet`, `Ribs` or `Tilt`, keep the world reading. So does a face that is no end of a straight prism. |
 
 ## 3. Not covered

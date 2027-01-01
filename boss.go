@@ -693,7 +693,7 @@ func sketchOnFrame(frame r3.Frame) (*sketch.Sketch, error) {
 }
 
 // bossOwnSite sets in.own where a round boss stands on an end face of a prism whose world reading is not the prism's
-// own and whose coordinates hold the boss. It stays in root for b's node.
+// own and whose coordinates state the boss exactly. It stays in root for b's node.
 func bossOwnSite(b *Body, at r3.Vec, in *bossRequest) {
 	own, ok := toolsite.Cap(ownNode(b), in.outward)
 	if !ok {

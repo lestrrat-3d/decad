@@ -3,7 +3,6 @@
 package toolsite
 
 import (
-	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -13,12 +12,6 @@ import (
 
 // parallelTol is the largest length of a cross product of two unit vectors that names the same line.
 const parallelTol = 1e-9
-
-// reach is the largest magnitude, in millimetres, of a record coordinate, a placement offset or a tool's centre that
-// Pillar takes. Within it one float operation rounds by less than 1e-9 mm, so a centre mapped through the inverse
-// placement and read against the prism's origin states the requested point as closely as a world reading does. Past it
-// two large coordinates can cancel and lose the centre.
-const reach = 1e6
 
 // Site is an end face in record coordinates. The face lies Level along the prism's normal from Frame's plane. Frame
 // holds the prism's own origin and the face's axes, Outward is the face's outward unit normal, and Xform places record
@@ -73,17 +66,13 @@ func Cap(body *topo.Body, outward r3.Vec) (Site, bool) {
 }
 
 // Pillar returns a round tool's centre in Frame's coordinates and the level its sweep starts from, for the world centre
-// at. The sweep starts embed behind the face and runs height + embed out of it. ok is false, and the caller reads the
-// face in the world, where a coordinate is past reach or where the start level or the sweep's length is no float: a
-// rounded one of either is taken as stated and moves the tool's end with no bound on it.
+// at. The sweep starts embed behind the face and runs height + embed out of it. Every number returned is exact: ok is
+// false, and the caller reads the face in the world, where the placement turns an axis of Frame off the coordinate axes,
+// or where the centre, the start level or the sweep's length is no float. A rounded one of them is taken as stated and
+// moves the tool with no bound on it.
 func (s Site) Pillar(at r3.Vec, embed, height float64) (float64, float64, float64, bool) {
-	back, err := s.Xform.Inverse()
-	if err != nil {
-		return 0, 0, 0, false
-	}
-	local := s.Frame.ToLocal(back.Apply(at))
-	if !within(at) || !within(s.Xform.Translation()) || !within(s.Frame.Origin()) ||
-		!within(r3.Vec{X: local.X, Y: local.Y, Z: s.Level}) {
+	u, v, ok := s.centre(at)
+	if !ok {
 		return 0, 0, 0, false
 	}
 	// Outward is Frame's normal or its opposite.
@@ -95,11 +84,75 @@ func (s Site) Pillar(at r3.Vec, embed, height float64) (float64, float64, float6
 	if !exactSum(s.Level, -behind, start) || !exactSum(height, embed, height+embed) {
 		return 0, 0, 0, false
 	}
-	return local.X, local.Y, start, true
+	return u, v, start, true
 }
 
-func within(v r3.Vec) bool {
-	return math.Abs(v.X) <= reach && math.Abs(v.Y) <= reach && math.Abs(v.Z) <= reach
+// centre solves at = Xform(origin + u U + v V + Level N) for u and v in rationals. at's offset along the face's normal
+// is not read.
+func (s Site) centre(at r3.Vec) (float64, float64, bool) {
+	// A placement's columns are the images of the coordinate axes, which ApplyDir returns unrounded.
+	cols := [3]r3.Vec{
+		s.Xform.ApplyDir(r3.Vec{X: 1}), s.Xform.ApplyDir(r3.Vec{Y: 1}), s.Xform.ApplyDir(r3.Vec{Z: 1}),
+	}
+	// turned is the placement's matrix applied to p, with no rounding.
+	turned := func(p [3]*big.Rat) [3]*big.Rat {
+		out := [3]*big.Rat{new(big.Rat), new(big.Rat), new(big.Rat)}
+		for i, c := range cols {
+			for j, x := range rats(c) {
+				out[j].Add(out[j], x.Mul(x, p[i]))
+			}
+		}
+		return out
+	}
+	u, v, n := turned(rats(s.Frame.U())), turned(rats(s.Frame.V())), turned(rats(s.Frame.N()))
+	if !signedAxis(u) || !signedAxis(v) || !signedAxis(n) {
+		return 0, 0, false
+	}
+	// d is at less the world image of the face frame's own origin.
+	origin, level := rats(s.Frame.Origin()), new(big.Rat).SetFloat64(s.Level)
+	for i, x := range rats(s.Frame.N()) {
+		origin[i].Add(origin[i], x.Mul(x, level))
+	}
+	d := rats(at)
+	for i, x := range turned(origin) {
+		d[i].Sub(d[i], x)
+		d[i].Sub(d[i], new(big.Rat).SetFloat64(component(s.Xform.Translation(), i)))
+	}
+	dot := func(axis [3]*big.Rat) (float64, bool) {
+		sum := new(big.Rat)
+		for i := range d {
+			sum.Add(sum, new(big.Rat).Mul(axis[i], d[i]))
+		}
+		return sum.Float64()
+	}
+	x, exactX := dot(u)
+	y, exactY := dot(v)
+	return x, y, exactX && exactY
+}
+
+// rats returns v's components as rationals. A record, a placement and a site's centre are all finite.
+func rats(v r3.Vec) [3]*big.Rat {
+	var out [3]*big.Rat
+	for i := range out {
+		out[i] = new(big.Rat).SetFloat64(component(v, i))
+	}
+	return out
+}
+
+func component(v r3.Vec, i int) float64 { return [3]float64{v.X, v.Y, v.Z}[i] }
+
+// signedAxis reports whether v is a coordinate axis or its opposite, exactly.
+func signedAxis(v [3]*big.Rat) bool {
+	zeros, units := 0, 0
+	for _, x := range v {
+		switch {
+		case x.Sign() == 0:
+			zeros++
+		case x.IsInt() && x.Num().CmpAbs(big.NewInt(1)) == 0:
+			units++
+		}
+	}
+	return zeros == 2 && units == 1
 }
 
 // exactSum reports whether sum is a + b with no rounding.
