@@ -2916,8 +2916,10 @@ with that bound. A crossing is never dropped on doubt.
   centered on it; a turned host, a boss and any other wall shape stay undecided.
   The tool's walls are classified from their recorded coordinates about an exact
   plane-direction axis (`revolveaxis.Frame.Recorded`), never from rounded axis
-  coordinates. Each part's reading is charged the defect of its own placement
-  (`proofbound.PlacementDefect`), so a turned tool or run does not read exact.
+  coordinates. Every radius read from a recorded section (a prism, Revolve, cup,
+  cap blend, BRep face or band, and each Sweep run or turned hole) is charged the
+  defect of its own placement (`proofbound.PlacementDefect`), so a turned body
+  does not read exact; a placement too far from rigid leaves it undecided.
   A faceted body uses certified source-normal/curvature patches and bounded
   medial candidates. A payload or certificate the surveys cannot decide leaves
   the asked question undecided → `Suspect`, never a silent pass (payload

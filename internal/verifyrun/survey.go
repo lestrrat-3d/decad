@@ -297,18 +297,18 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 		ok := false
 		switch pl := b.Payload.(type) {
 		case prismrecord.Payload:
-			reading := radiussurvey.Prism(pl.Profile, pl.SectionDelta)
+			reading := radiussurvey.Placed(radiussurvey.Prism(pl.Profile, pl.SectionDelta), pl.Frame, pl.Xform)
 			out, ok = radiusOutcome{reading: reading.Reading, bound: reading.Bound, ok: reading.OK}, reading.OK
 		case revolveplan.Payload:
 			delta, shift := pl.SectionDelta, pl.ArcShift
 			if !pl.ShiftIsRadial() {
 				delta, shift = pl.OutlineDelta(), 0
 			}
-			reading := radiussurvey.Revolve(pl.Profile, pl.Ax, delta, shift)
+			reading := radiussurvey.Placed(radiussurvey.Revolve(pl.Profile, pl.Ax, delta, shift), pl.Frame, pl.Xform)
 			out, ok = radiusOutcome{reading: reading.Reading, bound: reading.Bound, ok: reading.OK}, reading.OK
 		case cupwall.Payload:
 			view := pl.View()
-			reading := radiussurvey.Cup(view.Outer, view.Cavity, view.OffsetDelta)
+			reading := radiussurvey.Placed(radiussurvey.Cup(view.Outer, view.Cavity, view.OffsetDelta), view.Frame, view.Xform)
 			out, ok = radiusOutcome{reading: reading.Reading, bound: reading.Bound, ok: reading.OK}, reading.OK
 		case capblend.Payload:
 			reading := capblendsurvey.CapBlendMinRadius(b, pl)

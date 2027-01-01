@@ -38,9 +38,9 @@ func Sweep(pl sweeprecord.Payload) verifypublish.ScalarSurvey {
 			if !turned.ShiftIsRadial() {
 				delta, shift = turned.OutlineDelta(), 0
 			}
-			read = placed(Revolve(turned.Profile, turned.Ax, delta, shift), turned.Frame, turned.Xform)
+			read = Placed(Revolve(turned.Profile, turned.Ax, delta, shift), turned.Frame, turned.Xform)
 		} else {
-			read = placed(Prism(span.Prism.Profile, span.Prism.SectionDelta), span.Prism.Frame, span.Prism.Xform)
+			read = Placed(Prism(span.Prism.Profile, span.Prism.SectionDelta), span.Prism.Frame, span.Prism.Xform)
 		}
 		if !take(&agg, read) {
 			return verifypublish.ScalarSurvey{}
@@ -57,7 +57,7 @@ func Inset(in revolveseat.Inset) verifypublish.ScalarSurvey {
 		return verifypublish.ScalarSurvey{}
 	}
 	agg := survey2d.MinAggregate()
-	if !take(&agg, placed(Prism(in.Prism.Profile, in.Prism.SectionDelta), in.Prism.Frame, in.Prism.Xform)) {
+	if !take(&agg, Placed(Prism(in.Prism.Profile, in.Prism.SectionDelta), in.Prism.Frame, in.Prism.Xform)) {
 		return verifypublish.ScalarSurvey{}
 	}
 	for _, void := range in.Voids {
@@ -66,7 +66,7 @@ func Inset(in revolveseat.Inset) verifypublish.ScalarSurvey {
 			return verifypublish.ScalarSurvey{}
 		}
 		// The tool keeps its own placement, which need not be the prism's or an exact one.
-		read := placed(verifypublish.ScalarSurvey{Reading: &radius, Bound: bound, OK: true}, void.Tool.Frame, void.Tool.Xform)
+		read := Placed(verifypublish.ScalarSurvey{Reading: &radius, Bound: bound, OK: true}, void.Tool.Frame, void.Tool.Xform)
 		if !take(&agg, read) {
 			return verifypublish.ScalarSurvey{}
 		}
@@ -74,13 +74,17 @@ func Inset(in revolveseat.Inset) verifypublish.ScalarSurvey {
 	return Resolve(agg)
 }
 
-// placed charges read, a radius of a section as recorded, what the map that places the record can stretch it. A record
+// Placed charges read, a radius of a section as recorded, what the map that places the record can stretch it. A record
 // placed by no nearly rigid map is undecided.
-func placed(read verifypublish.ScalarSurvey, frame r3.Frame, xform r3.Transform) verifypublish.ScalarSurvey {
+func Placed(read verifypublish.ScalarSurvey, frame r3.Frame, xform r3.Transform) verifypublish.ScalarSurvey {
+	return charged(read, proofbound.PlacementDefect(frame, xform))
+}
+
+// charged widens read by what a map of that placement defect can stretch its radius. A proven absence stays one.
+func charged(read verifypublish.ScalarSurvey, defect float64) verifypublish.ScalarSurvey {
 	if !read.OK || read.Reading == nil {
 		return read
 	}
-	defect := proofbound.PlacementDefect(frame, xform)
 	if math.IsInf(defect, 1) {
 		return verifypublish.ScalarSurvey{}
 	}
