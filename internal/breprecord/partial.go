@@ -376,13 +376,14 @@ func attachPartialChamferBand(ctx context.Context, alloc topo.Alloc, body *topo.
 	}
 	outerPair := b.Loop == 0 && b.Sigma == -1 && selectedCount == 2
 	rootRun := b.Loop > 0 && b.Sigma == 1 && (selectedCount == 1 || selectedCount == 2)
-	// A single straight outer edge, as at the closed end of a slot, is one strip
-	// between the two terminal lines in the walls beside it.
-	loneRun := b.Loop == 0 && b.Sigma == -1 && selectedCount == 1
+	// A single straight edge of a descending loop, as at the closed end of a slot
+	// or on the rim of a pocket or a through hole, is one strip between the two
+	// terminal lines in the walls beside it.
+	loneRun := b.Sigma == -1 && selectedCount == 1
 	if (!outerPair && !rootRun && !loneRun) || f.Delta != 0 || b.Setback.Dc != b.Setback.Ds ||
 		b.Setback.DcDelta != 0 ||
 		b.Setback.DsDelta != 0 {
-		return nil, bandMass{}, fmt.Errorf(`%w: a partial chamfer requires one exact outer edge or pair, or one or two inner roots`, decaderr.ErrUnsupported)
+		return nil, bandMass{}, fmt.Errorf(`%w: a partial chamfer requires one exact descending edge, two outer edges, or one or two inner roots`, decaderr.ErrUnsupported)
 	}
 	sideZ, sideDelta := b.SideLevel(f)
 	if sideDelta != 0 {
@@ -523,7 +524,11 @@ func attachPartialChamferBand(ctx context.Context, alloc topo.Alloc, body *topo.
 		for k := range 3 {
 			mass.moments[k] = proofbound.IntervalAdd(mass.moments[k], proofbound.PointInterval(moments[k]))
 		}
-		capE.Convex, sideE.Convex = true, true
+		// A hole rim keeps the concave walked sense openEdges gave it
+		// (Edge.IsConvex), although the material across it is salient.
+		if b.Loop == 0 || b.Sigma > 0 {
+			capE.Convex, sideE.Convex = true, true
+		}
 	}
 	return patches, mass, nil
 }

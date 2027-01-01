@@ -4669,8 +4669,10 @@ volume and lifts through the reference frame.
 #### 4.3a Selected straight-edge chamfers
 
 A symmetric `Chamfer` takes a selected-walk band for one or two adjacent straight
-edges on a rising inner loop (a boss root), or one or two adjacent straight
-edges on a descending outer loop, such as the edge at the closed end of a slot.
+edges on a rising inner loop (a boss root), one or two adjacent straight edges
+on a descending outer loop, such as the edge at the closed end of a slot, or one
+straight edge on a descending inner loop, such as a rim edge of a pocket or of a
+through hole. Two edges of a descending inner loop continue to SL1.
 The loop has at least four walks, and each end of the selected run meets an
 unselected straight walk. A two-edge run has a sharp common corner. Route E's three-edge, end-face and restatement gates
 run on every selected edge. Route L's neighbouring-face, reach, contour and
@@ -4880,7 +4882,7 @@ point query decline the record.
 
 | SL | Call | Exists? | Sentinel |
 |---|---|---|---|
-| **SL1** | a partial loop outside the admissible fillet chains of Part V §2, one per planar loop, §4.3a's one or two inner-root or outer-edge chamfer or smooth chain along arcs, or §4.3b's box all-edge chamfer; two loops sharing an edge for a `Chamfer`, or mixed with single edges or a partial chain; loops whose walls do not restate (Part V §6); or, for a `Chamfer`, any loops mixed with single edges | yes | `ErrUnsupported` |
+| **SL1** | a partial loop outside the admissible fillet chains of Part V §2, one per planar loop, §4.3a's one or two inner-root or outer-edge chamfer, single descending inner edge or smooth chain along arcs, or §4.3b's box all-edge chamfer; two loops sharing an edge for a `Chamfer`, or mixed with single edges or a partial chain; loops whose walls do not restate (Part V §6); or, for a `Chamfer`, any loops mixed with single edges | yes | `ErrUnsupported` |
 | **SL2** | an adjacent face outside LB3/LB4/LB6: a curved or oblique neighbour, a split side line beside a partial selection, a neighbour whose own loop continues past the vertex on a curve, walls on both sides of `F`; a selected circular walk of a partial fillet chain outside LF2, or an earlier band's terminal the end-face rewrite moves (Part V §2) | yes | `ErrUnsupported` |
 | **SL3** | retired: a `Fillet` of complete loops builds through Part L's fillet arm or refuses with that document's Table SF | — | — |
 | **SL4** | an asymmetric route L reference with no unambiguous record-face identity | yes | reach SX16 |
