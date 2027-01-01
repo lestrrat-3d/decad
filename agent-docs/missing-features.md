@@ -22,9 +22,11 @@ so the refusal stays. Adding a case needs that reason.
 - Two bodies that touch only along a line (an edge, or a round wall on a face or on another wall) or at a point:
   the join is not a valid solid, since its material would be connected through zero thickness and its boundary is no
   2-manifold there. `Verify` never reads such a `Union` `Sound`. Where flat walls make the contact, `ExactOnly` refuses
-  (`touchGraze`, `touchPoint` in `internal/meshbool/boolean_mesh.go`) and a document with a gap tolerance returns a
-  shifted body that reads `Suspect` (`unproven_connection`). Two upright cylinders, or one on a box's side, join as
-  two lumps that read `Suspect` (`undecided_validity`) in both documents.
+  (`touchGraze`, `touchPoint` in `internal/meshbool/triangle_contact.go`, `agent-docs/coplanar-contact-design.md` §5).
+  A document with a gap tolerance retries with one operand moved and can return a shifted body; the retry declines where
+  it cannot prove the move. Two boxes meeting along an edge or at a corner give a shifted body that reads `Suspect`
+  (`unproven_connection`). Two upright cylinders, or one on a box's side, join as two lumps that read `Suspect`
+  (`undecided_validity`) in both documents.
 - A full-turn `Revolve`, or one that builds a sheet, of a section that touches the axis at a corner: the surface would
   pinch to a single point there (`revolveplan.Payload.RefusePinch`, `agent-docs/evaluator-design.md` §6).
 - A `Cut` by a round tool tangent to a wall, such as an r = 2 pocket centred 2 mm from a wall: the result would hold a
