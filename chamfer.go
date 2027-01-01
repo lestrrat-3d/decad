@@ -202,6 +202,12 @@ import (
 // reaching a far face end is SX7 (each ErrUnsupported); a setback that
 // empties a loop's offset is SX6 (ErrDegenerate).
 //
+// A Chamfer of further whole cap loops of a cap-loop chamfer body builds where one
+// chamfer could name the old loops and the new ones together, and is that
+// chamfer's body: a cap keeps one setback, and the other cap takes any. Any
+// other Chamfer, Fillet or Shell of such a body is ErrUnsupported
+// (agent-docs/modify-design.md Part R §8.3.4).
+//
 // The routes that cut with a mesh cutter, and the blends built directly as a
 // mesh, leave their checks to [Document.Verify]: a cutter whose faces cross or
 // that reaches another face of the body, and a Cut that removed nothing, all

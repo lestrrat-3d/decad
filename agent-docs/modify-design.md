@@ -173,7 +173,7 @@ a retired body is S17, by core §6's retire rule.
 | **R2** | `cupPayload` — a one-cap shell (B5/B6), recorded as a two-slab `stackedPrismPayload` (reach §9.1) | Part B RB7; an asymmetric chamfer is S3 | S3 |
 | **R3** | `revolvePayload` | reach RX2 for swept meridian junctions and one bounded quarter-turn radial cap rim for either fillet or chamfer; otherwise S3/SX5 | reach RX2; otherwise S2/SX8 |
 | **R4** | `facetedPayload` — a boolean output | reach RX6, otherwise SX9 | One authenticated nested rectangular-boss Union top cap builds a bounded cup (Part S), and a closed shell of a bored box builds (Part S); otherwise reach SX9. |
-| **R5** | `capBlendPayload` | reach SX10 | reach SX10 |
+| **R5** | `capBlendPayload` | `Chamfer` of further whole cap loops of a plain cap-loop chamfer (reach §8.3.4); otherwise reach SX10 | reach SX10 |
 | **R6** | `brepPayload`, or `stackedPrismPayload` through its face view | Part B Table RB | Table RB |
 | **R7** | `loftPayload` with matching, hole-free, axially translated sections | `Fillet` on recorded analytic corners (loft §17); `Chamfer` is S3 | S3 |
 | **R8** | One-sided positive-taper full-circle `draftPayload`, near section at start, no holes or kept walls | Far-rim `Fillet` or symmetric `Chamfer` builds per draft §10.4–§10.5; otherwise S3 | Inward far-cap removal builds draft §10.6's cup; otherwise S3 |
@@ -1283,7 +1283,7 @@ Base Table R still admits the shipped straight-prism cases. RX adds these rows:
 | **RX1** | `prismPayload` | base lateral junctions; one straight cap edge through route E or the bounded cutter; OR every geometric edge of one or more complete cap loops. Route V admits both classes in one `Fillet` call where its partition holds (Part V) | base cap openings, with BX8 replacing base S12; OR, for a hole-free section, one proper connected run of outer side faces with any cap openings; OR `ShellClosed`, in either sense |
 | **RX2** | `revolvePayload` | off-axis swept meridian junctions: a full-turn latitude `Circle3` or partial-turn junction `Arc3`; one bounded quarter-turn rectangular cap rim (§7.2) | full turn: one proper connected run of generated side faces, or `ShellClosed`; partial turn: both angular caps MUST be removed, with an optional proper connected side-face run |
 | **RX3** | `stackedPrismPayload` | through its face view, Part B Table RB; a view that refuses is SX10 | the same, plus `ShellClosed` for a nested two-slab rectangular boss (modify-general §3.1a) |
-| **RX4** | `capBlendPayload` | SX10 | SX10 |
+| **RX4** | `capBlendPayload` | `Chamfer` of further whole cap loops (§8.3.4); otherwise SX10 | SX10 |
 | **RX5** | `cupPayload`: a two-slab `stackedPrismPayload` record beside the shell morphology (§9.1) | base S3 | base S3 |
 | **RX6** | `facetedPayload`, including zero-bound all-planar boolean output | certified loft/cylinder outer cap `Chamfer`, including mirrored bore results, and the outer cap `Chamfer` of a hole-free mirrored Loft join (loft §19.1), one cross-cylinder bore-mouth `Chamfer`, or §10.1's isolated rectangular-prism Union edge `Fillet` or equal-setback `Chamfer`, or Part E's closed circular rim between a retained plane and a coaxial retained cylinder or a retained sphere, straight edge between two retained planes that ends on retained planes, or straight edge between a retained plane and a parallel retained cylinder that ends on planes normal to its axis, for `Fillet` or equal-setback `Chamfer`; otherwise SX9 | SX9 |
 | **RX7** | `brepPayload` (`agent-docs/prism-boolean-design.md` Part G §4) | Part B Table RB; outside it, SX16 | the same |
@@ -2536,6 +2536,17 @@ case and rebuilds from the source prism with the old and new bevels together, so
 call's bevel faces. §8.3.2's cutter result on such a prism carries the record too, with `dc = ds = d` for each selected
 segment, when every selected edge identifies a source segment and Table CX accepts that bevel set. A single-edge result that route E or the oblique cutter
 builds carries none, so a later call has no record to rebuild from and takes the existing routes.
+
+##### 8.3.4 Further loops of a cap-loop chamfer
+
+An equal-setback `Chamfer` of a plain cap-loop chamfer body whose selection is whole cap loops that no band holds
+yet builds one chamfer of the receiver's prism that names the old loops and the new ones together
+(`internal/brepmodify/chamfer_again.go`). It passes that chamfer's gates. A cap takes one setback and a loop
+chamfered on both caps takes one, so a cap that already holds a band takes only that band's setback. Where both caps
+end up with one setback, the faces, names and readings are that one call's. A cap that holds no band takes any
+setback, so the two caps may end with different equal setbacks, which no single `Chamfer` call states: a later chamfer
+takes its own distance, and each band is the one its own setback builds. A draft, fillet, loft or rounded-inset view, a displaced
+receiver, an `Asymmetric` call, part of a loop, a loop already chamfered on that cap and any other edge keep SX10.
 
 #### 8.4 Measurements + tessellation
 
