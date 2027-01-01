@@ -1056,6 +1056,15 @@ The route polls the context through §7's budget per segment and ring edge.
   terms of either larger magnitude and exact cancellation, and the surd
   point's tests against a rational point where `R` is a square.
 
+### 10.5 A rounded junction blend
+
+A fillet or chamfer on a meridian junction can round its new coordinates, and `Payload.BlendDelta` bounds how far
+the recorded meridian then lies from the asked one. This holds for a full turn and for a partial one (§11). A record
+reading keeps its answer only where the query's meridian points lie farther than `BlendDelta` from every recorded
+piece off the axis that the blend moved. `Payload.BlendHeld` lists the unmoved segments: a wall the rewrite copied, or
+a line whose new ends lie exactly on its old line. An exact wall so keeps its boundary answers; a nearer point is undecided and goes to the mesh, whose bounds charge the same figure. A distance
+read off the record is widened by twice `BlendDelta`.
+
 ## 11. Partial turns and sweeps
 
 A solid `Sweep` along one line or a full circle is read as its prism (§7) or full revolution (§10). This section reads a

@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/prismextent"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
@@ -33,9 +34,28 @@ import (
 // its own extreme, and a linear functional's extreme sits on the boundary. An
 // end a sweep extreme or a computed arc radius holds only to a bracket
 // publishes that bracket's width, and the stop charges it to the level it
-// resolves (agent-docs/evaluator-design.md §5/§6).
+// resolves (agent-docs/evaluator-design.md §5/§6). The stop is where the
+// denoted solid ends, so this reading charges BlendDelta unless
+// blendKeepsFarEnd proves the recorded far end is that place. A stop reads hi
+// alone, and an uncharged bound states nothing about lo.
 func (rp Payload) ExtentAlong(g r3.Vec) (float64, float64, float64, error) {
-	return rp.ExtentBoundedAlong(context.Background(), g, rp.WorkCounter())
+	lo, hi, bound, err := rp.ExtentBoundedAlong(context.Background(), g, rp.WorkCounter())
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	if rp.BlendDelta != 0 && (bound != 0 || !rp.blendKeepsFarEnd(context.Background(), g)) {
+		bound = rp.withBlendExtent(bound)
+	}
+	return lo, hi, bound, nil
+}
+
+// withBlendExtent adds to an extent's bound what a junction blend's rounding can move the recorded meridian off the
+// denoted one (BlendDelta).
+func (rp Payload) withBlendExtent(bound float64) float64 {
+	if rp.BlendDelta == 0 {
+		return bound
+	}
+	return proofbound.AbsSumUpper(bound, revolveaxis.SectionExtentAllow(rp.Ax, rp.BlendDelta))
 }
 
 // ExtentAlongContext is extentAlongWork under a fresh free-form work counter.
@@ -91,7 +111,7 @@ func (rp Payload) extentInput() revolveaxis.ExtentInput {
 
 // Bounds adapts the shared three-axis extent reading to measurement.Box.
 // Each axis's bound includes its full displacement before the box takes the
-// largest, so the box and through-all stops use the same extent proof.
+// largest. It always charges BlendDelta.
 func Bounds(ctx context.Context, rp Payload, work *freeform.FreeformWork) (measurement.Box, error) {
 	return boundsReading(ctx, rp, nil, work)
 }
@@ -105,7 +125,7 @@ func boundsReading(ctx context.Context, rp Payload, walks *momentinput.ProfileWa
 	if err != nil {
 		return measurement.Box{}, err
 	}
-	bound = rp.withShift(bound)
+	bound = rp.withShift(rp.withBlendExtent(bound))
 	return measurement.Box{
 		Min:       low,
 		Max:       high,

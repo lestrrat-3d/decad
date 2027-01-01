@@ -383,7 +383,8 @@ func (c commonAxisCells) record(ctx context.Context, budget *proofbound.WorkBudg
 	result.SectionWhole = false
 	result.ArcShift = c.shift
 	result.BlendDelta = c.blend
-	result.ExactWalls, result.ConnectorWalls = nil, nil
+	// The first operand's unmoved walls say nothing about the result's, whose cuts the other operand's rounding moves.
+	result.BlendHeld, result.ExactWalls, result.ConnectorWalls = nil, nil, nil
 	result.ShiftedLines = ra.ShiftedLines || rb.ShiftedLines
 	// The result's walls are the operands' own carriers, so its centres and lines are as good as both operands'.
 	result.RadialShift = c.shift != 0 && c.sameWalls && ra.ShiftIsRadial() && rb.ShiftIsRadial()

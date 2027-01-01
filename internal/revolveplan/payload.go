@@ -115,13 +115,19 @@ type Payload struct {
 	// displaced meridian means that only SectionDelta is known, and no operation may rewrite it.
 	Carriers *prismrecord.CarrierRecord
 	// BlendDelta bounds how far this meridian lies from the junction blend it was asked to state, where rounding its
-	// coordinates or converting the size left a difference. Only the measurement readings and the mesh charge it: the
-	// recorded meridian is what every operation and gate reads, so SectionDelta stays zero. A common-axis Boolean states it from
-	// both operands, and from how far it moves the cuts on their walls.
+	// coordinates or converting the size left a difference. Only the measurement readings, the box, the record point
+	// routes (agent-docs/point-containment-design.md §10.5) and the mesh charge it: the recorded meridian is what every
+	// operation and gate reads, so SectionDelta stays zero. A common-axis Boolean states it from both operands, and from
+	// how far it moves the cuts on their walls.
 	BlendDelta float64
+	// BlendHeld lists the recorded lines, arcs and circles that BlendDelta does not move: each lies on the curve it
+	// denotes. A segment missing from it may lie BlendDelta away. The record point and through-all readings take it, by
+	// value.
+	BlendHeld []sectionrecord.CurveSegment
 	// ExactWalls lists the walls of a blended meridian that lie exactly on the lines the blend was asked to keep, and
-	// ConnectorWalls the walls the blend added, each meeting a wall beside it only at its foot. A Boolean charges BlendDelta's travel on
-	// every other wall. A wall is looked up by its recorded value, so a rewritten meridian reads as unknown.
+	// ConnectorWalls the walls the blend added, each meeting a wall beside it only at its foot. A Boolean charges
+	// BlendDelta's travel on every other wall. A wall is looked up by its recorded value, so a rewritten meridian reads
+	// as unknown.
 	ExactWalls, ConnectorWalls []sectionrecord.CurveSegment
 	// ArcShift bounds how far an arc of this meridian, and every corner on one, lies from the one it denotes, where a
 	// Boolean walked a mirrored operand backwards (prismcells.ArcRadiusShift). It is a displacement beside SectionDelta

@@ -119,7 +119,7 @@ func BlendRevolveJunctions(ctx context.Context, env topo.Env, sel string, edges 
 		if err != nil {
 			return nil, err
 		}
-		return buildBlendedMeridian(ctx, env, sel, matched, shifted, op.Kind, section.profile, section.segs, &section.record, rp.BlendDelta)
+		return buildBlendedMeridian(ctx, env, sel, matched, shifted, op.Kind, section.profile, section.segs, &section.record, rp.BlendDelta, nil)
 	}
 
 	// Stage 5: the construction's own gates per corner — S4, then S5 for a
@@ -162,7 +162,11 @@ func BlendRevolveJunctions(ctx context.Context, env topo.Env, sel string, edges 
 	if err != nil {
 		return nil, err
 	}
-	return buildBlendedMeridian(ctx, env, sel, matched, shifted, op.Kind, profile, blendSegs, nil, rounded)
+	var held []sectionrecord.CurveSegment
+	if rounded != 0 {
+		held = heldSegments(rp, loops, profile, blendSegs)
+	}
+	return buildBlendedMeridian(ctx, env, sel, matched, shifted, op.Kind, profile, blendSegs, nil, rounded, held)
 }
 
 // blendedShift is rp with the ArcShift and ShiftedLines of its blend at the matched corners. A corner whose two walls
@@ -251,9 +255,10 @@ func meridianRounding(sel string, rp revolveplan.Payload, loops []survey2d.Corne
 }
 
 // buildBlendedMeridian turns rp's rewritten meridian over rp's own angles. record is the rewritten meridian's carrier
-// record, nil where the receiver has no section error, and rounded is the result's BlendDelta.
+// record, nil where the receiver has no section error, rounded is the result's BlendDelta and held its BlendHeld.
 func buildBlendedMeridian(ctx context.Context, env topo.Env, sel string, matched []modifyselect.MatchedCorner, rp revolveplan.Payload,
-	kind string, profile momentinput.Profile, segs []map[int]struct{}, record *prismrecord.CarrierRecord, rounded float64) (*topo.Body, error) {
+	kind string, profile momentinput.Profile, segs []map[int]struct{}, record *prismrecord.CarrierRecord, rounded float64,
+	held []sectionrecord.CurveSegment) (*topo.Body, error) {
 	// The rewritten meridian is a NEW record: no axis resolution has seen it,
 	// so its own side gate, axis-contact audit and snap allowances are proven
 	// here, and the build below continues the same free-form work counter
@@ -278,6 +283,7 @@ func buildBlendedMeridian(ctx context.Context, env topo.Env, sel string, matched
 		BlendSegs:    segs,
 		BlendKind:    kind,
 		BlendDelta:   rounded,
+		BlendHeld:    held,
 		ArcShift:     rp.ArcShift,
 		ShiftedLines: rp.ShiftedLines,
 	}
