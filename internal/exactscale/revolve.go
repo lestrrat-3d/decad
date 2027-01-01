@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -31,6 +32,9 @@ func Revolve(ctx context.Context, rp revolveplan.Payload, anchor r3.Vec, s float
 	out := rp
 	out.Walks, out.Upstream = nil, nil
 	out.Profile = m.profile(rp.Profile)
+	if rp.ArcShift != 0 {
+		out.ArcShift = proofbound.ProductUpper(s, rp.ArcShift)
+	}
 	out.Frame, out.Xform = m.place(rp.Frame, rp.Xform)
 	line := revolveaxis.Line2{AU: m.mul(rp.Ax.AU), AV: m.mul(rp.Ax.AV), DU: rp.Ax.DU, DV: rp.Ax.DV}
 	if !m.exact {

@@ -201,6 +201,7 @@ func buildBlendedMeridian(ctx context.Context, env topo.Env, sel string, matched
 		BlendSegs:   segs,
 		BlendKind:   kind,
 		BlendDelta:  rounded,
+		ArcShift:    rp.ArcShift,
 	}
 	if record != nil && record.SectionDelta != 0 {
 		out.SectionDelta, out.SectionWhole, out.Carriers = record.SectionDelta, true, record

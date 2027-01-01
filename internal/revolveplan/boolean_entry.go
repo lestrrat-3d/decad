@@ -3,6 +3,7 @@ package revolveplan
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
@@ -141,16 +142,18 @@ func ReducePieces(ctx context.Context, op meshbool.OperationKind, ra, rb Payload
 
 // commonAxisCells is the arrangement of two meridians in one plane, with the cells an operation keeps.
 type commonAxisCells struct {
-	ra, rb     Payload
-	mirrored   bool
-	ownerA     []int
-	ownerB     []int
-	scene      *sketch.Sketch
-	tags       map[sketch.Entity]prismcells.Origin
-	coincident prismcells.CoincidentReading
-	sceneDelta prismcells.SceneDelta
-	reexpress  *prismcells.Reexpression
-	selected   []*sketch.Profile
+	ra, rb   Payload
+	mirrored bool
+	// mirrorShift is how far mirrorMeridian's arcs lie from the image of rb's.
+	mirrorShift float64
+	ownerA      []int
+	ownerB      []int
+	scene       *sketch.Sketch
+	tags        map[sketch.Entity]prismcells.Origin
+	coincident  prismcells.CoincidentReading
+	sceneDelta  prismcells.SceneDelta
+	reexpress   *prismcells.Reexpression
+	selected    []*sketch.Profile
 }
 
 // arrangeCommonAxis arranges the two meridians and selects op's cells. ok is false for a miss. An operation that keeps
@@ -188,12 +191,13 @@ func arrangeCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op me
 	}
 	// meridianB is b's meridian in a's plane.
 	meridianB := rb.Profile
+	mirrorShift := 0.0
 	if mirrored {
-		restated, ok, err := mirrorMeridian(budget, rb, mirror)
+		restated, shift, ok, err := mirrorMeridian(budget, rb, mirror)
 		if err != nil || !ok {
 			return commonAxisCells{}, false, err
 		}
-		meridianB = restated
+		meridianB, mirrorShift = restated, shift
 	}
 	meridianA, ownerA, err := cutAtTangentCorners(budget, ra.Profile, meridianB)
 	if err != nil {
@@ -247,7 +251,7 @@ func arrangeCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op me
 		return commonAxisCells{}, false, err
 	}
 	cells := commonAxisCells{
-		ra: ra, rb: rb, mirrored: mirrored, ownerA: ownerA, ownerB: ownerB, scene: s, tags: tags,
+		ra: ra, rb: rb, mirrored: mirrored, mirrorShift: mirrorShift, ownerA: ownerA, ownerB: ownerB, scene: s, tags: tags,
 		coincident: coincident, sceneDelta: sceneDelta, reexpress: reexpress, selected: selected,
 	}
 	if len(selected) == 0 {
@@ -343,6 +347,12 @@ func (c commonAxisCells) record(ctx context.Context, budget *proofbound.WorkBudg
 	result.Ax = ax
 	result.SectionDelta = sceneDelta.Merged(0, 0, reexpress.Delta, cutDelta)
 	result.SectionWhole = false
+	// mirrorShift moves rb's arcs on top of whatever rb already states.
+	shifted := rb.ArcShift
+	if c.mirrorShift != 0 {
+		shifted = proofbound.AbsSumUpper(shifted, c.mirrorShift)
+	}
+	result.ArcShift = math.Max(ra.ArcShift, shifted)
 	// Rebuilt input walks, re-expression and displaced crossings move points the trim charges leave at zero, so
 	// only their absence attests the cut rounding as the whole displacement.
 	inA, inB := sceneDelta.Incoming(0, 0, reexpress.Delta)

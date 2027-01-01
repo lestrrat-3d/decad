@@ -4841,6 +4841,12 @@ radius, and the second meridian is restated in the first plane, walked backwards
 point whose mirrored coordinates round, or a trimmed arc, misses. The restated
 meridian then takes the same path as a pair with equal placements.
 
+A record reads an arc's radius from its Start, so an arc walked backwards takes the distance of its old End from the
+centre, and the two ends of a drawn arc rarely lie exactly equally far from it. `prismcells.ArcRadiusShift` bounds that
+difference. The arc is admitted, and the result states the bound in `Payload.ArcShift`. Only the measurement readings
+charge it, on top of `SectionDelta` or `BlendDelta`; no operation or gate reads it. A junction blend keeps it, and
+`ScaledAt` scales it.
+
 **A corner tangent to an arc.** A ball on the end of a bar of its own radius puts the bar's corner inside the ball's arc,
 with the wall tangent to the arc there. Sketch marks every cell beside such a corner invalid, but not beside a point
 where two arcs end. `revolveplan.cutAtTangentCorners` therefore cuts a whole arc of one meridian in two at the end of a
