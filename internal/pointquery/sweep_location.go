@@ -350,10 +350,14 @@ func readTurn(budget *proofbound.WorkBudget, rp revolveplan.Payload) (reading, e
 	if out.profile, ok, err = readClosedRings(budget, rp.Profile); err != nil || !ok {
 		return leave(err)
 	}
+	var turned meridianReading = out
 	if len(rp.SourceCapOrigins[0]) != 0 {
-		return &clippedTurnReading{out}, nil
+		turned = &clippedTurnReading{out}
 	}
-	return out, nil
+	if rp.BlendDelta != 0 {
+		return blendRounded(turned, movedPieces(out.profile, rp.BlendHeld), rp.BlendDelta), nil
+	}
+	return turned, nil
 }
 
 // readBend reads the axis and the ends of a partial turn. The section must lie strictly on one side of the axis.

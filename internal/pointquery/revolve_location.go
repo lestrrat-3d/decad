@@ -43,11 +43,15 @@ func readRevolve(budget *proofbound.WorkBudget, rp revolveplan.Payload) (reading
 		return unread{}, nil
 	}
 	du, dv := nearRat(new(big.Rat).Quo(axis.d.u, axis.d2)), nearRat(new(big.Rat).Quo(axis.d.v, axis.d2))
-	return &revolveReading{
+	out := &revolveReading{
 		axis: axis, rings: rings, into: into,
 		anchor: nearPoint{u: nearRat(axis.a.u), v: nearRat(axis.a.v)},
 		along:  nearPoint{u: du, v: dv}, across: nearPoint{u: dv.Neg(), v: du},
-	}, nil
+	}
+	if rp.BlendDelta != 0 {
+		return blendRounded(out, movedPieces(offAxis(rings, axis), rp.BlendHeld), rp.BlendDelta), nil
+	}
+	return out, nil
 }
 
 func (r *revolveReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Location, bool, error) {

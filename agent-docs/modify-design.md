@@ -1618,15 +1618,21 @@ it sweeps. §6's role reading picks which plane-local walk takes `d`, and
 millimetres rounds, so the record may state a blend slightly off the one asked for. Each corner of an exact meridian
 is bounded as a displaced prism's corner is read (`blendRecord`, with a zero entry for each exact carrier and the
 size's conversion bound), and a later blend starts from the earlier bound in every entry. The result states the
-bound as `Payload.BlendDelta`, which only the revolve's edge length, area, volume, centroid and mass readings
-and its mesh charge: every face bound, the area slack, the occupied-volume bound and a Boolean's coordinate
-reservation add it. Its `SectionDelta` stays zero, so sections, Booleans, `QuarterTurn` and later blends read the record as
-before. The blend also lists the walls that stay on the receiver's own lines
-(`Payload.ExactWalls`) and the walls it added (`Payload.ConnectorWalls`). A common-axis Boolean states its result's
-`BlendDelta` from both operands' bounds and from how far they move the cuts (`prismcells.SceneDelta.MovedWalls`),
-moving each wall by the sum of that and its arc shift. Walls listed as exact take no blend rounding. A wall of the other operand on the line of an exact wall beside an added
-wall meets it only at the foot, and needs no bound. Where any other cut has none, the route misses.
-A corner with no proven bound is `ErrUnsupported`.
+bound as `Payload.BlendDelta`, which only the revolve's edge length, area, volume, centroid and mass readings,
+its box, its through-all stop reading, its record point and distance readings
+(`agent-docs/point-containment-design.md` §10.5) and its mesh charge: every face bound, the area slack, the
+occupied-volume bound and a Boolean's coordinate reservation add it. The through-all reading leaves it out where the
+recorded read is exact and an unmoved line square to the sweep holds the far end: every segment the rounding may move
+is then a line whose ends lie on such a line or short of it by more than the rounding, or a fillet arc tangent to such
+a line with its centre short of it by more than the rounding. Its `SectionDelta` stays zero, so sections, Booleans,
+`QuarterTurn` and later blends read the record as before. The blend lists the walls its rounding does not move
+(`Payload.BlendHeld`), which the record point and through-all readings take. It also lists the walls that stay on the
+receiver's own lines (`Payload.ExactWalls`) and the walls it added (`Payload.ConnectorWalls`). A common-axis Boolean
+states its result's `BlendDelta` from both operands' bounds and from how far they move the cuts
+(`prismcells.SceneDelta.MovedWalls`), moving each wall by the sum of that and its arc shift. Walls listed as exact take
+no blend rounding. A wall of the other operand on the line of an exact wall beside an added wall meets it only at the
+foot, and needs no bound. Where any other cut has none, the route misses. A Boolean's result lists no unmoved wall, so
+its readings charge `BlendDelta` on every wall. A corner with no proven bound is `ErrUnsupported`.
 
 **Displaced meridian.** A cut ball or another common-axis Boolean may have
 corners that binary64 cannot hold, so its meridian has a `SectionDelta`. The
