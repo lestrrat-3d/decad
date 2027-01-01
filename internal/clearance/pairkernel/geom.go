@@ -69,6 +69,10 @@ type bodyGeom struct {
 	// than any carrier does. widenDelta folds it in; the exact certificates of
 	// §6 read carriers alone and keep reading delta and carrierDelta.
 	vertexDelta float64
+	// radiusBound is the largest clearance.CFace.RadiusBound of faces: how far a carrier's held radius lies from the one
+	// its record denotes. widenDelta adds it. The certificates of coplanar planes read no radius, so it is kept apart
+	// from delta.
+	radiusBound float64
 	// movedWalls says that some carrier itself lies off the true wall, as a filleted prism's rounded walls do. A crossing
 	// of such carriers proves no overlap: a near-tangent one can be shallower than the displacement however far it lies
 	// from every trim.
@@ -81,10 +85,16 @@ type bodyGeom struct {
 // widenDelta is the displacement DeltaWiden charges this body once candidate
 // aggregation completes: every candidate pairs carrier points, edge points or
 // vertices, so the larger of delta and vertexDelta bounds how far any of them
-// sits from the boundary the payload denotes. It is delta itself wherever no
-// vertex bound exceeds it, which keeps every row that did not read an
-// uncovered vertex exactly as it was.
-func (g *bodyGeom) widenDelta() float64 { return math.Max(g.delta, g.vertexDelta) }
+// sits from the boundary the payload denotes, before radiusBound moves a
+// curved carrier further along its own radius. It is the larger of the two
+// wherever every radius is exact.
+func (g *bodyGeom) widenDelta() float64 {
+	delta := math.Max(g.delta, g.vertexDelta)
+	if g.radiusBound == 0 {
+		return delta
+	}
+	return proofbound.AbsSumUpper(delta, g.radiusBound)
+}
 
 // newBodyGeomBudget is the body's boundary model, built once for a body that has one and kept with it. A kept model polls
 // and takes the steps of its build. An inset prism charges work beside its steps, so each caller builds its model.
@@ -212,6 +222,9 @@ func buildBodyGeom(budget *proofbound.WorkBudget, b *topo.Body) (*bodyGeom, bool
 	}
 	if err != nil || !ok {
 		return nil, false, err
+	}
+	for _, f := range g.faces {
+		g.radiusBound = math.Max(g.radiusBound, f.RadiusBound)
 	}
 	if ok, err = g.addTopology(budget, b); err != nil || !ok {
 		return nil, false, err

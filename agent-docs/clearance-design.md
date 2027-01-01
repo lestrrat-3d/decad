@@ -952,6 +952,10 @@ end-angle displacement places only seams and witnesses on its complete
 surface of revolution and moves no carrier, so it does not refuse the
 certificate. Every other displacement term still does.
 
+A cylinder or sphere radius that carries a bound (`CFace.RadiusBound`, §6.1) moves that carrier along its own radius.
+The kernel adds the largest such bound of each body to the displacement it widens a gap by, so no gap beside a rounded
+arc reads narrower than the record allows. The coplanar plane certificate reads no radius and does not change.
+
 ### 6.1 A gap of zero from one shared point
 
 Where another proof has already found a pair's interiors apart (box separation, §2 of the interference design, a
