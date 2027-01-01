@@ -233,6 +233,23 @@ func unionRegionsTry(ctx context.Context, env topo.Env, operands []*topo.Body) (
 	return body, true, nil
 }
 
+// UnionHoledPair joins two prisms, at least one of them holed, through the
+// one-scene Union of the extended class. A pair with no hole is a miss.
+func UnionHoledPair(ctx context.Context, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
+	holed := false
+	for _, operand := range []*topo.Body{a, b} {
+		p, ok := operand.Payload.(prismrecord.Payload)
+		if !ok {
+			return nil, false, nil
+		}
+		holed = holed || len(p.Profile.Holes) != 0
+	}
+	if !holed {
+		return nil, false, nil
+	}
+	return unionRegions(ctx, env, []*topo.Body{a, b})
+}
+
 // wholeAnalytic reports a line, circle or arc over its whole range (U2).
 func wholeAnalytic(segment sectionrecord.CurveSegment) bool {
 	switch s := segment.(type) {

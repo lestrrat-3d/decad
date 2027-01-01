@@ -188,6 +188,20 @@ func Nesting(budget *proofbound.WorkBudget, segs []Entry, nLoops int) error {
 	}
 	scale := math.Max(1, math.Max(math.Max(math.Abs(minU), math.Abs(maxU)), math.Max(math.Abs(minV), math.Abs(maxV))))
 	tol := contactEps * scale
+	// A piece's midpoint is read after every walk start: where each vertex of a
+	// loop lies on another loop's carrier, as where two holes are cut from one
+	// bore, a midpoint may still stand clear of it. A midpoint is a computed
+	// point, so it is read only where its rounding is under half the contact
+	// floor, which S7 keeps between the loops.
+	most := contactEps * math.Hypot(maxU-minU, maxV-minV) / 2
+	for _, s := range segs {
+		if err := survey2d.WallBudgetStep(budget); err != nil {
+			return err
+		}
+		if pt, ok := midpoint(s.w, most); ok {
+			cands[s.loop] = append(cands[s.loop], pt)
+		}
+	}
 	// contains classifies the first decidable candidate of loop p against
 	// loop c, and reports the candidate it read.
 	contains := func(c, p int) (bool, bool, [2]float64, error) {
@@ -276,6 +290,29 @@ func Nesting(budget *proofbound.WorkBudget, segs []Entry, nLoops int) error {
 // survey2d.WalkElem under this file's own name; the conversion lives in one place so a
 // new walk kind is decided once (internal/verifyrun/survey.go).
 func elemOf(w survey2d.SegmentWalk) (survey2d.SurveyElem, bool) { return survey2d.WalkElem(w) }
+
+// midpoint returns the point halfway along a line or arc walk, where its
+// rounding error is provably at most most. Any other walk has none. The error
+// allows eight units in the last place of every term the point is formed from,
+// the held angle among them, and the arc radius's own bound.
+func midpoint(w survey2d.SegmentWalk, most float64) ([2]float64, bool) {
+	const rounding = 0x1p-50
+	var pt [2]float64
+	var off float64
+	switch {
+	case w.Kind == survey2d.WalkLine:
+		pt = [2]float64{w.StartU/2 + w.EndU/2, w.StartV/2 + w.EndV/2}
+		off = rounding * (math.Abs(w.StartU) + math.Abs(w.StartV) + math.Abs(w.EndU) + math.Abs(w.EndV))
+	case w.Kind == survey2d.WalkCircular && !w.Closed:
+		th := w.Th0/2 + w.Th1/2
+		sin, cos := math.Sincos(th)
+		pt = [2]float64{w.CU + w.Radius*cos, w.CV + w.Radius*sin}
+		off = w.RadiusBound + rounding*(math.Abs(w.CU)+math.Abs(w.CV)+w.Radius*(1+math.Abs(th)))
+	default:
+		return pt, false
+	}
+	return pt, off <= most
+}
 
 // loopContains is the named boundary-scan phase used by cancellation probes.
 func loopContains(budget *proofbound.WorkBudget, boundary []survey2d.SurveyElem, px, py, tol float64) (inside, decided bool, err error) {

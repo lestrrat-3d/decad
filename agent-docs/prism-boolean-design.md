@@ -889,7 +889,7 @@ regardless of who authored the input curves it was cut from.
 | Two carriers closer than `sketch`'s vertex-merge distance (`1e-7` of the scene's larger extent) but not one carrier at round-off, so a merged cell reports `Valid == false`: two boxes with a gap, overlap or side step of 1e-9 mm | unresolved, next route, ending at the mesh path. `sketch`'s invalid cell proves nothing about the operands, and the mesh path reads the held facets with exact predicates, so it neither closes the gap nor widens the bound to cover it (`prismcells.mergeSurvivors`). A scene that only matches whole loops keeps RB1 |
 | A `Union` whose two opposed line walls `sketch` reports as one shared span although a strip neither operand fills lies between them, wider than both operands' displacements and 8 ulps of the walls' largest coordinate: two boxes with a gap of 1e-12 mm, offset along the wall | unresolved, next route, ending at the mesh path. The check only rejects (`prismcells.SceneDelta.wallsApart`, on the pair and the group Union); shared arc spans are not checked |
 | `Intersect` with disjoint intervals | G5, mesh path (result is empty; unchanged `BooleanEmpty`) |
-| `Union` with a holed operand | two prisms of one recorded holed section build one prism (Part G §3 "One holed section"); a round plug that covers whole round holes clear of other walls builds exactly (§4.2); otherwise G6, mesh path; unequal intervals build exactly where a prism's holes stay clear of a hole-free partner (Part G §3 "Holes that stay clear"), or as an A1 brep with a hole sharing a span with the other outline (general-boolean §3 "A1 as a brep", holed operands) |
+| `Union` with a holed operand | two prisms of one recorded holed section build one prism (Part G §3 "One holed section"); a round plug that covers whole round holes clear of other walls builds exactly (§4.2); equal intervals on one frame and placement take Part K §5.3's holed pair; otherwise G6, mesh path; unequal intervals build exactly where a prism's holes stay clear of a hole-free partner (Part G §3 "Holes that stay clear"), or as an A1 brep with a hole sharing a span with the other outline (general-boolean §3 "A1 as a brep", holed operands) |
 | A split arranged boundary with a nonzero source displacement, a nonzero walk charge, or a nonidentity re-expression — any one of the three alone | §3.4 safety routing, mesh path; a future crossing-sensitivity proof may admit it |
 | `Cut` with a holed tool other than Part L §6's tube through a prism | G6, mesh path; the surviving material inside each tool hole is a separate lump |
 | `Intersect` with a holed operand outside §3.1's one-hole clean-nesting arm | G6, mesh path; the result may require several regions or a split boundary |
@@ -2464,7 +2464,8 @@ record can denote different walls. Sections that differ anywhere fall to the rul
 here only where one of those holes shares a span with the other operand's
 outline, as sketch resolves it (A3), or where the two operands' outlines
 stand clear of each other (below); every other holed pair takes the mesh
-path silently, whatever the build's refusal. A boss standing on a plate
+path silently, whatever the build's refusal. A pair of one sweep interval that misses
+this build may still take the extended one-scene class (Part K §5.3, "Holed pair"). A boss standing on a plate
 across a window whose inner wall lies on the boss circle is the case: the
 boss wall continues the window wall below the plate's face.
 
@@ -8045,6 +8046,14 @@ the largest entry and `max_l h_loop[l]` (CR4).
 
 #### 5.3 Extended one-scene `Union`
 
+**Holed pair.** A two-body `Union` with at least one holed prism operand takes the
+extended class too, as its last route (`booleandispatch.holedUnion`,
+`prismboolean.UnionHoledPair`), where every other route has missed: a hole's wall
+that crosses the other operand's outline, such as a rim joined to a spoke that
+runs into it. The result sets the mesh Boolean's recipe aside for the operations
+that cannot read the record, so an `Ordinary` replay, a matching-faces call and a
+caller with no such slot skip the route.
+
 **Dispatch.** `prismboolean.UnionMany` keeps prism-boolean §4.6's class (whole
 lines, hole-free, undisplaced: `lineClass`) with its behaviour and refusals.
 Every other set is the **extended class** (`unionRegions`), which never refuses:
@@ -8128,7 +8137,10 @@ for the result's own `h_loop`. Exactly one loop's enclosure is positive, and it
 is the outer loop; every other loop's enclosure is negative and it is a hole.
 An enclosure that holds zero, or more than one positive loop, is a miss.
 `prismcells.AuditMergeSection` then runs S7 and S9 on the holed profile (its S8
-compares only the outer loop, so hole orientation rests on this check). When any
+compares only the outer loop, so hole orientation rests on this check). S9
+classifies a loop by its walk starts and then by the midpoints of its line and
+arc walks, since every vertex of a loop may lie on another loop's carrier; a midpoint
+whose rounding may reach half the contact floor is not read. When any
 operand is displaced, the merged profile must also pass CB7's certified contact
 test (every non-adjacent pair `G > F`, with `4·max h_loop < F`), so S9's
 candidate-point verdict (§6.5) rests on a certified gap; the float S7 inside
