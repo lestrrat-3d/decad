@@ -12,27 +12,27 @@
 # refuses a weight of zero. Rebalance only from measured costs.
 #
 # Shard totals at the last measurement:
-#   shard 0:  729.88s over 24 tests
+#   shard 0:  691.88s over 23 tests
 #   shard 1:  739.67s over 306 tests
-#   shard 2:  572.40s over 263 tests
+#   shard 2:  568.08s over 262 tests
 #   shard 3:  456.28s over 305 tests
 #   shard 4:  622.86s over 353 tests
 #   shard 5:  596.04s over 270 tests
-#   shard 6:  605.21s over 265 tests
+#   shard 6:  579.91s over 264 tests
 #   shard 7:  493.11s over 275 tests
 #   shard 8:  465.64s over 270 tests
-#   shard 9:  701.16s over 277 tests
-#   shard 10:  401.12s over 270 tests
-#   shard 11:  462.64s over 269 tests
-#   shard 12:  758.31s over 314 tests
+#   shard 9:  726.46s over 278 tests
+#   shard 10:  439.12s over 271 tests
+#   shard 11:  442.24s over 268 tests
+#   shard 12:  778.71s over 315 tests
 #   shard 13:  514.88s over 249 tests
 #   shard 14:  501.07s over 258 tests
-#   shard 15:  437.43s over 510 tests
+#   shard 15:  441.75s over 511 tests
 #
 0	180.00	TestRb444afeb02ef6ccb
 0	91.90	TestR0418ac4c8a31f045
 0	70.20	TestR85f04faf26cca239
-0	38.00	TestRae0e9c8deca5e56a
+10	38.00	TestRae0e9c8deca5e56a
 0	34.00	TestR1b04654f348da869
 0	33.00	TestRdbe2b618001d1956
 0	30.00	TestRba11a61b4e2bc51f
@@ -2786,7 +2786,7 @@
 11	0.01	TestR2b72c4d8c9c626d6
 11	0.01	TestRc80a87f0618f76c3
 11	8.40	TestRc8d929331f5b12b9
-6	25.30	TestR397f788826db5e97
+9	25.30	TestR397f788826db5e97
 11	8.90	TestR5b00d4801147da78
 11	0.10	TestRb419c56fe3352c35
 11	0.01	TestRa314f1174e832149
@@ -2890,7 +2890,7 @@
 11	0.01	TestR3a9a566161283330
 11	1.20	TestR2b0113b263c6332a
 11	0.01	TestRbac5caa72f568ded
-11	20.40	TestRbdc38e96fa882dae
+12	20.40	TestRbdc38e96fa882dae
 11	0.20	TestR1e1db169a24100fb
 11	0.01	TestR72ec13f2413be536
 11	0.10	TestR692ba4352c5311b6
@@ -4624,7 +4624,7 @@
 4	0.10	TestR4999889376d45463
 15	0.13	TestRfd44a15f25f95365
 15	0.05	TestRfb42932ea85048d8
-2	4.32	TestRcb2a67b673a2d822
+15	4.32	TestRcb2a67b673a2d822
 15	0.35	TestR8c2f0895701caeb6
 4	2.94	TestRbf20ac3e67fc9426
 15	0.20	TestRfa0e547ba14772b2
