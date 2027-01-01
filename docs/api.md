@@ -1042,6 +1042,11 @@ separation even when `MeshBody.Clearance` reads zero for the enclosed regions.
 
 `export.STEP`, `export.IGES`, `export.STL`, `export.OBJ`, `export.ThreeMF` and `export.GLTF` write a body to an `io.Writer` at a chord tolerance. `export.IGES` writes the body's tessellation as planar-faced solid B-reps of an IGES 5.3 file, a solid for each lump with a void shell for each cavity, which `decad.ReadIGES` reads back to the same vertices.
 `export.GLTF` writes a glTF 2.0 JSON file with its mesh embedded, in metres.
+The chord tolerance limits the chording alone: `Mesh.Bound` also covers how far the body holds its own vertices, so it
+can exceed the tolerance, and `Body.Tessellate` and the mesh writers answer with that bound. An analytic STEP file
+states exact surfaces instead, so `export.STEP` returns `decad.ErrUnsupported` there for a tolerance below the largest
+bound `Vertex.Position` states on a body that is not faceted, or below the distance from an end of a
+circle or arc to the circle the file would state.
 `export.STLAlignedCircles` requests forward circle sampling for whole reversed holes in an eager XY extrusion
 or its single eager axis mirror. It checks liveness at capture and rejects unsupported history or deferred placement.
 Use millimetres and a fresh body. A matching VerifyAll cache entry or a failed optional proof writes ordinary STL.

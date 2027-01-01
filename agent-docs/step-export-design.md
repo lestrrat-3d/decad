@@ -52,6 +52,11 @@ representation through the same rigid placement as a solid part.
   - The analytic writer requests no mesh. It reads the body's own faces and edges, and admits them only where every
     edge of its loops lies between two faces (`edgesPaired`); any other body
     takes the faceted writer. It refuses the chord tolerances `Body.Tessellate` refuses as arguments.
+  - The analytic writer refuses, with `ErrUnsupported`, a tolerance below a vertex bound of the body it writes (a
+    faceted body's vertex bounds are not read), or below the distance from an end of a circle or arc edge to the circle written for it (`writtenWithin`). The second
+    check is needed because a circle's centre can be farther from its true place than any vertex bound. An exact
+    stand-in body that fails either check is not used. The seam vertex and circles the writer makes for a closed
+    surface are not checked: their rounding is of the order of 1e-17 mm.
   - Where `Verify` has found a check of the body failing, both writers request `Body.Tessellate` at `VerifyBoundary`
     and return what it returns.
   - A part with exact faces that are all proven refers to a representation context that states an uncertainty of
