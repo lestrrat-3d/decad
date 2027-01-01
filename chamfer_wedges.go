@@ -137,39 +137,43 @@ func wedgeFits(payload facetedPayload, w *wedge, d float64) bool {
 }
 
 // concaveWedgeFits reports whether the fill of a concave edge's tool adds the wedge and nothing else to the solid. In the
-// tool's box, from m behind both faces to d plus m in front of them, the solid holds exactly what is behind a face (the
-// box less the (d+m)-square of void along the whole edge), and the extensions past the edge's ends are wholly solid, so
-// the tool's end faces lie in material and the fill meets no void outside the wedge.
+// tool's box, from m behind both faces to d plus m in front of them, the solid fills all that is behind a face and none
+// of the (d+m)-square of void in front of both, along the whole edge, and each extension past an end is wholly solid, so
+// the tool's end face lies in material, or wholly air. Each region is read cell by cell on its own: a total over the
+// box would let a hole behind a face hide material in front of it.
 func concaveWedgeFits(payload facetedPayload, w *wedge, d float64) bool {
 	length := w.b.Sub(w.a).Len()
 	dir := w.b.Sub(w.a).Scale(1 / length)
 	corner := func(s, t, u float64) r3.Vec {
 		return w.a.Add(w.n1.Scale(s)).Add(w.n2.Scale(t)).Add(dir.Scale(u))
 	}
-	read := func(lo, hi r3.Vec) (float64, float64, bool) {
+	read := func(lo, hi r3.Vec) (full, empty, ok bool) {
 		l, h := orderedCorners(lo, hi)
 		v, tr := axisBox(l, h)
-		in, bound, err := orthoshell.OverlapVolume(payload.Verts, payload.Tris, v, tr)
-		return in, bound, err == nil
+		full, empty, err := orthoshell.BoxContent(payload.Verts, payload.Tris, v, tr)
+		return full, empty, err == nil
 	}
-	within := func(got, want, bound float64) bool {
-		return math.Abs(got-want) <= bound+1e-9*math.Max(1, want)
+	far := d + w.m
+	// Behind the first face, behind the second, and the void square in front of both.
+	if full, _, ok := read(corner(-w.m, -w.m, 0), corner(0, far, length)); !ok || !full {
+		return false
 	}
-	side := d + 2*w.m
-	in, bound, ok := read(corner(-w.m, -w.m, 0), corner(d+w.m, d+w.m, length))
-	if !ok || !within(in, (side*side-(d+w.m)*(d+w.m))*length, bound) {
+	if full, _, ok := read(corner(0, -w.m, 0), corner(far, 0, length)); !ok || !full {
+		return false
+	}
+	if _, empty, ok := read(corner(0, 0, 0), corner(far, far, length)); !ok || !empty {
 		return false
 	}
 	// Past each end the box is wholly solid, and the tool runs on into it, or it is wholly air, as it is past a pocket's
 	// mouth, and the tool stops flush at the end: the Union of a flush end is the shifted retry's contact
 	// (agent-docs/gap-tolerance-design.md §5.2).
 	for k, ext := range [][2]float64{{-w.e0, 0}, {length, length + w.e1}} {
-		in, bound, ok := read(corner(-w.m, -w.m, ext[0]), corner(d+w.m, d+w.m, ext[1]))
+		full, empty, ok := read(corner(-w.m, -w.m, ext[0]), corner(far, far, ext[1]))
 		switch {
 		case !ok:
 			return false
-		case within(in, side*side*(ext[1]-ext[0]), bound):
-		case within(in, 0, bound):
+		case full:
+		case empty:
 			if k == 0 {
 				w.e0 = 0
 			} else {
