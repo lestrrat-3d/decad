@@ -682,6 +682,85 @@ func (l *chamferLoop) turnBound(verts []r3.Vec, h float64, first, count int) flo
 	return bound
 }
 
+// lineJoins refuses a join of two straight segments that turns by no more than touchSine and whose bevels are not proven
+// to move by one offset, over the count segments from first; closed joins the last to the first. corner takes such a join
+// as one line, but bevels that move apart cross that difference over the turn away, which no bound covers as the turn
+// goes to zero. Segments whose held ends run exactly on one line have no crossing.
+func (l *chamferLoop) lineJoins(first, count int, closed bool) error {
+	n := len(l.segs)
+	if l.circle || len(l.edges) != n || l.face == nil {
+		return nil
+	}
+	check := func(i, j int) error {
+		a, b := l.segs[i], l.segs[j]
+		if a.arc || b.arc || a.held || b.held || !touches(a, b) || exactlyParallel(a, b) || l.sameOffset(i, j) {
+			return nil
+		}
+		return fmt.Errorf(`%w: the loop chamfer joins two edges that nearly run on one line beside walls not proven to `+
+			`lean alike`, decaderr.ErrUnsupported)
+	}
+	for k := range count {
+		i := (first + k) % n
+		if !closed && k == count-1 {
+			break
+		}
+		if err := check(i, (i+1)%n); err != nil {
+			return err
+		}
+		if j := l.beside(i, 1); closed && j != i && !l.isEaten(i, math.Inf(1)) {
+			if err := check(i, j); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// exactlyParallel reports whether the held segments a and b run in exactly one direction or its opposite.
+func exactlyParallel(a, b loopSeg) bool {
+	along := func(s loopSeg) proof.DyV3 {
+		return proof.DvSub(proof.DyVec(r3.Vec{X: s.p1.x, Y: s.p1.y}), proof.DyVec(r3.Vec{X: s.p0.x, Y: s.p0.y}))
+	}
+	c := proof.DvCross(along(a), along(b))
+	return proof.DvDot(c, c).IsZero()
+}
+
+// sameOffset reports whether the bevels of the straight segments i and j are proven to move by one offset at each
+// height: one held wall, two walls stored exactly square to the face, or two walls stored exactly in parallel planes
+// that read one lean.
+func (l *chamferLoop) sameOffset(i, j int) bool {
+	a, b := l.segs[i].wall, l.segs[j].wall
+	if a.held != nil || b.held != nil {
+		return slices.Equal(a.held, b.held)
+	}
+	capPlane, ok := l.face.Surface.(surfacegeom.Plane)
+	wall := func(k int) (proof.DyV3, bool) {
+		for _, f := range l.edges[k].Faces {
+			if f != l.face {
+				plane, ok := f.Surface.(surfacegeom.Plane)
+				return storedNormal(plane.Frame), ok
+			}
+		}
+		return proof.DyV3{}, false
+	}
+	na, okA := wall(i)
+	nb, okB := wall(j)
+	if !ok || !okA || !okB || a.lean != b.lean {
+		return false
+	}
+	up := storedNormal(capPlane.Frame)
+	if proof.DvDot(na, up).IsZero() && proof.DvDot(nb, up).IsZero() {
+		return true
+	}
+	across := proof.DvCross(na, nb)
+	return proof.DvDot(across, across).IsZero()
+}
+
+// storedNormal is the normal of a frame formed exactly from its stored axes: Frame.N is a rounded cross product.
+func storedNormal(f r3.Frame) proof.DyV3 {
+	return proof.DvCross(proof.DyVec(f.U()), proof.DyVec(f.V()))
+}
+
 // minStraightTurn is the least sine of the turn between neighbouring segments that straightBound takes, and under which
 // turnBound grows a cutter's bound.
 const minStraightTurn = 1e-3
@@ -698,9 +777,7 @@ func (l *chamferLoop) squareAndTurning() bool {
 	if !ok {
 		return false
 	}
-	// Frame.N is a rounded cross product, so each normal is formed exactly from the stored axes.
-	normal := func(f r3.Frame) proof.DyV3 { return proof.DvCross(proof.DyVec(f.U()), proof.DyVec(f.V())) }
-	up := normal(capPlane.Frame)
+	up := storedNormal(capPlane.Frame)
 	for i, s := range l.segs {
 		next := l.segs[(i+1)%len(l.segs)]
 		if s.wall.held != nil || !(math.Abs(s.p1.sub(s.p0).unit().cross(next.p1.sub(next.p0).unit())) >= minStraightTurn) {
@@ -711,7 +788,7 @@ func (l *chamferLoop) squareAndTurning() bool {
 				continue
 			}
 			wall, ok := f.Surface.(surfacegeom.Plane)
-			if !ok || !proof.DvDot(normal(wall.Frame), up).IsZero() {
+			if !ok || !proof.DvDot(storedNormal(wall.Frame), up).IsZero() {
 				return false
 			}
 		}

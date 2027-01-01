@@ -1081,6 +1081,9 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 			place = proofbound.AbsSumUpper(place, l.wallBound)
 		}
 	}
+	if err := l.lineJoins(0, len(l.segs), true); err != nil {
+		return cutterMesh{}, err
+	}
 	corners := l.box(8 * (d + max(over, band)))
 	span := []r3.Vec{l.to3(corners[0], 2*(d+over)), l.to3(corners[2], -2*(d+over))}
 	if turned := l.turnBound(span, d+max(over, band), 0, len(l.segs)); turned > 0 {

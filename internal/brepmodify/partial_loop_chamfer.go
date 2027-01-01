@@ -1181,6 +1181,9 @@ func (r chamferRun) cutterMesh(ctx context.Context, d, over float64) (cutterMesh
 // nil src states none.
 func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *cellSource) (cutterMesh, error) {
 	l := r.loop
+	if err := l.lineJoins(r.first, r.count, false); err != nil {
+		return cutterMesh{}, err
+	}
 	cr, err := r.cutterRings(d, over)
 	if err != nil {
 		return cutterMesh{}, err
