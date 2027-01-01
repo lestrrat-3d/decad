@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
+	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -30,13 +31,16 @@ func clearance(outer revolveplan.Payload, void prismrecord.Payload) (float64, bo
 	return torusClearance(outer, void)
 }
 
-// proven is the clearance of a pair of operands: a turned solid holding a prism (clearance), or a cylinder holding a
-// ring torus (hostClearance). ok is false for any other pair.
+// proven is the clearance of a pair of operands: a turned solid holding a prism (clearance), or a cylinder or a turned
+// solid with straight walls holding a ring torus (hostClearance, turnedClearance). ok is false for any other pair.
 func proven(outer, void topo.Payload) (float64, bool) {
 	switch host := outer.(type) {
 	case revolveplan.Payload:
-		if tool, ok := void.(prismrecord.Payload); ok {
+		switch tool := void.(type) {
+		case prismrecord.Payload:
 			return clearance(host, tool)
+		case revolveplan.Payload:
+			return turnedClearance(host, tool)
 		}
 	case prismrecord.Payload:
 		if tool, ok := void.(revolveplan.Payload); ok {
@@ -46,73 +50,210 @@ func proven(outer, void topo.Payload) (float64, bool) {
 	return 0, false
 }
 
+// ring is a whole-turn ring torus under its placement: its centre and the direction of its axis in world coordinates, and
+// its radii.
+type ring struct {
+	center, axis vec
+	major, minor *big.Rat
+	stretch      *big.Rat // of its placed frame
+}
+
+// ringOf reads the ring torus that p records, in exact rationals. ok is false where p is no such solid.
+func ringOf(p revolveplan.Payload) (ring, bool) {
+	if !wholeTurn(p) {
+		return ring{}, false
+	}
+	tube, ok := torusCircle(p)
+	if !ok {
+		return ring{}, false
+	}
+	from, at, ok := placedPlane(p.Frame, p.Xform)
+	if !ok {
+		return ring{}, false
+	}
+	charge, err := massmoment.MapChargeOf(from)
+	if err != nil {
+		return ring{}, false
+	}
+	au, av := rat(p.Ax.AU), rat(p.Ax.AV)
+	du, dv := rat(p.Ax.DU), rat(p.Ax.DV)
+	tu, tv := rat(tube.Center.U), rat(tube.Center.V)
+	out := ring{minor: rat(tube.Radius.Base()), stretch: rat(charge.Stretch)}
+	out.major = sub(mul(sub(tv, av), du), mul(sub(tu, au), dv))
+	out.major.Abs(out.major)
+	if out.major.Cmp(out.minor) <= 0 {
+		return ring{}, false // not a ring torus
+	}
+	height := add(mul(sub(tu, au), du), mul(sub(tv, av), dv))
+	out.axis = apply(from, vec{du, dv, new(big.Rat)})
+	out.center = apply(from, vec{add(au, mul(du, height)), add(av, mul(dv, height)), new(big.Rat)})
+	for k := range out.center {
+		out.center[k] = add(out.center[k], at[k])
+	}
+	return out, true
+}
+
+// hostPlane maps world coordinates into the plane coordinates and level of a placed plane.
+type hostPlane struct {
+	inverse [3][3]*big.Rat
+	origin  vec
+	stretch *big.Rat // of the placed frame
+}
+
+func hostPlaneOf(frame r3.Frame, xform r3.Transform) (hostPlane, bool) {
+	from, at, ok := placedPlane(frame, xform)
+	if !ok {
+		return hostPlane{}, false
+	}
+	inverse, ok := invert(from)
+	if !ok {
+		return hostPlane{}, false
+	}
+	charge, err := massmoment.MapChargeOf(from)
+	if err != nil {
+		return hostPlane{}, false
+	}
+	return hostPlane{inverse: inverse, origin: at, stretch: rat(charge.Stretch)}, true
+}
+
+func (h hostPlane) point(at vec) vec {
+	var rel vec
+	for k := range rel {
+		rel[k] = sub(at[k], h.origin[k])
+	}
+	return apply(h.inverse, rel)
+}
+
+// less is gap less what the host's and the torus's placed frames may take from it, where no length it was read from
+// exceeds size. With defects a and b of at most a half, (1+b)/(1-a) is at most 1+2(a+b), so this covers every such
+// length, whichever of the two frames it was read through. ok is false where nothing is left.
+func (h hostPlane) less(gap *big.Rat, tool ring, size *big.Rat) (float64, bool) {
+	slack := mul(big.NewRat(4, 1), mul(add(h.stretch, tool.stretch), size))
+	out := proofbound.RatFloatDown(sub(gap, slack))
+	return out, out > 0
+}
+
 // hostClearance is a proven distance between the surface of the cylinder that host records and the ring torus that void
 // records, where the torus lies strictly inside it and its axis is exactly parallel to the cylinder's. ok is false where
 // that is not proven, or the pair is of another kind. All coordinates are read as exact rationals in the host's plane.
 func hostClearance(host prismrecord.Payload, void revolveplan.Payload) (float64, bool) {
-	if !exactPrism(host) || len(host.Profile.Holes) != 0 || !wholeTurn(void) {
+	if !exactPrism(host) || len(host.Profile.Holes) != 0 {
 		return 0, false
 	}
 	circle, ok1 := circlePrism(host)
-	tube, ok2 := torusCircle(void)
+	tool, ok2 := ringOf(void)
 	if !ok1 || !ok2 {
 		return 0, false
 	}
-	fromHost, hostAt, ok1 := placedPlane(host.Frame, host.Xform)
-	fromTool, toolAt, ok2 := placedPlane(void.Frame, void.Xform)
-	if !ok1 || !ok2 {
-		return 0, false
-	}
-	inverse, ok := invert(fromHost)
+	plane, ok := hostPlaneOf(host.Frame, host.Xform)
 	if !ok {
 		return 0, false
 	}
-	au, av := rat(void.Ax.AU), rat(void.Ax.AV)
-	du, dv := rat(void.Ax.DU), rat(void.Ax.DV)
-	tu, tv := rat(tube.Center.U), rat(tube.Center.V)
-	radius, minor := rat(circle.Radius.Base()), rat(tube.Radius.Base())
-	major := sub(mul(sub(tv, av), du), mul(sub(tu, au), dv))
-	major.Abs(major)
-	if major.Cmp(minor) <= 0 {
-		return 0, false // not a ring torus
-	}
 	// The torus's axis runs along the cylinder's normal.
-	along := apply(inverse, apply(fromTool, vec{du, dv, new(big.Rat)}))
+	along := apply(plane.inverse, tool.axis)
 	if along[0].Sign() != 0 || along[1].Sign() != 0 {
 		return 0, false
 	}
-	height := add(mul(sub(tu, au), du), mul(sub(tv, av), dv))
-	center := apply(fromTool, vec{add(au, mul(du, height)), add(av, mul(dv, height)), new(big.Rat)})
-	for k := range center {
-		center[k] = sub(add(center[k], toolAt[k]), hostAt[k])
-	}
 	// q is the torus's centre in the cylinder's plane coordinates and level.
-	q := apply(inverse, center)
+	q := plane.point(tool.center)
 	wu, wv := sub(q[0], rat(circle.Center.U)), sub(q[1], rat(circle.Center.V))
 	offset := proofbound.RatSqrtUp(add(mul(wu, wu), mul(wv, wv)))
 	if math.IsInf(offset, 0) {
 		return 0, false
 	}
-	reach := add(rat(offset), add(major, minor))
+	radius := rat(circle.Radius.Base())
+	reach := add(rat(offset), add(tool.major, tool.minor))
 	gap := sub(radius, reach)
 	for _, level := range []*big.Rat{sub(q[2], rat(host.Z0)), sub(rat(host.Z1), q[2])} {
-		if room := sub(level, minor); room.Cmp(gap) < 0 {
+		if room := sub(level, tool.minor); room.Cmp(gap) < 0 {
 			gap = room
 		}
 	}
-	// Each placed frame may stretch or shorten a length. With defects a and b of at most a half, (1+b)/(1-a) is at most
-	// 1+2(a+b), so this covers every length above, whichever of the two frames it was read through.
-	hostCharge, err := massmoment.MapChargeOf(fromHost)
-	if err != nil {
+	return plane.less(gap, tool, add(radius, reach))
+}
+
+// turnedClearance is hostClearance for a whole turn of a meridian of straight lines (revolvebore.LinearMeridian), such
+// as a cone frustum. With d the distance between the two axes, a point of the torus is at a radius of at most d + major
+// + x and a level of center + y, where (x, y) is in the disc of the minor radius. The meridian's lines face away from the
+// axis or along it, so that disc about (d + major, center) is as near to each line as the torus is. A disc on the inner
+// side of every line is inside the meridian, convex or not. A turn recorded after rounding its stated sweep is declined,
+// since contact and outline readings of such a solid take the mesh.
+func turnedClearance(host, void revolveplan.Payload) (float64, bool) {
+	if !wholeTurn(host) || host.Den.Snapped || void.Den.Snapped {
 		return 0, false
 	}
-	toolCharge, err := massmoment.MapChargeOf(fromTool)
-	if err != nil {
+	mer, ok := revolvebore.LinearMeridian(host)
+	if !ok {
 		return 0, false
 	}
-	slack := mul(big.NewRat(4, 1), mul(add(rat(hostCharge.Stretch), rat(toolCharge.Stretch)), add(radius, reach)))
-	out := proofbound.RatFloatDown(sub(gap, slack))
-	return out, out > 0
+	tool, ok := ringOf(void)
+	if !ok {
+		return 0, false
+	}
+	plane, ok := hostPlaneOf(host.Frame, host.Xform)
+	if !ok {
+		return 0, false
+	}
+	au, av := rat(host.Ax.AU), rat(host.Ax.AV)
+	du, dv := rat(host.Ax.DU), rat(host.Ax.DV)
+	// level is along the host's axis, and across is the in-plane direction square to it.
+	level := func(u, v *big.Rat) *big.Rat { return add(mul(sub(u, au), du), mul(sub(v, av), dv)) }
+	across := func(u, v *big.Rat) *big.Rat { return sub(mul(sub(v, av), du), mul(sub(u, au), dv)) }
+	along := apply(plane.inverse, tool.axis)
+	if along[2].Sign() != 0 || mul(along[1], du).Cmp(mul(along[0], dv)) != 0 {
+		return 0, false
+	}
+	q := plane.point(tool.center)
+	w := across(q[0], q[1])
+	offset := proofbound.RatSqrtUp(add(mul(w, w), mul(q[2], q[2])))
+	if math.IsInf(offset, 0) {
+		return 0, false
+	}
+	z, r := level(q[0], q[1]), add(rat(offset), tool.major)
+
+	type corner struct{ z, r *big.Rat }
+	corners := make([]corner, len(host.Profile.Outer.Segments))
+	for i, segment := range host.Profile.Outer.Segments {
+		line, ok := segment.(sectionrecord.LineSeg)
+		if !ok {
+			return 0, false
+		}
+		start := line.Start
+		if line.TStart == 1 {
+			start = line.End
+		}
+		u, v := rat(start.U), rat(start.V)
+		corners[i] = corner{z: level(u, v), r: across(u, v)}
+	}
+	// turn is twice the signed area, whose sign says on which side of each line the inside is.
+	turn := new(big.Rat)
+	for i, a := range corners {
+		b := corners[(i+1)%len(corners)]
+		turn.Add(turn, sub(mul(a.z, b.r), mul(b.z, a.r)))
+	}
+	var gap *big.Rat
+	for i, a := range corners {
+		b := corners[(i+1)%len(corners)]
+		if a.r.Sign() == 0 && b.r.Sign() == 0 {
+			continue // the axis
+		}
+		dz, dr := sub(b.z, a.z), sub(b.r, a.r)
+		side := sub(mul(dz, sub(r, a.r)), mul(dr, sub(z, a.z)))
+		if turn.Sign() < 0 {
+			side.Neg(side)
+		}
+		length := proofbound.RatSqrtUp(add(mul(dz, dz), mul(dr, dr)))
+		if side.Sign() <= 0 || math.IsInf(length, 0) {
+			return 0, false
+		}
+		if room := sub(new(big.Rat).Quo(side, rat(length)), tool.minor); gap == nil || room.Cmp(gap) < 0 {
+			gap = room
+		}
+	}
+	if gap == nil {
+		return 0, false
+	}
+	return plane.less(gap, tool, add(add(r, tool.minor), sub(rat(mer.High), rat(mer.Low))))
 }
 
 // torusClearance is clearance for a ring torus, one whole circle turned: the corners of the prism are mapped into the
