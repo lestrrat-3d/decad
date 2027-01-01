@@ -101,6 +101,22 @@ func exactTag(f *topo.Face) bool {
 	return !tagDeparts(f) && f.ExtentDelta == 0 && (!f.HasAxialDelta || f.AxialDelta == 0)
 }
 
+// exactNormal is the exact cross product of the frame's stored U and V. Frame.N is that product rounded, and a
+// component that rounds to zero does not put the axis in the plane.
+func exactNormal(f r3.Frame) ([3]*big.Rat, bool) {
+	var n [3]*big.Rat
+	u, uok := exactPoint(f.U())
+	v, vok := exactPoint(f.V())
+	if !uok || !vok {
+		return n, false
+	}
+	for k := range n {
+		i, j := (k+1)%3, (k+2)%3
+		n[k] = new(big.Rat).Sub(new(big.Rat).Mul(u[i], v[j]), new(big.Rat).Mul(u[j], v[i]))
+	}
+	return n, true
+}
+
 // straightSupport reports whether e's two tags meet exactly in lines: every face is a cylinder along one coordinate
 // axis or a plane whose normal has no component along it, and at least one is a cylinder.
 func straightSupport(e *topo.Edge) bool {
@@ -127,8 +143,7 @@ func straightSupport(e *topo.Edge) bool {
 		switch s := f.Surface.(type) {
 		case surfacegeom.Cylinder:
 		case surfacegeom.Plane:
-			n := s.Frame.N()
-			if [3]float64{n.X, n.Y, n.Z}[k] != 0 {
+			if n, ok := exactNormal(s.Frame); !ok || n[k].Sign() != 0 {
 				return false
 			}
 		default:
@@ -160,7 +175,7 @@ func circleSupport(e *topo.Edge, axis r3.Vec, held float64) (int, [3]*big.Rat, *
 	if j, ok := coordinateAxis(cyl.Axis); !ok || j != k {
 		return 0, origin, nil, false
 	}
-	if j, ok := coordinateAxis(plane.Frame.N()); !ok || j != k {
+	if n, ok := exactNormal(plane.Frame); !ok || n[(k+1)%3].Sign() != 0 || n[(k+2)%3].Sign() != 0 || n[k].Sign() == 0 {
 		return 0, origin, nil, false
 	}
 	radius, ok := stitchflux.RatMillimetres(cyl.Radius)

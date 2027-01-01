@@ -830,7 +830,9 @@ The rules of §10.1 name a curve within a tolerance: a plane and a cylinder
 within `10⁻¹²` of parallel read as a `Line3`. That names a curve and does not
 measure it, since such a rim is a long ellipse that vertex bounds cannot limit.
 A length is read only where the two tags meet in the curve exactly, with no
-stated displacement or departure on either.
+stated displacement or departure on either. A plane's relation to the axis is
+read from the exact cross product of its frame's stored `U` and `V`, never from
+the rounded `Frame.N`.
 
 | Retained curve | Faces | Length | Bound |
 |---|---|---|---|
