@@ -31,7 +31,7 @@
 #   shard 16:  487.08s over 237 tests
 #   shard 17:  493.38s over 237 tests
 #   shard 18:  517.66s over 237 tests
-#   shard 19:  560.53s over 237 tests
+#   shard 19:  561.94s over 243 tests
 #
 0	0.80	TestR00e2b03c6719d540
 0	0.01	TestR03689da84fb93fcd
@@ -4760,3 +4760,6 @@
 19	0.60	TestR71c4e9b2a05d38f6
 19	0.51	TestRa303019300a60348
 19	0.19	TestRf3a6732268eb45fa
+19	0.02	TestR31f7c05ab9d26e84
+19	0.06	TestR5c0a9d41e77b2f13
+19	0.03	TestR9e14b6c802fd4a57

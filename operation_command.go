@@ -33,14 +33,15 @@ func runCommand[T any](ctx context.Context, s *opcommand.State, kind OperationKi
 	return runCommandOr(ctx, s, kind, run, nil)
 }
 
-// runCommandOr is runCommand with a second form of the operation, run where every shape refuses run (orElse).
+// runCommandOr is runCommand with further forms of the operation, each run where every shape refuses the ones before it
+// (orElse).
 func runCommandOr[T any](ctx context.Context, s *opcommand.State, kind OperationKind,
-	run, other func(context.Context) (T, error)) (T, error) {
+	run func(context.Context) (T, error), others ...func(context.Context) (T, error)) (T, error) {
 	var zero T
 	if err := admitCommand(ctx, s, kind); err != nil {
 		return zero, err
 	}
-	out, err := orElse(ctx, run, other)
+	out, err := orElse(ctx, run, others...)
 	if err != nil {
 		return out, operationError(kind, err)
 	}

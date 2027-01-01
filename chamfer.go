@@ -1,6 +1,7 @@
 package decad
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -208,6 +209,11 @@ import (
 // other Chamfer, Fillet or Shell of such a body is ErrUnsupported
 // (agent-docs/modify-design.md Part R §8.3.4).
 //
+// Where all of the above refuse an equal-setback chamfer of straight edges of a
+// brep body that kept no slabs, one of them ending on a slanted flat face such as
+// an earlier chamfer, the retained edge blend runs on the faceted view (agent-docs/modify-design.md Part B §2.4). That
+// result is a mesh-held body, not an exact record.
+//
 // The routes that cut with a mesh cutter, and the blends built directly as a
 // mesh, leave their checks to [Document.Verify]: a cutter whose faces cross or
 // that reaches another face of the body, and a Cut that removed nothing, all
@@ -254,7 +260,59 @@ func (c *ChamferCommand) Asymmetric(reference FaceSelector, otherDistance units.
 //
 //go:noinline
 func (c *ChamferCommand) Do(ctx context.Context) (*Body, error) {
-	return runCommand(ctx, &c.state, OperationChamfer, c.run)
+	var last func(context.Context) (*Body, error)
+	if !c.chain.on && !c.asym.slot.IsSet() {
+		last = c.runLastView
+	}
+	return runCommandOr(ctx, &c.state, OperationChamfer, c.run, last)
+}
+
+// runLastView is the last view blend (agent-docs/modify-design.md Part B §2.4), which runs only where run refuses on
+// every shape.
+// Where it takes no call, run's refusal stands.
+func (c *ChamferCommand) runLastView(ctx context.Context) (*Body, error) {
+	view, matched, err := chamferLastView(ctx, c.b, c.sel, c.d)
+	if !matched && err == nil {
+		err = ErrUnsupported
+	}
+	return view, err
+}
+
+// chamferLastView commits the chamfer the last view blend builds of the edges sel picks. matched is false, and nothing
+// is committed, where it does not take the call.
+func chamferLastView(ctx context.Context, b *Body, sel EdgeSelector, d units.Value) (*Body, bool, error) {
+	q, ok := sel.(*EdgeQuery)
+	if !ok || q == nil || b == nil || b.n.Doc == nil || documentHandle(b.n.Doc).requireLive(b) != nil {
+		return nil, false, nil //nolint:nilerr // run reports the selector and the receiver
+	}
+	dmm, dDelta, err := extent.MagnitudeInBounded(d, units.Length, units.Millimeter, "the chamfer setback")
+	if err != nil || dDelta != 0 || dmm <= 0 {
+		return nil, false, nil //nolint:nilerr // run reports the setback
+	}
+	matched := false
+	out, err := commitBlend(ctx, OperationChamfer, b, blendPick{edges: q},
+		func(ctx context.Context, b *Body, on blendPick, recipe bool) (blended, error) {
+			edges, err := selectBlendEdges(on.edges, b, recipe)
+			if err != nil {
+				return blended{}, err
+			}
+			// A selection that a tangent chain would grow keeps run's refusal: its bevel has no free end at the junction.
+			if grown, gerr := expandTangentChain(ctx, b, sel, edges); gerr == nil && len(grown) > len(edges) {
+				return blended{}, ErrUnsupported
+			}
+			env := envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx))
+			call := brepmodify.ChamferCall{Sel: fmt.Sprint(sel), Edges: edgeNodes(edges), D: dmm, Hooks: modifyHooks()}
+			res, ok, err := brepmodify.LastViewChamfer(ctx, env, bodyNode(b), call)
+			if err != nil || !ok {
+				return blended{}, cmp.Or(err, ErrUnsupported)
+			}
+			matched = true
+			return blended{Result: res, edges: edges}, nil
+		})
+	if !matched {
+		return nil, false, ctx.Err()
+	}
+	return out, true, err
 }
 
 func (c *ChamferCommand) run(ctx context.Context) (*Body, error) {

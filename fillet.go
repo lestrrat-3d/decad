@@ -133,6 +133,11 @@ import (
 // receiver outside those routes, loft §17 and draft §10.4 is S3
 // (ErrUnsupported).
 //
+// Where all of the above refuse straight edges one of which ends on a slanted
+// flat face, such as an earlier chamfer, a brep body that kept no slabs and one
+// straight cap edge of an exact prism take the retained edge blend on the faceted
+// view (agent-docs/modify-design.md Part B §2.4). That result is a mesh-held body, not an exact record.
+//
 // A faceted Union of two rectangular prisms also admits one untouched outer
 // vertical edge when the other prism is certified clear of the full removed
 // radius band (agent-docs/modify-design.md Part R §10.1).
@@ -182,11 +187,11 @@ func (c *FilletCommand) TangentChain() *FilletCommand { c.chain.set(); return c 
 //
 //go:noinline
 func (c *FilletCommand) Do(ctx context.Context) (*Body, error) {
-	var chain func(context.Context) (*Body, error)
+	var chain, last func(context.Context) (*Body, error)
 	if !c.chain.on {
-		chain = c.runChainOrRim
+		chain, last = c.runChainOrRim, c.runLastView
 	}
-	return runCommandOr(ctx, &c.state, OperationFillet, c.run, chain)
+	return runCommandOr(ctx, &c.state, OperationFillet, c.run, chain, last)
 }
 
 func (c *FilletCommand) run(ctx context.Context) (*Body, error) {
@@ -212,6 +217,27 @@ func (c *FilletCommand) runChainOrRim(ctx context.Context) (*Body, error) {
 		return mixed, mixedErr
 	}
 	return out, err
+}
+
+// runLastView is the last view blend (agent-docs/modify-design.md Part B §2.4). It is a form of its own after
+// runChainOrRim (orElse), so it runs only where run and runChainOrRim refuse on every shape, their mesh retries
+// included. Where it takes no call, run's refusal stands.
+func (c *FilletCommand) runLastView(ctx context.Context) (*Body, error) {
+	view, matched, err := filletLastView(ctx, c.b, c.sel, c.r)
+	if !matched && err == nil {
+		err = ErrUnsupported
+	}
+	return view, err
+}
+
+// filletLastView commits the fillet the last view blend builds of the edges sel picks. matched is false, and nothing is
+// committed, where it does not take the call.
+func filletLastView(ctx context.Context, b *Body, sel EdgeSelector, r units.Value) (*Body, bool, error) {
+	return filletBy(ctx, b, sel, r,
+		func(ctx context.Context, env topo.Env, b *Body, call brepmodify.FilletCall) (blended, bool, error) {
+			res, ok, err := brepmodify.LastViewFillet(ctx, env, bodyNode(b), call)
+			return blended{Result: res}, ok, err
+		})
 }
 
 // filletMixedCorner rounds a selection that holds a corner of two edges of one material wedge and one of the other, the
