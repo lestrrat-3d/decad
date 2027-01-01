@@ -64,12 +64,16 @@ func Boolean(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b 
 	return keep(ctx, env, kept, twin, flush)
 }
 
-// PutBack answers the Union of back with cut, which is target less tool, where back is tool's solid and lies in the prism
-// target: (target − tool) ∪ tool is then target (agent-docs/prism-boolean-design.md Part L §2). Each face takes the names
-// that the Union of target and back gives it, and those of every face of cut that shares one. ok is false where that is
-// not proven.
+// PutBack answers the Union of back with cut, the mesh result of target less tool, where back is tool's solid and lies in the
+// prism target: (target − tool) ∪ tool is then target (agent-docs/prism-boolean-design.md Part L §2). Each face takes the
+// names that the Union of target and back gives it, and those of every face of cut that shares one. ok is false where that
+// is not proven.
 func PutBack(ctx context.Context, env topo.Env, cut, back, target, tool *topo.Body) (*topo.Body, bool, error) {
-	if _, straight := target.Payload.(prismrecord.Payload); !straight || !sameSolid(tool.Payload, back.Payload) {
+	_, mesh := cut.Payload.(facetedrecord.Payload)
+	_, straight := target.Payload.(prismrecord.Payload)
+	// An inset tube denotes a thickness its record does not hold, so two of one record may be two solids.
+	inset := prismrecord.HasInset(tool.Payload) || prismrecord.HasInset(back.Payload)
+	if !mesh || !straight || inset || !sameSolid(tool.Payload, back.Payload) {
 		return nil, false, nil
 	}
 	how, err := relate(ctx, meshbool.OpUnion, target, back)
