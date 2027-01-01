@@ -39,17 +39,17 @@ func (w wedge) flushEnds() int {
 	return n
 }
 
-// chamferByWedges chamfers edges of the axis-square faceted solid b by d (agent-docs/orthogonal-design.md B17):
+// chamferByWedges chamfers edges of the axis-square solid b by d (agent-docs/orthogonal-design.md B17):
 // the chamfer of a convex edge removes the triangular wedge between the two faces and the plane that cuts d along each,
 // so the result is b less the union of those wedges, which at a corner where two or more selected edges meet is the
 // solid within every chamfer plane, as a CAD chamfer of several edges is. Each wedge is cut by a prism a little longer
 // than the edge and a little taller than the wedge, so that no face of the tool lies in a face of the solid, one Cut
 // after another. handled is false, with no error, when the route does not apply: a receiver that is not an axis-square
-// solid with exact vertices, an edge that is not a convex edge square to the axes between two such faces, or an edge
+// solid its mesh holds exactly, an edge that is not a convex edge square to the axes between two such faces, or an edge
 // whose neighbourhood holds material beyond the wedge, where a longer tool would cut more than the wedge, and the
 // caller keeps its refusal.
 func chamferByWedges(ctx context.Context, d *Document, b *Body, edges []*Edge, dmm float64) (result *Body, handled bool, err error) {
-	payload, ok := orthogonalOperand(b)
+	payload, ok := wedgeReceiver(ctx, b)
 	if !ok || len(edges) == 0 || len(edges) > maxWedgeEdges || !(dmm > 0) || math.IsInf(dmm, 0) {
 		return nil, false, nil
 	}
@@ -87,6 +87,22 @@ func chamferByWedges(ctx context.Context, d *Document, b *Body, edges []*Edge, d
 		return nil, false, err
 	}
 	return out, true, nil
+}
+
+// wedgeReceiver returns the axis-square mesh the wedge checks read: the held mesh of a faceted solid, or the mesh of any
+// other solid that holds it exactly, such as an exact Cut's result.
+func wedgeReceiver(ctx context.Context, b *Body) (facetedPayload, bool) {
+	if _, faceted := bodyNode(b).ReadPayload().(facetedPayload); faceted {
+		return orthogonalOperand(b)
+	}
+	payload, ok := orthogonalMeshOf(ctx, b)
+	if !ok {
+		return facetedPayload{}, false
+	}
+	if _, ok := orthoshell.FacetedPart(payload); !ok {
+		return facetedPayload{}, false
+	}
+	return payload, true
 }
 
 // wedgeFits reports whether the wedge's tool cuts the wedge and no more. The tool's box holds nothing of the solid beyond
