@@ -280,7 +280,7 @@ After a failed check, `Body.Tessellate` at `VerifyBoundary` or above, the sectio
 mesh, STEP, IGES, `MassProperties` and the contact queries forward the error that the check returned.
 
 The joins, bores and mirrored bores of `LoftSections` and `LoftFromPoint` teeth, pattern joins and their root
-fillets, sector unions of a `Revolve` with its teeth and their bores, and a `Revolve` meshed inside an operation
+fillets, sector unions of a `Revolve` with its teeth, their bores and their trim cuts, and a `Revolve` meshed inside an operation
 follow the same rule. None of them checks the built mesh for contact with itself. `Document.Verify` reports a
 failure as validity undecided, and `Body.Tessellate` at `VerifyBoundary` or above returns it as an error. A
 result that passes through its own faces therefore builds and reports success.
