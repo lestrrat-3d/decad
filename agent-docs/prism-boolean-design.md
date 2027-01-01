@@ -300,6 +300,15 @@ path, after the exact routes of `Analytic` and `BodyScaled`; it keeps that path 
 as `insideRoundWalls` does, so the ordinary mesh stays beside the record for the operations that refuse it. The chamfer of a
 square pocket's rim is the one of the record: its band goes round the inside corners, as for a tool drawn in place.
 
+**A tool turned about its sweep.** A placement that turns a drill about its own axis leaves its plane axes off the
+target's, and its sweep axis parallel to the target's with a length that rounding can leave other than one (a 60° turn
+holds it as 0.9999999999999999). `prismplacement.TurnedMapOf` admits such a pair when, over exact rationals, both plane
+axes of the tool have no component along the target's sweep, and the tool's sweep axis has none across it. Only whole
+circles centred on the tool's own origin have an image: the center is the tool's origin in the target's axes, which must
+be a float exactly, and the radius is the recorded one, as a rigid map keeps it (§7). Each level is
+`At[2] ± stretch·z`, exact, held as the nearest float with that rounding charged to the level and the level denoted.
+An off-centre circle, another section, a tilted axis and a flipped remembered source keep the mesh path.
+
 An arc drawn on a plane that faces the other way has no image where its two ends
 are not exactly as far from its centre: the image swaps the ends, and an arc's
 radius is its start's distance from the centre, so the swap would state another
