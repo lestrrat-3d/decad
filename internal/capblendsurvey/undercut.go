@@ -315,7 +315,7 @@ func PatchNormalRange(f *topo.Face, pl prismPayload, g capPatchGeom, p r3.Vec) (
 //
 // So for a band of those patches the correct answer is exactly "no new
 // concave principal radius" and the whole survey reduces to radiussurvey.Prism on
-// the receiver's own untouched profile.
+// the receiver's own untouched profile, charged for the map that places it.
 func CapBlendMinRadius(b *topo.Body, cbp capblend.Payload) verifypublish.ScalarSurvey {
 	roles := topobuild.FacesByRole(b)
 	for _, patch := range cbp.Patches {
@@ -327,5 +327,5 @@ func CapBlendMinRadius(b *topo.Body, cbp capblend.Payload) verifypublish.ScalarS
 			return verifypublish.ScalarSurvey{}
 		}
 	}
-	return radiussurvey.Prism(cbp.Profile, 0)
+	return radiussurvey.Placed(radiussurvey.Prism(cbp.Profile, 0), cbp.Frame, cbp.Xform)
 }

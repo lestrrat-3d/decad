@@ -15,9 +15,10 @@ type BrepFilletRadius struct {
 }
 
 // Brep reads concave circular swept faces and filling fillet bands. A section
-// displacement makes a recorded wall radius undecidable.
+// displacement makes a recorded wall radius undecidable. defect is the largest placement defect of the maps that place
+// the walls and bands, and every radius is charged what such a map can stretch it.
 func Brep(walls []sectionrecord.CurveSegment, fillets []BrepFilletRadius,
-	sectionDelta float64) verifypublish.ScalarSurvey {
+	sectionDelta, defect float64) verifypublish.ScalarSurvey {
 	if sectionDelta != 0 {
 		return verifypublish.ScalarSurvey{}
 	}
@@ -35,5 +36,5 @@ func Brep(walls []sectionrecord.CurveSegment, fillets []BrepFilletRadius,
 			agg.Take(w.Radius, w.RadiusBound)
 		}
 	}
-	return Resolve(agg)
+	return charged(Resolve(agg), defect)
 }
