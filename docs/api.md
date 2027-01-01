@@ -316,7 +316,7 @@ Each command declares its own methods. A method called twice keeps the second ca
 
 | Method | Command |
 |---|---|
-| `StartOffset`, `Taper` | `ExtrudeCommand`, `CutExtrudeCommand` |
+| `StartOffset`, `Taper` | `ExtrudeCommand`, `CutExtrudeCommand`, `CutExtrudeBodiesCommand` |
 | `Alignment`, `Splits` | `LoftCommand` |
 | `CircularCorrespondence` | `LoftSectionsCommand` |
 | `MitredJoins`, `SectionScale`, `Twist` | `SweepCommand` |
@@ -326,7 +326,7 @@ Each command declares its own methods. A method called twice keeps the second ca
 | `Draft`, `Overrun` | `WebPathCommand` |
 | `SurfaceResult` | `ExtrudeCommand`, `RevolveCommand`, `SweepCommand`, `LoftCommand`: build a sheet instead of a solid. |
 
-`LoftChainCommand`, `LoftFromPointCommand`, `LoftFacesCommand`, `PatchProfileCommand` and `CutRevolveCommand`
+`LoftChainCommand`, `LoftFromPointCommand`, `LoftFacesCommand`, `PatchProfileCommand`, `CutRevolveCommand` and `CutRevolveBodiesCommand`
 have no method.
 
 `StartOffset(d)` takes a signed length along the sketch plane's normal, positive on the `decad.Along` side. The sweep
@@ -356,6 +356,7 @@ Each of these returns a new body and retires its input.
 | `decad.Boss(b, face, at, diameter, height)` | Returns a command that raises a round boss on a planar (a planar face of a mesh solid tilted from every axis too) or cylindrical face. `BossCommand.Bore` drills a blind pilot hole built by `decad.NewBossBore`, which may carry a counterbore, a countersink or a thread. `BossCommand.RootFillet` rounds the root, `BossCommand.Draft` leans the wall, `BossCommand.Ribs` braces the root with the gusset ribs of `decad.NewBossRibs`, and `BossCommand.Tilt` leans the boss. |
 | `decad.BossShaped(b, face, at, shape, height)` | Returns a command that raises a boss with a rectangular, slot or polygonal section. It takes `BossShapedCommand.Bore`, `BossShapedCommand.Draft` and `BossShapedCommand.Ribs`, and no root fillet or tilt. |
 | `decad.CutExtrude(target, s, profiles, e)`, `decad.CutRevolve(target, s, profiles, axis, a)` | Cut a solid by one or more profiles of a sketch swept by an extent or revolved, as one feature with no tool body. Profiles are removed together as one feature; where cutting the united tools is refused, or the tools lie apart and each cut is exact, they are cut in turn. Results record `OperationCutExtrude` or `OperationCutRevolve`. |
+| `decad.CutExtrudeBodies(targets, s, profiles, e)`, `decad.CutRevolveBodies(targets, s, profiles, axis, a)` | Cut several solids by the same profiles as one feature. Each result is the body the one-body cut gives for that target alone, and stays in that target's container. `Do` returns `[]*decad.Body` in the order of the targets. Any refusal leaves every target live. The history records one `OperationCutExtrude` or `OperationCutRevolve` with every target consumed. |
 | `decad.WebPath(b, s, path, thickness, e)` | Thickens each line and arc of a run of sketch entities, extrudes it by a `decad.Extent` and joins the ribs to the body in one step. A run of one line or one arc is one rib, and a polyline or a slot-shaped run becomes one rib. `WebPathCommand.Overrun` buries the rib ends in the walls, and `WebPathCommand.Draft` leans the walls. |
 | `decad.TextProfiles` | Draws lines of text from a TrueType font (Go Regular by default) as closed sketch profiles for `decad.Emboss`. |
 | `decad.Emboss(b, s, profiles, face, mode, height)` | Raises or engraves closed profiles on a planar face (a planar face of a mesh solid tilted from every axis too), or on a cylindrical face from a sketch plane tangent to it. `decad.EmbossRaised` or `decad.EmbossEngraved` picks the mode, `EmbossCommand.Draft` leans the walls and `EmbossCommand.RimFillet` rounds the rim. |

@@ -47,6 +47,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `feature_options.go` | Shared settings of the sketch-fed commands: `SurfaceResult`, the extrude taper, the constructor nil faults and the section operands. See command-api §4, §6 and surface §4. |
 | `patch.go` | `PatchProfile` and `PatchProfileCommand`: records the profile and builds its face through `patchchain.Build`. See surface §5.1. |
 | `boss.go` | `Boss`, `BossShaped`, their commands, `BossBore` and `BossRibs`: face and size gates, the cylinder tool, then a union and the pilot cut through `combineToolSteps`. See boss design. |
+| `cut_bodies.go` | `CutExtrudeBodies`, `CutRevolveBodies` and their commands: the profile cut of each of several bodies, published as one operation. See cut-profile design. |
 | `cut_profile.go` | `CutExtrude`, `CutRevolve` and their commands: one private `Extrude` or `Revolve` tool per profile, then one cut through `combineTools`. See cut-profile design. |
 | `boss_shape.go` | The non-round section of a `Boss`: reads a `HoleShape` and sketches it, grown for the draft. See boss design §7. |
 | `boss_fillet.go` | Root fillet of a `Boss`: finds the boss's root circle in the result and calls `Fillet`, after a trial on a copy. See boss design §6. |

@@ -100,24 +100,19 @@ func buildEach[T any](ctx context.Context, d *Document, bodies []*Body, span pro
 	return stage, nil
 }
 
-// publishStage publishes every held result as one operation of kind, with the
-// sources as its first inputs, in call order. outputs lists the held bodies in
-// the order the operation returns them, and containers their containers.
-func (d *Document) publishStage(ctx context.Context, kind OperationKind, stage *outputStage,
-	outputs []*Body, containers []*Container) error {
-	inputs := make([]OperationInput, 0, len(stage.results)+1)
-	for _, r := range stage.results {
-		inputs = append(inputs, r.inputs[0])
-	}
-	inputs = append(inputs, stage.results[0].inputs[1:]...)
+// publishStage publishes outputs as one operation of kind with inputs, and advances the producer by span. consumed
+// is nil, or names for each output the body that it replaces and whose container takes it. containers is nil, or names
+// each output's container.
+func (d *Document) publishStage(ctx context.Context, kind OperationKind, inputs []OperationInput,
+	outputs, consumed []*Body, containers []*Container, span producerID) error {
 	operation := d.operation(kind, inputs, outputs...)
-	if err := d.validateOperation(operation, nil); err != nil {
+	if err := d.validateOperation(operation, consumed); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	st, err := d.stepGate(ctx, inputs, nil)
+	st, err := d.stepGate(ctx, inputs, consumed)
 	if err != nil {
 		return err
 	}
@@ -127,7 +122,7 @@ func (d *Document) publishStage(ctx context.Context, kind OperationKind, stage *
 		}
 		defer st.EndMutation()
 	}
-	if err := d.advanceProducer(ctx, producerID(len(outputs))); err != nil {
+	if err := d.advanceProducer(ctx, span); err != nil {
 		return err
 	}
 	operation.step = stepIndex(st)
@@ -138,13 +133,34 @@ func (d *Document) publishStage(ctx context.Context, kind OperationKind, stage *
 		nodes[i] = bodyIdentityNode(body)
 	}
 	d.n.TagLocked(st, nodes...)
-	d.n.LiveSet = append(d.n.LiveSet, nodes...)
 	for i, body := range outputs {
-		d.placeLocked(nodes[i], d.destinationLocked(ctx, containers[i], nil))
+		var container *Container
+		if containers != nil {
+			container = containers[i]
+		}
+		var gone []*Body
+		if consumed != nil {
+			gone = consumed[i : i+1]
+		}
+		dest := d.destinationLocked(ctx, container, gone)
+		if consumed != nil {
+			d.retire(consumed[i])
+		}
+		d.n.LiveSet = append(d.n.LiveSet, nodes[i])
+		d.placeLocked(nodes[i], dest)
 		stampOperationWarningKind(body, kind)
 	}
 	d.appendOperationLocked(operation)
 	return nil
+}
+
+// inputs returns every held source in call order, then the inputs that the results share.
+func (s *outputStage) inputs() []OperationInput {
+	inputs := make([]OperationInput, 0, len(s.results)+1)
+	for _, r := range s.results {
+		inputs = append(inputs, r.inputs[0])
+	}
+	return append(inputs, s.results[0].inputs[1:]...)
 }
 
 // eachOf returns the inputs a single-body call that returned out would have
@@ -208,7 +224,7 @@ func publishCopies(ctx context.Context, bodies []*Body, kind OperationKind,
 	for k, r := range stage.results {
 		out[k], containers[k] = r.outputs[0], r.container
 	}
-	if err := d.publishStage(ctx, kind, stage, out, containers); err != nil {
+	if err := d.publishStage(ctx, kind, stage.inputs(), out, nil, containers, producerID(len(out))); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -354,7 +370,7 @@ func (c *PatternCopiesEachCommand) run(ctx context.Context) ([]*Body, error) {
 			out[i*n+k], containers[i*n+k] = body, r.container
 		}
 	}
-	if err := d.publishStage(ctx, OperationPatternCopies, stage, out, containers); err != nil {
+	if err := d.publishStage(ctx, OperationPatternCopies, stage.inputs(), out, nil, containers, producerID(len(out))); err != nil {
 		return nil, err
 	}
 	return out, nil
