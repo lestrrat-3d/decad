@@ -245,7 +245,10 @@ func OnAxisCentre(w survey2d.SideWalk) bool {
 // waist). Both are closed-form over each walk's extent, and both arms feed the
 // same survey2d.ExtremeAggregate: the reading is the interval it proves over every
 // candidate, never the figures of whichever arm held the smallest value.
-func RadiusAggregate(loops [][]survey2d.SideWalk, classify AxisClassifier) survey2d.ExtremeAggregate {
+//
+// shift is how far an arc's ends may have slid along its circle (survey2d.ShiftedWalk). It moves the angle of each end,
+// so it widens the sine each arc candidate reads.
+func RadiusAggregate(loops [][]survey2d.SideWalk, classify AxisClassifier, shift float64) survey2d.ExtremeAggregate {
 	agg := survey2d.MinAggregate()
 	for _, loop := range loops {
 		for _, w := range loop {
@@ -322,6 +325,10 @@ func RadiusAggregate(loops [][]survey2d.SideWalk, classify AxisClassifier) surve
 				// math.Sin's undocumented accuracy — the same rational
 				// bracket a Cone's own normal reads (internal/surfacenormal/normal_bound.go).
 				sinBS, _ := survey2d.RadianTrigBounds(th)
+				if shift > 0 {
+					// An end that slid by shift turns by at most 2·shift/radius, and the sine by no more than its angle.
+					sinBS.Bound = proofbound.AbsSumUpper(sinBS.Bound, math.Nextafter(4*shift/w.Radius, math.Inf(1)))
+				}
 				nrBS := proofbound.BoundedMul(proofbound.ExactScalar(sigma), sinBS)
 				// The same declared line, read the same way: a straddling
 				// meridian normal admits its candidate rather than dropping it,

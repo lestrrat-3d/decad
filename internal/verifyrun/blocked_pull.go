@@ -39,9 +39,20 @@ import (
 // (agent-docs/mesh-wall-survey-design.md §8). The normal rule clears a face looking exactly against the pull, which is
 // right for the face the mould parts at and wrong for one with material behind it.
 
-// surveyPull answers the pull question on one body: the normal rule, then whether the body blocks a face that rule clears.
-// A record with a form in its own coordinates is judged as moved rigidly (rigidPull), and any other on its stored image.
+// surveyPull answers the pull question on one body (readPull). A Revolve with a shifted arc keeps only the faces it
+// proves against the pull: the proofs that nothing blocks a face read the recorded meridian as exact, so an answer that
+// clears every face is undecided for it.
 func surveyPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body, pull r3.Vec) (undercutOutcome, error) {
+	out, err := readPull(ctx, budget, mesher, b, pull)
+	if rp, ok := b.Payload.(revolveplan.Payload); err == nil && ok && rp.ArcShift != 0 && out.clear() {
+		return undercutOutcome{}, nil
+	}
+	return out, err
+}
+
+// readPull is the normal rule, then whether the body blocks a face that rule clears.
+// A record with a form in its own coordinates is judged as moved rigidly (rigidPull), and any other on its stored image.
+func readPull(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body, pull r3.Vec) (undercutOutcome, error) {
 	if _, ok := b.Payload.(facetedrecord.Payload); ok {
 		pl, _, err := facetedrecord.Settled(ctx, b)
 		if err != nil {
