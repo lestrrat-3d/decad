@@ -365,6 +365,10 @@ func fineEllipseSection(ctx context.Context, pp prismPayload, plane r3.Frame, re
 ) {
 	polygon, delta, clipped := sectionclip.ObliqueCircleFineClip(pp, plane)
 	if !clipped {
+		// The clip takes no context, so read a deadline that passed during it.
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
 		return nil, nil, refusal
 	}
 	s, result, err := sectioncert.ReconstructBoundedSection(ctx, polygon, plane, delta)
