@@ -252,7 +252,7 @@ reads class B. It keeps its own levels there, so each must have an exact image. 
 misses, and a result with a displaced section keeps the mesh path.
 
 - **Order.** It runs last, so a pair another route admits keeps that route's result.
-- **Result.** It must carry no section displacement. A tool that crosses or touches a
+- **Result.** A restatement of the tool in the target's frame must give a result with no section displacement. A tool that crosses or touches a
   wall charges the section and misses, and `Fillet` and `Chamfer` keep the mesh
   result they need there.
 - **Misses.** Another tool section, a displaced operand, a center or corner without
@@ -260,6 +260,18 @@ misses, and a result with a displaced section keeps the mesh path.
 - **Later steps.** The part is the one a single plane gives. A later mesh Boolean or
   scale meshes it anew at its own chord, so the area bound follows that chord. The
   rim edges of its holes are concave under `Edge.IsConvex`.
+
+**A tool that faces the target.** A pocket drawn on a prism's top face sweeps down, against the target's sweep,
+and one whose in-plane axes are turned by a rounded angle has no exact statement in the target's frame.
+`prismboolean.OwnPlaneCut` then restates it as the same prism swept the target's way (`facingTool`): the second axis
+and the section's v coordinates change sign, the origin moves along the sweep onto the target's section plane, and the
+levels are read from the other end. The restatement is exact, and misses where a coordinate or level of it is not a
+float exactly, where the two placements differ or where the two normals are not exactly opposite. The blind route
+(`TryBlindStackedCut`) then reads the pair, charging the turn as it does for a turned tool drawn facing the target's
+way. It takes a prism target and a hole-free tool prism, neither displaced. The result carries a section displacement,
+so dispatch keeps the ordinary mesh beside it (`Partial`) for `Fillet`, `Chamfer`, `Shell` and later Booleans; a
+caller that keeps no mesh takes the mesh path. A tool wall within the charge of a target wall, a through cut, a pair
+past the scene's segment cap and a record the build declines keep the mesh path.
 
 **Second operand of a Union on its own plane.** A `Union` restates its second operand
 the same way (`prismboolean.OwnPlaneUnion`), under the same conditions on both

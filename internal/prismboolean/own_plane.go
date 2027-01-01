@@ -20,12 +20,16 @@ import (
 // OwnPlaneCut cuts a tool of whole lines, arcs or one circle, drawn on a plane of
 // its own, out of a prism or a stacked prism (agent-docs/prism-boolean-design.md
 // §3.1 "Tool on its own plane"). It states the tool in the target's frame, where that is exact, and runs
-// the routes a tool drawn in that frame takes. A result with a displaced section
-// misses, as does every refusal: the mesh path builds those pairs.
+// the routes a tool drawn in that frame takes, whose result must carry no section displacement. A tool that faces a
+// prism target and is turned in its plane has no exact statement there, and takes facingCut, whose stacked result
+// does carry one. Every refusal misses: the mesh path builds those pairs.
 func OwnPlaneCut(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
 	tool, ok, err := ownPlaneTool(ctx, a, b, true)
-	if err != nil || !ok {
+	if err != nil {
 		return nil, false, err
+	}
+	if !ok {
+		return facingCut(ctx, a, b)
 	}
 	out, ok, err := cutInFrame(ctx, a, tool)
 	if errors.Is(err, decaderr.ErrUnsupported) {

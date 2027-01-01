@@ -1003,7 +1003,7 @@ func ownPlaneRoute(ctx context.Context, op meshbool.OperationKind, env topo.Env,
 		return nil, false, nil
 	}
 	body, err := prismboolean.AnalyticBody(ctx, env, payload)
-	if op != meshbool.OpCut && prismcells.TrialDeclined(err) {
+	if (op != meshbool.OpCut || displaced) && prismcells.TrialDeclined(err) {
 		// A record the build does not take keeps the mesh path, as a miss does.
 		return nil, false, ctx.Err()
 	}
