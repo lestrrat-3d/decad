@@ -1379,7 +1379,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if replay != nil {
 		stitched, err = meshbool.StitchFacetsReplayContact(ctx, kept, replay, replayKeys, coplanarKeys)
 	} else {
-		opts := meshbool.StitchOptions{Coplanar: coplanarKeys, SimplifyPlanar: true}
+		opts := meshbool.StitchOptions{Coplanar: coplanarKeys, SimplifyPlanar: true, WeldUnwritable: true}
 		if !hasShifts {
 			opts.Operands = [2]meshbool.StitchOperand{
 				{Verts: bmA.Verts, Tris: bmA.Tris, Settled: ma.Settled},
