@@ -633,6 +633,19 @@ type openSet struct {
 	bevel map[brepgeom.EdgeKey]bevelEdge
 }
 
+// markRootContour marks a root band's contour edges concave. A band that
+// descends into the material (convex) leaves them the walked sense openEdges
+// gave them (root topology.go's Edge.IsConvex): a hole's rim and a concave
+// round stay concave although the material across them is not reflex.
+func markRootContour(convex bool, edges ...*topo.Edge) {
+	if convex {
+		return
+	}
+	for _, edge := range edges {
+		edge.Convex = false
+	}
+}
+
 // openEdges builds every band boundary edge (modify-general §4.2 step 5):
 // the cap contour's edges are F's own loop segments, directed along F's walk,
 // and the side contour's are orig's segments at the side level, directed
