@@ -69,6 +69,8 @@ type cutShape struct {
 	// direct reports that the built cut of such a body is the mesh of its exact faces, or the image of one under exactly
 	// the placement the body's record holds.
 	direct atomic.Bool
+	// asked reports that a Verify of the body returned a report and left the cut unbuilt. Whoever builds it then runs its checks (shapeOf).
+	asked atomic.Bool
 	// refused is the Boolean's own refusal of the cut of such a body, nil until a reader has met it. check answers it
 	// among the body's held checks, so that no reader and no verification takes the body for a checked one.
 	refused atomic.Pointer[error]
@@ -122,7 +124,7 @@ func (b *Body) operandIn(ctx context.Context) (*Body, error) {
 // shapeOf is the shape s of b, built under ctx at most once, or b itself where its build is refused. It returns only a
 // context error.
 func (b *Body) shapeOf(ctx context.Context, s *cutShape) (*Body, error) {
-	return s.cell.Get(ctx, func(ctx context.Context) (*Body, error) {
+	out, err := s.cell.Get(ctx, func(ctx context.Context) (*Body, error) {
 		o, err := s.build(s.call(ctx))
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
@@ -141,6 +143,15 @@ func (b *Body) shapeOf(ctx context.Context, s *cutShape) (*Body, error) {
 		o.n.SharpOuter = o.n.SharpOuter || b.n.SharpOuter
 		return o, nil
 	})
+	if err != nil || out == b || !s.asked.Load() {
+		return out, err
+	}
+	// A Verify left this shape unbuilt, so its checks run here, before the reader that needed it.
+	_ = topo.SettleHeldChecks(topo.WithVerifying(ctx), ownNode(out)) // the check keeps its refusal
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // readOperands builds the shapes that an operation reads, under its own ctx, and returns only a context error. In a run on
@@ -362,6 +373,7 @@ func (b *Body) ownImage(ctx context.Context, d *Document, area, far float64, pla
 			x, err := b.cut.floor(ctx)
 			return cutshape.ImageFloor(x, area), err
 		}}
+	out.cut.asked.Store(b.cut.asked.Load()) // the image of a verified body is read as a verified one
 	out.strictCut(ctx)
 	return out, nil
 }
@@ -615,9 +627,11 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 	// A body whose own shape is exact faces without a mesh is checked as cut from the start. So is one whose meshes are
 	// read from its cut, whose checks the later readings of those meshes wait for, and a ball less an octant beside a
 	// body its box meets: a pair read on the record's own faces is many times slower than on the cut.
-	// Any other carved box and ball is read on its own faces, and its cut's checks are still settled here: the readers
-	// of that cut wait for them, and so do the pairs of a box less a ball and of a common part (pairShape).
+	// Any other carved box and ball is read on its own faces. Alone, it leaves the cut unbuilt, and whoever builds it
+	// runs its checks. Beside another body the cut's checks are settled here: the readers of that cut wait for them, and
+	// so do the pairs of a box less a ball and of a common part (pairShape).
 	read := map[*topo.Body]*topo.Body{}
+	var unbuilt []*cutShape // marked once this Verify has a report: a failed or canceled one leaves the document as it was
 	for i, n := range live {
 		b := bodyHandle(n)
 		if b.spare != nil && n == bodyIdentityNode(b) && cutshape.CrowdedPocket(n, live) {
@@ -634,6 +648,11 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			continue
 		}
 		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxCarved() && !b.meshRead() {
+			continue
+		}
+		// One body alone has no pair to read on the cut of a carved box and ball, so that cut is not built for its report.
+		if len(live) == 1 && b.boxCarved() && b.builtCut() == nil {
+			unbuilt = append(unbuilt, b.cut)
 			continue
 		}
 		o, err := b.operandIn(ctx)
@@ -664,7 +683,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 		cfg.SkippedPairs = pairs
 		cfg.Same = sameSolids(read)
 	}
-	return cutshape.Shapes{
+	found, err := cutshape.Shapes{
 		Run: func(ctx context.Context, nodes []*topo.Body, cfg verifyConfig) (*verifyrun.Report, error) {
 			return verifyrun.Run(ctx, verifyHooks(ctx, d), nodes, cfg)
 		},
@@ -695,7 +714,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 				o, err = b.operandIn(ctx)
 			}
 			if cut.strict && err != nil && ctx.Err() == nil {
-				return nil, nil // there is no second shape to read
+				return nil, nil //nolint:nilnil // there is no second shape to read
 			}
 			if err != nil || o == b {
 				return nil, err
@@ -712,6 +731,13 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 		},
 		Slanted: func(n *topo.Body) bool { return bodyHandle(n).verifyCut().slanted },
 	}.Verify(ctx, live, cfg)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range unbuilt {
+		s.asked.Store(true)
+	}
+	return found, nil
 }
 
 // areaFloor is a floor under the area bound of the cut, or zero where none is proven. It returns only a context error.
