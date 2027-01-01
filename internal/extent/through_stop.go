@@ -77,7 +77,9 @@ func (s *ThroughStops[T]) Add(hi, bound, axial float64, ref T, denoted *big.Rat)
 	from := s.exactBase
 	if s.start != nil {
 		from = new(big.Rat).Add(from, s.start)
-		scale = math.Max(scale, proofbound.RatFloatUp(new(big.Rat).Abs(from)))
+		// A start offset may cancel the sketch origin, so the start plane's
+		// own magnitude replaces it.
+		scale = math.Max(math.Abs(hi), proofbound.RatFloatUp(new(big.Rat).Abs(from)))
 	}
 	tol := RelativeStopTolerance(scale)
 	threshold := new(big.Rat).Add(from, proofarith.FloatRat(tol))

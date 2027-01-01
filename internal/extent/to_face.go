@@ -6,6 +6,7 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -85,12 +86,15 @@ func ToFaceStop(face *topo.Face, frame r3.Frame, start Start, travel, offset, of
 		axial = face.AxialDelta
 	}
 	zFace := pl.Frame.Origin().Sub(frame.Origin()).Dot(n)
-	scale := math.Max(pl.Frame.Origin().Len(), frame.Origin().Len())
+	// The contact tolerance scales with where the sweep starts. A start offset
+	// may cancel the sketch origin, so its magnitude is the start plane's, and
+	// the face's side is read from the exact levels.
+	from, ahead := frame.Origin(), zFace
 	if start.IsSet() {
-		scale = math.Max(scale, math.Abs(start.Z))
+		from = from.Add(n.Scale(start.Z))
+		ahead, _ = new(big.Rat).Sub(c, start.Exact).Float64()
 	}
-	tol := RelativeStopTolerance(scale)
-	ahead := zFace - start.Z
+	tol := RelativeStopTolerance(math.Max(pl.Frame.Origin().Len(), from.Len()))
 	if math.Abs(ahead) <= tol {
 		return 0, 0, fmt.Errorf(`%w: the stop face is coplanar with the sketch plane`, decaderr.ErrDegenerate)
 	}
@@ -103,7 +107,12 @@ func ToFaceStop(face *topo.Face, frame r3.Frame, start Start, travel, offset, of
 		return 0, 0, fmt.Errorf(`%w: the stop face lies on the other side of the sketch plane than %s sweeps`, decaderr.ErrDegenerate, what)
 	}
 	stop := zFace + travel*offset
-	if (stop-start.Z)*travel <= tol {
+	reach := stop
+	if o := proofarith.FloatRat(offset); start.IsSet() && o != nil {
+		exact := proofbound.RatAdd(c, proofbound.RatMul(proofarith.FloatRat(travel), o))
+		reach, _ = exact.Sub(exact, start.Exact).Float64()
+	}
+	if reach*travel <= tol {
 		return 0, 0, fmt.Errorf(`%w: the to-face offset pulls the stop behind the sketch plane`, decaderr.ErrDegenerate)
 	}
 	// The three terms displace the level along the same normal, so they sum:
