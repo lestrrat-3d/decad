@@ -1429,6 +1429,23 @@ moves. Every rim the contact makes still composes from the proven bounds of
 the facets it touches, so a larger tolerance admits a larger bound on the
 result and no unproven one.
 
+**Rebuilding the coarse operand.** A chorded analytic operand is chorded at its own pair's tolerance, and a later
+pair over smaller bodies has a smaller one, so a wall the first Boolean chorded once can fail the later gate by a
+little. An operation whose result keeps that refusal builds the refused operand again, from the two bodies it came
+from, chorded no coarser than 0.99 of the later pair's gate, and runs the Boolean on the rebuilt body
+(`rewallRefused`). The input class is any `Cut`, `Union` or `Intersect` over an operand that is itself the faceted
+result of a two-body Boolean. The second result replaces the first only when all of these hold:
+
+- the rebuilt operand is faceted, states no warning, and its faces carry the same roles as the operand's;
+- the second result is faceted, states no warning, and carries no refusal of its own.
+
+Otherwise the first result stands, so the rebuild adds no refusal, and an operation whose first result carries no
+gate refusal does no extra work. The gate and its numbers are unchanged: no facet coarser than the gate is admitted.
+The rebuilt operand is private. It takes the operand's producer identity, so selectors and face roles read as
+before, and the document records the operation over the operands the caller gave. It rebuilds one level: a wall
+chorded by an earlier Boolean than the operand's own keeps the refusal. A result that the rebuild replaces states
+the finer mesh's volume, area, bounds and facet-derived topology.
+
 **Reject-only.** The gate compares two proven numbers, a facet's published
 bound and the pair's tolerance, and refuses when the first exceeds the second.
 It admits nothing: a facet it passes enters the composition with its own

@@ -473,6 +473,12 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 		}
 	}
 	body, err := booleanBodyWith(ctx, op, a, b, d.producerAt(ctx), cfg)
+	if err == nil {
+		body, err = rewallRefused(ctx, d, op, a, b, cfg, body)
+		if err != nil {
+			return booleanBuild{}, err
+		}
+	}
 	// A history regrouping can discard the lining or rim marker. Keep
 	// its mesh refusal instead of replaying a different trim.
 	if err != nil && (booleaneval.HasInsetRim(bodyNode(a)) || booleaneval.HasInsetRim(bodyNode(b))) {

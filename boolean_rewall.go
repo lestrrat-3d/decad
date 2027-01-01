@@ -1,0 +1,130 @@
+package decad
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+
+	"github.com/lestrrat-3d/decad/internal/booleaneval"
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/topo"
+)
+
+// rewallShare is the share of the refusing pair's gate the rebuilt operand is chorded at. A held facet's bound is its
+// chord sagitta plus rounding, so the request stays a little under the gate.
+const rewallShare = 0.99
+
+// rewallRefused answers a Boolean whose result carries a chain-depth refusal on a faceted operand's held walls, the
+// refusal Verify would report (agent-docs/faceted-vertex-bounds-design.md §5.1). It builds that operand again from the
+// two bodies it came from, chorded no coarser than this pair's gate, and runs the Boolean on it. The second result
+// replaces out only when it builds, states no warning and carries no refusal of its own; otherwise out stands. The
+// rebuilt operand is private: it takes the operand's producer identity, so its faces keep their roles, and no document
+// record changes. The only error is ctx's.
+func rewallRefused(ctx context.Context, d *Document, op meshbool.OperationKind, a, b *Body, cfg booleanConfig,
+	out *Body) (*Body, error) {
+	held, ok := refusedWall(a, b, out)
+	if !ok || cfg != (booleanConfig{}) || onMeshes(ctx) || !rewallable(a) || !rewallable(b) || !rewallable(out) {
+		return out, nil
+	}
+	operands := [2]*Body{a, b}
+	old := operands[held.Operand]
+	kind, sources, ok := historyProducers{d: d}.BooleanProducer(bodyNode(old))
+	if !ok || len(sources) != 2 {
+		return out, nil
+	}
+	in := [2]*Body{bodyHandle(sources[0]), bodyHandle(sources[1])}
+	if in[0].spare != nil || in[1].spare != nil {
+		return out, nil
+	}
+	trial, keep := topo.WithTrialChecks(ctx)
+	twin, ok := rebuiltOperand(booleaneval.WithChordCeiling(trial, held.Gate*rewallShare), kind, in, old)
+	if err := ctx.Err(); err != nil || !ok {
+		return out, err
+	}
+	operands[held.Operand] = twin
+	finer, err := booleanBodyWith(trial, op, operands[0], operands[1], d.producerAt(ctx), cfg)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, ctxErr
+	}
+	if err != nil || !rewallable(finer) || !isFaceted(finer) {
+		return out, nil
+	}
+	topo.InheritHeldChecks(trial, bodyNode(finer), []*topo.Body{bodyNode(operands[0]), bodyNode(operands[1])})
+	if len(addedRefusals(finer, a, b)) != 0 {
+		return out, nil
+	}
+	keep()
+	return finer, nil
+}
+
+// rebuiltOperand is old built again from in under old's producer identity. It answers only a faceted body that states
+// no warning and whose faces carry the same roles as old's.
+func rebuiltOperand(ctx context.Context, kind meshbool.OperationKind, in [2]*Body, old *Body) (*Body, bool) {
+	twin, err := booleanBodyWith(ctx, kind, in[0], in[1], old.n.Origin.Producer, booleanConfig{})
+	if err != nil || !rewallable(twin) || !isFaceted(twin) ||
+		!maps.Equal(faceRoles(bodyNode(twin)), faceRoles(bodyNode(old))) {
+		return nil, false
+	}
+	topo.InheritHeldChecks(ctx, bodyNode(twin), []*topo.Body{bodyNode(in[0]), bodyNode(in[1])})
+	return twin, true
+}
+
+// rewallable reports a body that is one plain result: no recipe beside it, no handle standing for another and no
+// warning.
+func rewallable(b *Body) bool {
+	return b != nil && b.spare == nil && b.public() == b && len(b.n.OperationWarnings) == 0
+}
+
+func isFaceted(b *Body) bool {
+	_, ok := bodyNode(b).Payload.(facetedrecord.Payload)
+	return ok
+}
+
+// addedRefusals lists the known refusals of out's checks that neither operand carried.
+func addedRefusals(out, a, b *Body) []error {
+	inherited := slices.Concat(bodyNode(a).UnrunChecks(), bodyNode(b).UnrunChecks())
+	var refusals []error
+	for _, c := range bodyNode(out).UnrunChecks() {
+		if err := c.Refusal(); err != nil && !slices.Contains(inherited, c) {
+			refusals = append(refusals, err)
+		}
+	}
+	return refusals
+}
+
+// refusedWall is the chain-depth refusal out added, when every refusal it added is one and they name one faceted
+// operand.
+func refusedWall(a, b, out *Body) (*meshbool.CoarseHeldContactError, bool) {
+	var found *meshbool.CoarseHeldContactError
+	for _, err := range addedRefusals(out, a, b) {
+		var held *meshbool.CoarseHeldContactError
+		if !errors.As(err, &held) || found != nil && held.Operand != found.Operand {
+			return nil, false
+		}
+		if found == nil || held.Gate < found.Gate {
+			found = held
+		}
+	}
+	if found == nil || found.Operand < 0 || found.Operand > 1 || !isFaceted([2]*Body{a, b}[found.Operand]) {
+		return nil, false
+	}
+	return found, true
+}
+
+// faceRoles is the set of roles b's faces carry.
+func faceRoles(b *topo.Body) map[provenance.Ref]struct{} {
+	roles := map[provenance.Ref]struct{}{}
+	for _, l := range b.Lumps {
+		for _, s := range l.Shells {
+			for _, f := range s.Faces {
+				for _, ref := range f.Origins {
+					roles[ref] = struct{}{}
+				}
+			}
+		}
+	}
+	return roles
+}
