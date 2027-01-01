@@ -284,9 +284,10 @@ and an exact cylinder meet square to one another, and the other surface is an ex
 its radius is the tube's, its plane holds the torus's axis, and its center lies on the torus's own circle
 (`circleOfTube`, decided exactly). Or one of the crease's own two faces lies on an exact cylinder, and the other
 operand's face on the same one (`TrueSurface.same`): the crease lies on that cylinder with its face. Or the other
-operand's face is proven exactly planar, and every edge the crease's two faces share is a circle or an arc whose record
-is proven exact (a zero curve bound) and lies in that plane (`SourcePlane.HoldsCircle`), whatever the two faces are,
-such as the junction of a countersink and its bore lying in the face a Cut enters. An attempt that
+operand's face is proven exactly planar, the crease's operand is a Revolve whose record states no displacement of its
+meridian or origin (no section, blend or arc shift: a curve bound does not count a junction blend's rounding), and every
+edge the crease's two faces share is a circle or an arc with a zero curve bound that lies in that plane
+(`SourcePlane.HoldsCircle`), whatever the two faces are, such as the junction of a countersink and its bore lying in the face a Cut enters. An attempt that
 moves an operand takes none of these (`BoolMesh.StatedSurfaceOf` is nil there). The solid it states has the crease off the
 other's surface, and the two then meet at single points, however short the move: a circle moved in its own plane meets
 its old place in two points only, which can lie its radius away from the held corner.
