@@ -444,6 +444,9 @@ body in one region reads there only the error of that region.
   the body onto themselves, so each meridian chord's error lies in equal shares
   in its angular intervals. A straight wall of constant radius is also cut into 8
   equal lengths. A free-form generator's error joins `Rest`.
+- **Coil walls** (`internal/coilshell`). Each wall cell is one cell of the record (`agent-docs/helix-design.md`
+  §8.2), and the held-to-true corner move is one more cell, the coil's box. A coil with a cap triple that may turn over
+  states no record (§8.1).
 - **Composite sweeps** (`internal/compositemesh`). The composite keeps each span's cells on the spans' own record, and
   the volume its station welds swept joins `Rest`. A span whose mesher states no record is one cell. Like a
   stack's, these cells serve only the Boolean that reads the sweep (`LocatedError.Here`). A placement that restates the

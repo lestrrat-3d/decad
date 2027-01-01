@@ -9,7 +9,9 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/coil"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -19,6 +21,13 @@ type MeshInput struct {
 	Tris     [][3]int
 	Delta    float64
 	MaxRound float64
+}
+
+// Proofs is a coil mesh's §8.1 area slack and §8.2 occupied-volume proof: the total, and the cells that say where
+// it lies.
+type Proofs struct {
+	AreaSlack, VolSymDiff float64
+	Cells                 []topo.ErrorCell
 }
 
 // MeshProofs is agent-docs/helix-design.md §8.1's areaSlack and §8.2's
@@ -44,10 +53,14 @@ type MeshInput struct {
 // triangles to the true walls under the shifted correspondence, a line's cap
 // fixed and an arc chord's cap moving inside its own plane, which sweeps no
 // volume (coil.CellProof.Swept per cell, carried through the map by |det L|).
-func MeshProofs(ctx context.Context, rec Record, mesh MeshInput, walls int) (float64, float64, error) {
+// Each wall cell's swept set lies within δ of its held triangles and the
+// first homotopy's within the coil's box, so Proofs states where the volume is
+// (agent-docs/tessellation-design.md §2.1).
+func MeshProofs(ctx context.Context, rec Record, mesh MeshInput, walls int) (Proofs, error) {
 	stride := len(rec.Pts)
 	det := proofbound.RatFloatUp(new(big.Rat).Abs(rec.Det))
 	r := mesh.MaxRound
+	rec.turnable = slices.Contains(capTurns(rec, mesh.Tris[walls:walls+(len(mesh.Tris)-walls)/2], stride), true)
 	ends := make([][2]int, 0, stride)
 	for _, idx := range rec.LoopIdx {
 		for k := range idx {
@@ -60,23 +73,25 @@ func MeshProofs(ctx context.Context, rec Record, mesh MeshInput, walls int) (flo
 		steps[rec.stepParts(j)]++
 	}
 	perSegment := map[int64][]float64{}
+	perCell := map[int64][]float64{}
 	swept := 0.0
 	for _, parts := range slices.Sorted(maps.Keys(steps)) {
 		density, volume, err := cellProofs(rec, ends, rec.step(parts), r)
 		if err != nil {
-			return 0, 0, err
+			return Proofs{}, err
 		}
-		perSegment[parts] = density
+		perSegment[parts], perCell[parts] = density, volume
 		for _, v := range volume {
 			swept = proofbound.AbsSumUpper(swept, proofbound.ProductUpper(v, float64(steps[parts])))
 		}
 	}
 
 	slack := 0.0
+	cells := make([]topo.ErrorCell, 0, walls/2+1)
 	for c := range walls / 2 {
 		if c%stride == 0 {
 			if err := ctx.Err(); err != nil {
-				return 0, 0, err
+				return Proofs{}, err
 			}
 		}
 		j, p := c/stride, c%stride
@@ -86,10 +101,22 @@ func MeshProofs(ctx context.Context, rec Record, mesh MeshInput, walls int) (flo
 		if proofbound.IsNonFinite(twist) {
 			twist = proofbound.CellTwistAreaAllow(at(j, v), at(j+1, v), at(j, w), at(j+1, w))
 		}
-		slack = proofbound.AbsSumUpper(slack, twist, perSegment[rec.stepParts(int64(j))][p])
+		parts := rec.stepParts(int64(j))
+		slack = proofbound.AbsSumUpper(slack, twist, perSegment[parts][p])
+		cells = append(cells, topo.ErrorCell{
+			Box:    topo.BoxOf(at(j, v), at(j+1, v), at(j, w), at(j+1, w)).Grown(mesh.Delta),
+			Volume: proofbound.ProductUpper(det, perCell[parts][p]),
+		})
+	}
+	// A cap is the planar section on the true corners, each within r of its held one. Where no triple can turn over,
+	// its area is the sum of the triples' areas there, each within the allowance at r of the held one's
+	// (agent-docs/helix-design.md §8.1).
+	capMove := r
+	if rec.turnable {
+		capMove = mesh.Delta
 	}
 	for _, t := range mesh.Tris[walls:] {
-		slack = proofbound.AbsSumUpper(slack, proofbound.PerturbedTriangleAreaAllow(mesh.Verts[t[0]], mesh.Verts[t[1]], mesh.Verts[t[2]], mesh.Delta))
+		slack = proofbound.AbsSumUpper(slack, proofbound.PerturbedTriangleAreaAllow(mesh.Verts[t[0]], mesh.Verts[t[1]], mesh.Verts[t[2]], capMove))
 	}
 	// An arc chord's cap triangle stops at the chord: the true cap adds or
 	// removes the circular segment between chord and arc, of area at most
@@ -104,16 +131,49 @@ func MeshProofs(ctx context.Context, rec Record, mesh MeshInput, walls int) (flo
 
 	area, err := proofbound.PerturbedAreaUpperContext(ctx, mesh.Verts, mesh.Tris, r)
 	if err != nil {
-		return 0, 0, err
+		return Proofs{}, err
 	}
-	volSymDiff := proofbound.AbsSumUpper(
-		proofbound.SweptVolumeAllow(r, area),
-		proofbound.ProductUpper(det, swept),
-	)
+	rest := proofbound.SweptVolumeAllow(r, area)
+	cells = append(cells, topo.ErrorCell{Box: topo.BoxOf(mesh.Verts...).Grown(mesh.Delta), Volume: rest})
+	if rec.turnable {
+		cells = nil
+	}
+	volSymDiff := proofbound.AbsSumUpper(rest, proofbound.ProductUpper(det, swept))
 	if proofbound.IsNonFinite(slack) || proofbound.IsNonFinite(volSymDiff) {
-		return 0, 0, fmt.Errorf(`%w: the coil states no finite proof for a required mesh bound`, decaderr.ErrUnsupported)
+		return Proofs{}, fmt.Errorf(`%w: the coil states no finite proof for a required mesh bound`, decaderr.ErrUnsupported)
 	}
-	return slack, volSymDiff, nil
+	return Proofs{AreaSlack: slack, VolSymDiff: volSymDiff, Cells: cells}, nil
+}
+
+// capTurns says, per triple of one cap, whether its true corners may turn against the cap's orientation. Each true
+// corner lies within the profile's Round of its recorded plane point, so a triple whose exact cross product beats
+// what that moves it by cannot. capEnd repeats capStart's plane triples in the same order.
+func capTurns(rec Record, caps [][3]int, stride int) []bool {
+	cross := make([]*big.Rat, len(caps))
+	total := new(big.Rat)
+	margin := make([]*big.Rat, len(caps))
+	for i, t := range caps {
+		a, b, c := t[0]%stride, t[1]%stride, t[2]%stride
+		du, dv := new(big.Rat).Sub(rec.U[b], rec.U[a]), new(big.Rat).Sub(rec.V[b], rec.V[a])
+		eu, ev := new(big.Rat).Sub(rec.U[c], rec.U[a]), new(big.Rat).Sub(rec.V[c], rec.V[a])
+		cross[i] = new(big.Rat).Sub(new(big.Rat).Mul(du, ev), new(big.Rat).Mul(dv, eu))
+		total.Add(total, cross[i])
+		// Each edge moves by at most 2ρ, so the cross moves by at most 2ρ(|d|₁ + |e|₁) + 4ρ².
+		move := proofarith.FloatRat(2 * max(rec.Profile.Round[a], rec.Profile.Round[b], rec.Profile.Round[c]))
+		length := new(big.Rat)
+		for _, x := range []*big.Rat{du, dv, eu, ev} {
+			length.Add(length, new(big.Rat).Abs(x))
+		}
+		margin[i] = new(big.Rat).Mul(move, length.Add(length, move))
+	}
+	turns := make([]bool, len(caps))
+	for i, x := range cross {
+		if total.Sign() < 0 {
+			x.Neg(x)
+		}
+		turns[i] = x.Cmp(margin[i]) < 0
+	}
+	return turns
 }
 
 // cellProofs reads, for each chord ends names, the area-density terms of one wall cell over a station step of dt turns
@@ -122,7 +182,7 @@ func cellProofs(rec Record, ends [][2]int, dt *big.Rat, r float64) (density, swe
 	defect := proofbound.RatFloatUp(rec.Defect)
 	for _, e := range ends {
 		v, w := e[0], e[1]
-		proof, ok := coil.CellProofUpper(rec.Rho[v], rec.Zeta[v], rec.Rho[w], rec.Zeta[w], rec.Profile.Chord[v], rec.Pitch, dt)
+		proof, ok := coil.CellProofUpper(rec.Rho[v], rec.Zeta[v], rec.Rho[w], rec.Zeta[w], rec.Profile.Chord[v], rec.Pitch, dt, !rec.turnable)
 		if !ok {
 			return nil, nil, fmt.Errorf(`%w: the coil wall of profile segment %d states no mesh proof`, decaderr.ErrUnsupported, v)
 		}

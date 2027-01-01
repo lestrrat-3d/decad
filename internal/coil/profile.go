@@ -247,7 +247,8 @@ func (lp LinePlan) fits(a, b, target float64) bool {
 
 // departure is CellDepartureUpper's sum in floats for one cell at radii a
 // and b: sag + twist + shift with h = π·Step, k = Pitch/2π and
-// c = min(1, ρ_min/|Δρ|). It decides the cuts only.
+// c = min(1, ρ_min/|Δρ|), also where the proof takes c = 0, so a steep coil
+// is cut no coarser than its proof needs. It decides the cuts only.
 func (lp LinePlan) departure(a, b float64) float64 {
 	h := math.Pi * lp.Step
 	k := lp.Pitch / (2 * math.Pi)

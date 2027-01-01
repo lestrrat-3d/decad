@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/coil"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -111,6 +112,9 @@ type Record struct {
 	Det, Defect     *big.Rat
 	Stretch         float64
 	StationsPerTurn int64
+	// turnable says that a cap triple may turn over (capTurns). Every proof of such a coil reads the wider figures,
+	// with the caps charged at the whole mesh bound (agent-docs/helix-design.md §8.1).
+	turnable bool
 }
 
 // Fraction is station j's exact turn fraction.
@@ -460,6 +464,12 @@ func Build(ctx context.Context, rec Record) (Shell, error) {
 		}
 	}
 
+	capTris, err := triangulation.Triangulate(ctx, rec.Pts, rec.LoopIdx)
+	if err != nil {
+		return Shell{}, triangulation.WrapLoftError(err)
+	}
+	rec.turnable = slices.Contains(capTurns(rec, capTris, stride), true)
+
 	// Walls, ring by ring, in the prism's lateral order; then the caps from
 	// one triangulation of the recorded region, capStart reversed and capEnd
 	// retained (agent-docs/loft-design.md §5's cap seeding).
@@ -476,10 +486,6 @@ func Build(ctx context.Context, rec Record) (Shell, error) {
 		}
 	}
 	sh.Walls = len(sh.Tris)
-	capTris, err := triangulation.Triangulate(ctx, rec.Pts, rec.LoopIdx)
-	if err != nil {
-		return Shell{}, triangulation.WrapLoftError(err)
-	}
 	for _, t := range capTris {
 		sh.Tris = append(sh.Tris, [3]int{sh.At(0, t[0]), sh.At(0, t[2]), sh.At(0, t[1])})
 	}
@@ -560,7 +566,7 @@ func (rec Record) departures(dt *big.Rat) ([]float64, error) {
 		m := len(idx)
 		for k := range m {
 			v, w := idx[k], idx[(k+1)%m]
-			dep, ok := coil.CellDepartureFloatUp(rec.Rho[v], rec.Rho[w], rec.Pitch, dt, rec.Profile.Chord[v].Sag)
+			dep, ok := coil.CellDepartureFloatUp(rec.Rho[v], rec.Rho[w], rec.Pitch, dt, rec.Profile.Chord[v].Sag, !rec.turnable)
 			if !ok {
 				return nil, fmt.Errorf(`%w: coil profile segment %d is not proven off the axis`, decaderr.ErrUnsupported, v)
 			}
