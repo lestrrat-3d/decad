@@ -460,6 +460,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		return Evaluation{}, err
 	}
 	tolMM *= chordScale
+	tolMM = underChordCeiling(ctx, tolMM)
 	if err := ctx.Err(); err != nil {
 		return Evaluation{}, err
 	}
