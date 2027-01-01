@@ -13,11 +13,11 @@ import (
 // (agent-docs/prism-boolean-design.md Part G §3 "Selectors and the shape an operation reads"). It is in root because a
 // selector reads the public handles.
 
-// pocketMesh is the kept mesh Boolean of b, where b is the record of a blind pocket, and nil otherwise or where that
+// pocketMesh is the kept mesh Boolean of b, where cutshape.MeshSelected(b), and nil otherwise or where that
 // Boolean is refused. It needs b's private recipe. A caller of a selector has no context, so the build runs with the
 // values of the call that made b.
 func pocketMesh(b *Body) *Body {
-	if b == nil || b.cutOf != nil || b.spare == nil || !cutshape.Pocket(ownNode(b)) {
+	if b == nil || b.cutOf != nil || b.spare == nil || !cutshape.MeshSelected(ownNode(b)) {
 		return nil
 	}
 	mesh, err := b.shapeOf(context.WithoutCancel(b.spare.values), b.spare)

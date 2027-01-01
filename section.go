@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/contactround"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/sectioncert"
 	"github.com/lestrrat-3d/decad/internal/sectionclip"
 	"github.com/lestrrat-3d/decad/internal/sectionhistory"
@@ -298,6 +299,12 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		operand, _ := stackedunion.OperandFromPayload(payload)
 		s, profiles, err := sectionclip.StackSection(ctx, operand.Proxy, operand.Slabs, plane)
 		return uprightSection(ctx, b, plane, s, profiles, err)
+	}
+	// A bore past its tool's ends has no section of its record; the mesh Boolean of the pair does.
+	if bore, isBore := payload.(revolvebore.Payload); isBore && bore.Candidate.Overrun && b.spare != nil && b.cut == nil {
+		if s, ps, answered, err := spareSection(ctx, b, plane); answered || err != nil {
+			return s, ps, err
+		}
 	}
 	if !ok || pp.Z0Delta != 0 || pp.Z1Delta != 0 {
 		return nil, nil, fmt.Errorf(`%w: section needs an exact straight prism`, ErrUnsupported)
