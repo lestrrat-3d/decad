@@ -29,8 +29,19 @@ import (
 //
 // A prism with a section displacement and a valid carrier record takes
 // roundScaleSource, as a displaced BRep does: its mesh charges the displacement.
+// A displaced end level is charged the same way, and each cap keeps that charge
+// times the factor.
 func prismScaleSource(ctx context.Context, b *Body, prism prismPayload, factor float64) (facetedPayload, error) {
-	if prism.SectionDelta != 0 && !prism.SurfaceResult && prism.Z0Delta == 0 && prism.Z1Delta == 0 && prism.Xform.IsValid() {
+	fp, err := prismMeshSource(ctx, b, prism, factor)
+	if err == nil && (prism.Z0Delta != 0 || prism.Z1Delta != 0) {
+		facetedrecord.KeepLevelCharges(fp.Groups)
+	}
+	return fp, err
+}
+
+// prismMeshSource meshes the prism that prismScaleSource scales.
+func prismMeshSource(ctx context.Context, b *Body, prism prismPayload, factor float64) (facetedPayload, error) {
+	if prism.SectionDelta != 0 && !prism.SurfaceResult && prism.Xform.IsValid() {
 		budget := proofbound.NewWorkBudget(ctx)
 		if _, recorded, err := prismrecord.CarrierRecordOf(budget, bodyNode(b)); err != nil {
 			return facetedPayload{}, err
@@ -39,9 +50,8 @@ func prismScaleSource(ctx context.Context, b *Body, prism prismPayload, factor f
 		}
 	}
 	curved, eligible := prismcells.ScaleSourceProfile(prism.Profile, prism.SectionDelta > 0)
-	if prism.SurfaceResult || prism.Z0Delta != 0 || prism.Z1Delta != 0 ||
-		!prism.Xform.IsValid() || !eligible {
-		return facetedPayload{}, fmt.Errorf("%w: scale needs a line/circular solid prism with exact end levels", ErrUnsupported)
+	if prism.SurfaceResult || !prism.Xform.IsValid() || !eligible {
+		return facetedPayload{}, fmt.Errorf("%w: scale needs a line/circular solid prism", ErrUnsupported)
 	}
 	if !curved {
 		return certifiedScaleSource(ctx, b, 0.1)

@@ -48,6 +48,17 @@ func heldGroupTerm(g Group, delta, rhoLower float64) (float64, bool) {
 	return HeldNormalTerm(g.Surface, delta, rhoLower)
 }
 
+// KeepLevelCharges takes the cap record off each group that states a level
+// displacement above zero, so that ScaleImage scales the displacement with the
+// body instead of dropping it with the record.
+func KeepLevelCharges(groups []Group) {
+	for i := range groups {
+		if groups[i].HasAxialDelta && groups[i].AxialDelta != 0 {
+			groups[i].CapRecord = nil
+		}
+	}
+}
+
 // scaleDisplacement carries a retained group's stated displacement through a
 // similarity of scale s whose tag ScaleTag moved. A displacement stated with no
 // record (a Cylinder, or a Plane with no CapRecord) scales by |s|, rounded up;

@@ -1664,7 +1664,7 @@ still read the mesh of the image). The rest of this paragraph states the faceted
 image that every other source takes.
 
 `ScaledAt` retires an authenticated point-loft planar Split slab, a
-line/circular solid prism with exact end levels (its section may carry a
+line/circular solid prism (its section or end levels may carry a
 displacement, and the image's bounds hold it scaled), a solid Revolve, complete or partial (its section may carry a
 displacement too), a solid stacked prism, a solid BRep with no blend face, a
 faceted result of the generic mesh Boolean, or any other faceted solid whose
