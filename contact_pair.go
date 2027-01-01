@@ -354,7 +354,7 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 		}
 		// A manifold read on a bar record's mesh names that mesh's faces. Where the body's cannot be named, the record answers.
 		if again.Manifold != nil && !ownPipeFaces(again.Manifold, [2]*Body{a, b}, [2]*topo.Body{meshA, meshB}) {
-			return nil, nil
+			return nil, nil //nolint:nilnil // meshAnswer reads a nil report as no mesh answer, and asks the record
 		}
 		return cutshape.NewNames([2]*topo.Body{meshA, nodeA}, [2]*topo.Body{meshB, nodeB}).Lift().Report(again), nil
 	}
