@@ -46,7 +46,19 @@ import (
 // stackedrecord.Payload when brepOnly is false and every interface matches.
 // Direct BRep routing or an interface miss can produce a breprecord.Payload.
 func TryStackedUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
-	p, ok, err := admitStackedPair(ctx, a, b)
+	return pairUnion(ctx, a, b, false)
+}
+
+// TryEnclosingUnion is TryStackedUnion that also admits a trimmed section
+// strictly inside a disc of the pair, such as a shaft with a flat beside a
+// wider collar (Part G §3 "Section strictly inside a disc"). It is for a pair
+// every other route missed.
+func TryEnclosingUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
+	return pairUnion(ctx, a, b, true)
+}
+
+func pairUnion(ctx context.Context, a, b topo.Payload, enclose bool) (topo.Payload, bool, error) {
+	p, ok, err := admitStackedPair(ctx, a, b, enclose)
 	if !ok || err != nil {
 		return nil, false, err
 	}
@@ -57,7 +69,11 @@ func TryStackedUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool
 			return out, ok, err
 		}
 	}
-	return stackedunion.Join(ctx, p.budget, p.va, p.vb, p.reexpress, p.levels, p.shift, p.brepOnly)
+	join := stackedunion.Join
+	if enclose {
+		join = stackedunion.JoinEnclosing
+	}
+	return join(ctx, p.budget, p.va, p.vb, p.reexpress, p.levels, p.shift, p.brepOnly)
 }
 
 // TryCavityUnion is the Union of a stacked prism that encloses a cavity with a
@@ -79,7 +95,7 @@ func TryCavityUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool,
 	if err != nil {
 		return nil, false, err
 	}
-	p, ok, err := admitStackedPair(ctx, a, b)
+	p, ok, err := admitStackedPair(ctx, a, b, false)
 	if !ok || err != nil {
 		return nil, false, err
 	}
@@ -99,7 +115,7 @@ type stackedPair struct {
 }
 
 // admitStackedPair admits a pair for A1. ok=false is a miss.
-func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool, error) {
+func admitStackedPair(ctx context.Context, a, b topo.Payload, enclose bool) (stackedPair, bool, error) {
 	miss := stackedPair{}
 	va, aok := stackedunion.OperandFromPayload(CupStack(a))
 	vb, bok := stackedunion.OperandFromPayload(CupStack(b))
@@ -147,7 +163,7 @@ func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool
 				if !trimmed {
 					continue
 				}
-				held, err := inscribedInPair(budget, va, vb, region)
+				held, err := inscribedInPair(budget, va, vb, region, enclose)
 				if err != nil || !held {
 					return miss, false, err
 				}
@@ -182,16 +198,24 @@ func admitStackedPair(ctx context.Context, a, b topo.Payload) (stackedPair, bool
 		brepOnly: brepOnly}, true, nil
 }
 
-// inscribedInPair reports whether region lies inscribed in a disc of one of the
-// operands, both recorded in one frame and without section displacement.
-func inscribedInPair(budget *proofbound.WorkBudget, va, vb stackedunion.Operand, region momentinput.Profile) (bool, error) {
-	if va.Proxy.SectionDelta != 0 || vb.Proxy.SectionDelta != 0 {
-		return false, nil
-	}
+// inscribedInPair reports whether region lies inside a disc of one of the
+// operands, both recorded in one frame: inscribed in it without section
+// displacement, or, where enclose is set, strictly inside it by more than the
+// pair's displacements (stackedunion.Enclosed).
+func inscribedInPair(budget *proofbound.WorkBudget, va, vb stackedunion.Operand, region momentinput.Profile,
+	enclose bool) (bool, error) {
+	exact := va.Proxy.SectionDelta == 0 && vb.Proxy.SectionDelta == 0
+	margin := proofbound.AbsSumUpper(va.Proxy.SectionDelta, vb.Proxy.SectionDelta)
 	for _, op := range []stackedunion.Operand{va, vb} {
 		for _, slab := range op.Slabs {
 			for _, disc := range slab.Regions {
-				held, err := stackedunion.Inscribed(budget, disc, region)
+				held, err := false, error(nil)
+				if exact {
+					held, err = stackedunion.Inscribed(budget, disc, region)
+				}
+				if err == nil && !held && enclose {
+					held, err = stackedunion.Enclosed(budget, disc, region, margin)
+				}
 				if err != nil || held {
 					return held, err
 				}
@@ -224,7 +248,7 @@ func TryFusedBoreUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bo
 	if !okA || !okB || len(pa.Profile.Holes) == 0 || !exactSection(pa) || !exactSection(pb) {
 		return nil, false, nil
 	}
-	p, ok, err := admitStackedPair(ctx, a, b)
+	p, ok, err := admitStackedPair(ctx, a, b, false)
 	if !ok || err != nil {
 		return nil, false, err
 	}
