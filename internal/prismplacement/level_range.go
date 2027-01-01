@@ -3,6 +3,7 @@ package prismplacement
 import (
 	"math/big"
 
+	"github.com/lestrrat-3d/decad/internal/denotation"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 )
 
@@ -11,8 +12,18 @@ import (
 // displacement on both sides (agent-docs/prism-boolean-design.md §3.2). Every
 // G5 relation, and every stacked reading that decides a level's order or
 // equality, compares these ranges and never the held floats alone.
+//
+// A level one shared motion moved also states its source level and that motion
+// (IntervalRangesShift). The motion is rigid, so two such levels of one motion
+// are equal, or in order, exactly as their sources are.
 type LevelRange struct {
 	Lo, Hi *big.Rat
+	source *big.Rat
+	motion SharedMotion
+}
+
+func (r LevelRange) sameMotion(s LevelRange) bool {
+	return r.source != nil && s.source != nil && r.motion == s.motion
 }
 
 // LevelRangeOf is the range of the level held with displacement delta and
@@ -38,19 +49,36 @@ func (r LevelRange) Below(s LevelRange) bool { return r.Hi.Cmp(s.Lo) < 0 }
 // AtOrBelow reports that every level r allows lies at or below every level s
 // allows. Two ranges meeting at one end order this way, and two single
 // rationals do when they are equal or in order.
-func (r LevelRange) AtOrBelow(s LevelRange) bool { return r.Hi.Cmp(s.Lo) <= 0 }
+func (r LevelRange) AtOrBelow(s LevelRange) bool {
+	return r.Hi.Cmp(s.Lo) <= 0 || r.sameMotion(s) && r.source.Cmp(s.source) <= 0
+}
 
 // SameLevel reports that r and s are one and the same rational: both are
-// single rationals, and equal. Overlapping ranges prove no equality.
+// single rationals, and equal, or both are one motion's image of one source
+// level. Overlapping ranges prove no equality.
 func (r LevelRange) SameLevel(s LevelRange) bool {
-	return r.Lo.Cmp(r.Hi) == 0 && s.Lo.Cmp(s.Hi) == 0 && r.Lo.Cmp(s.Lo) == 0
+	return r.Lo.Cmp(r.Hi) == 0 && s.Lo.Cmp(s.Hi) == 0 && r.Lo.Cmp(s.Lo) == 0 ||
+		r.sameMotion(s) && r.source.Cmp(s.source) == 0
 }
 
 // zRanges is the range of each sweep level of op lifted by shift.
 func zRanges(op Operand, shift *big.Rat) (LevelRange, LevelRange, bool) {
 	r0, ok0 := LevelRangeOf(op.Z0, op.Z0Delta, op.Z0Denoted, shift)
 	r1, ok1 := LevelRangeOf(op.Z1, op.Z1Delta, op.Z1Denoted, shift)
+	if shift.Sign() == 0 {
+		r0.share(op, op.Z0, op.Z0Delta, op.Z0Denoted)
+		r1.share(op, op.Z1, op.Z1Delta, op.Z1Denoted)
+	}
 	return r0, r1, ok0 && ok1
+}
+
+// share reads a moved level's record, only where op still holds the frame and
+// placement the motion started from: a later placement moves the level again.
+func (r *LevelRange) share(op Operand, held, delta float64, d LevelDenotation) {
+	source, motion, ok := denotation.MovedLevel(held, delta, d)
+	if ok && motion.Frame == op.Frame && motion.Xform == op.Xform {
+		r.source, r.motion = source, motion
+	}
 }
 
 // IntervalRanges is A's two level ranges and B's after G5's exact shift onto

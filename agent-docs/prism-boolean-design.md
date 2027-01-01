@@ -6864,7 +6864,9 @@ beside the held float and displacement it was proven against, on
 refuses a rational farther from the held float than the displacement, and
 `DenotedLevel` answers only for the same held float and displacement, so a
 copy that rewrites a level without restating its denotation reads nothing
-there. The zero value records nothing, and every producer that does not set
+there. A level a pattern motion moved holds its source rational and that
+motion instead, which only a comparison with the same motion reads
+(`agent-docs/mirror-pattern-design.md` §6.2). The zero value records nothing, and every producer that does not set
 it behaves as an undisplaced-or-unknown level always did.
 
 `Extrude` with a `Distance`, `Symmetric` or `DistanceSide` extent records

@@ -88,7 +88,32 @@ func TryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 			result.Carriers = nil
 		}
 	}
+	if err != nil && ctx.Err() == nil && levelsNeedSharedMotion(op, a, b) {
+		// Only the shared motion admitted this pair. Without it the mesh path
+		// takes the pair, so no refusal here may replace that answer.
+		return prismrecord.Payload{}, false, nil
+	}
 	return result, ok, err
+}
+
+// levelsNeedSharedMotion reports that the pair's level gate holds only by the
+// record of a motion both operands share.
+func levelsNeedSharedMotion(op meshbool.OperationKind, a, b topo.Payload) bool {
+	pa, okA := a.(prismrecord.Payload)
+	pb, okB := b.(prismrecord.Payload)
+	if !okA || !okB {
+		return false
+	}
+	oa, ob := pa.PlacementOperand(), pb.PlacementOperand()
+	oa.Z0Denoted, oa.Z1Denoted = oa.Z0Denoted.Unshared(), oa.Z1Denoted.Unshared()
+	ob.Z0Denoted, ob.Z1Denoted = ob.Z0Denoted.Unshared(), ob.Z1Denoted.Unshared()
+	switch op {
+	case meshbool.OpUnion:
+		return !prismplacement.UnionZIntervalMatches(oa, ob)
+	case meshbool.OpCut:
+		return !prismplacement.CutZIntervalSpans(oa, ob)
+	}
+	return false
 }
 
 func tryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Payload) (prismrecord.Payload, bool, error) {

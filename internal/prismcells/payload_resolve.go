@@ -79,8 +79,8 @@ func ResolveAndBuildUnion(ctx context.Context, budget *proofbound.WorkBudget, pa
 		Z1Delta: z1Delta,
 		// G5 proved both operands' levels denote one rational at each end
 		// (prismplacement.UnionZIntervalMatches), so the shared level keeps it.
-		Z0Denoted: prismplacement.DenoteLevel(pa.DenotedZ0(), pa.Z0, z0Delta),
-		Z1Denoted: prismplacement.DenoteLevel(pa.DenotedZ1(), pa.Z1, z1Delta),
+		Z0Denoted: prismplacement.RestateLevel(pa.Z0Denoted, pa.Z0, pa.Z0Delta, z0Delta),
+		Z1Denoted: prismplacement.RestateLevel(pa.Z1Denoted, pa.Z1, pa.Z1Delta, z1Delta),
 		Xform:     pa.Xform,
 		// §7: operand A's coordinates are unchanged except for its own
 		// consumed segments' walk charge (sceneDelta.A), while B's existing

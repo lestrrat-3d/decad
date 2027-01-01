@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/patternrecord"
 	"github.com/lestrrat-3d/decad/internal/pointquery"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
+	"github.com/lestrrat-3d/decad/internal/prismplacement"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -113,9 +114,11 @@ func MovePrismProfile(ctx context.Context, rp patternrecord.Spec, p prismrecord.
 	p.SectionDelta = patternrecord.WithDelta(p.SectionDelta, cavity)
 	delta = patternrecord.WithDelta(delta, miss)
 	pointCharge = patternrecord.WithDelta(pointCharge, miss)
-	// An unmoved level keeps its denotation; a changed displacement drops it.
-	p.Z0Delta = patternrecord.WithDelta(p.Z0Delta, axial)
-	p.Z1Delta = patternrecord.WithDelta(p.Z1Delta, axial)
+	// An unmoved level keeps its denotation. A moved one states its source level
+	// and this motion, which proves it equal to another copy's level.
+	motion := sharedMotion(rp, p.Frame, p.Xform, i)
+	p.Z0Delta, p.Z0Denoted = movedLevel(p.Z0, p.Z0Delta, p.Z0Denoted, axial, motion)
+	p.Z1Delta, p.Z1Denoted = movedLevel(p.Z1, p.Z1Delta, p.Z1Denoted, axial, motion)
 	p.Profile = moved
 	p.Rounded = instanceRounding(rp, p.Rounded, p.Frame, p.Xform, i, i+1)
 	p.SectionDelta = patternrecord.WithDelta(p.SectionDelta, delta)
@@ -134,6 +137,30 @@ func MovePrismProfile(ctx context.Context, rp patternrecord.Spec, p prismrecord.
 	}
 	p.Walks = nil
 	return p, nil
+}
+
+func sharedMotion(rp patternrecord.Spec, frame r3.Frame, xform r3.Transform, i int) prismplacement.SharedMotion {
+	m := prismplacement.SharedMotion{Frame: frame, Xform: xform, Circular: rp.Circular, Dir: rp.Dir,
+		Center: rp.Center, Axis: rp.Axis, Count: rp.Count, Index: i}
+	if rp.StepRat != nil {
+		m.Step = rp.StepRat.RatString()
+	}
+	return m
+}
+
+// movedLevel is one level of an instance that the motion takes axial along the
+// sweep. A record another motion left never survives this one, even at zero
+// axial: the section it was stated for has moved.
+func movedLevel(held, delta float64, d prismplacement.LevelDenotation, axial float64,
+	motion prismplacement.SharedMotion) (float64, prismplacement.LevelDenotation) {
+	if axial == 0 {
+		return delta, d.Unshared()
+	}
+	wider := patternrecord.WithDelta(delta, axial)
+	if source := prismplacement.DenotedLevel(held, delta, d); source != nil {
+		return wider, prismplacement.DenoteMoved(source, held, wider, motion)
+	}
+	return wider, d.Unshared()
 }
 
 // FrameKeepingInstance builds instance i on the receiver's frame and
@@ -167,6 +194,7 @@ func FrameKeepingInstance(ctx context.Context, env topo.Env, rp patternrecord.Sp
 			slabs[k] = slab
 			slabs[k].Z0Delta = patternrecord.WithDelta(slab.Z0Delta, axial)
 			slabs[k].Z1Delta = patternrecord.WithDelta(slab.Z1Delta, axial)
+			slabs[k].Z0Denoted, slabs[k].Z1Denoted = slab.Z0Denoted.Unshared(), slab.Z1Denoted.Unshared()
 			slabs[k].Regions = make([]momentinput.Profile, len(slab.Regions))
 			for r, region := range slab.Regions {
 				moved, charge, _, err := moveRegion(budget, region, mv)
@@ -336,6 +364,7 @@ func buildGroup(ctx context.Context, rp patternrecord.Spec, payload topo.Payload
 		return stackedrecord.Payload{}, false, fmt.Errorf(`%w: the pattern's instances are disjoint stacked prisms, and no payload holds several lumps of a multi-slab stack; use PatternCopies to keep them as separate bodies`, decaderr.ErrUnsupported)
 	}
 	slab.Regions = all
+	slab.Z0Denoted, slab.Z1Denoted = slab.Z0Denoted.Unshared(), slab.Z1Denoted.Unshared()
 	slab.Z0Delta = patternrecord.WithDelta(slab.Z0Delta, worst)
 	slab.Z1Delta = patternrecord.WithDelta(slab.Z1Delta, worst)
 	return stackedrecord.Payload{

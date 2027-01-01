@@ -32,3 +32,16 @@ func DenotedShiftedLevel(pa, pb Operand, held, delta float64, d LevelDenotation)
 	}
 	return level.Add(level, ZShift(pa, pb))
 }
+
+// SharedMotion names one rigid world motion of a record.
+type SharedMotion = denotation.SharedMotion
+
+// DenoteMoved records a level as the image of a source level under motion.
+func DenoteMoved(source *big.Rat, held, delta float64, motion SharedMotion) LevelDenotation {
+	return denotation.DenoteMoved(source, held, delta, motion)
+}
+
+// RestateLevel carries a level's record over to a wider bound on the same held float.
+func RestateLevel(d LevelDenotation, held, delta, wider float64) LevelDenotation {
+	return denotation.Restate(d, held, delta, wider)
+}

@@ -85,8 +85,8 @@ func groupUnionTailFromLoops(ctx context.Context, budget *proofbound.WorkBudget,
 	z0Delta, z1Delta := max(a.Z0Delta, b.Z0Delta), max(a.Z1Delta, b.Z1Delta)
 	// G5 proved both operands' levels denote one rational at each end
 	// (prismplacement.UnionZIntervalMatches), so the shared level keeps it.
-	z0Denoted := prismplacement.DenoteLevel(a.DenotedZ0(), a.Z0, z0Delta)
-	z1Denoted := prismplacement.DenoteLevel(a.DenotedZ1(), a.Z1, z1Delta)
+	z0Denoted := prismplacement.RestateLevel(a.Z0Denoted, a.Z0, a.Z0Delta, z0Delta)
+	z1Denoted := prismplacement.RestateLevel(a.Z1Denoted, a.Z1, a.Z1Delta, z1Delta)
 	if len(regions) == 1 {
 		return prismrecord.Payload{Profile: regions[0], Frame: a.Frame, Xform: a.Xform,
 			Z0: a.Z0, Z1: a.Z1, Z0Delta: z0Delta, Z1Delta: z1Delta, Z0Denoted: z0Denoted, Z1Denoted: z1Denoted,

@@ -218,8 +218,8 @@ func unionRegionsTry(ctx context.Context, env topo.Env, operands []*topo.Body) (
 	if record.Max() > sectionDelta {
 		return nil, false, nil
 	}
-	z0Denoted := prismplacement.DenoteLevel(first.DenotedZ0(), first.Z0, z0Delta)
-	z1Denoted := prismplacement.DenoteLevel(first.DenotedZ1(), first.Z1, z1Delta)
+	z0Denoted := prismplacement.RestateLevel(first.Z0Denoted, first.Z0, first.Z0Delta, z0Delta)
+	z1Denoted := prismplacement.RestateLevel(first.Z1Denoted, first.Z1, first.Z1Delta, z1Delta)
 	result := prismrecord.Payload{Profile: profile, Frame: first.Frame, Xform: first.Xform,
 		Z0: first.Z0, Z1: first.Z1, Z0Delta: z0Delta, Z1Delta: z1Delta,
 		Z0Denoted: z0Denoted, Z1Denoted: z1Denoted, SectionDelta: sectionDelta}
