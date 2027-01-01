@@ -951,11 +951,18 @@ func weldPinches(step func() error, tris [][3]int, links map[int]map[int][]int) 
 // FlipCollapsed rewrites, in place, each facet of one planar face's triangulation whose three distinct corners lie on one
 // line to within flatUlps float steps of verts: it swaps the diagonal it shares with the facet across its longest edge.
 // A cap clipped in plane-local coordinates may hold such a facet, and the rounding of verts can turn it over. No vertex
-// moves and no boundary edge changes. tris must be wound alike. A facet whose longest edge no other facet shares, or
-// whose swap would leave a facet on one line, stays.
+// moves and no boundary edge changes. tris must be wound alike. A swap is made only where both new facets are proven to
+// turn the way the whole face does, read exactly along the face's area vector: the two then cover once what the old pair
+// covered with signs, since their boundary is the same. A facet whose longest edge no other facet shares, or whose swap
+// fails that proof or would leave a facet on one line, stays.
 func FlipCollapsed(ctx context.Context, verts []r3.Vec, tris [][3]int) error {
 	probe := &StitchedMesh{Verts: verts}
 	var across map[[2]int]int // each directed edge's facet; built at the first collapsed facet
+	var face proof.Xpt // the face's area vector, set with across
+	forward := func(tri [3]int) bool {
+		n := proof.XtriangleNormal(proof.XptOf(verts[tri[0]]), proof.XptOf(verts[tri[1]]), proof.XptOf(verts[tri[2]]))
+		return proof.XdotSign(n, face) > 0
+	}
 	put := func(t int) {
 		for k := range 3 {
 			across[[2]int{tris[t][k], tris[t][(k+1)%3]}] = t
@@ -974,9 +981,12 @@ func FlipCollapsed(ctx context.Context, verts []r3.Vec, tris [][3]int) error {
 			}
 			if across == nil {
 				across = make(map[[2]int]int, 3*len(tris))
-				for i := range tris {
+				var area r3.Vec
+				for i, tri := range tris {
 					put(i)
+					area = area.Add(verts[tri[1]].Sub(verts[tri[0]]).Cross(verts[tri[2]].Sub(verts[tri[0]])))
 				}
+				face = proof.XptOf(area)
 			}
 			k, _ := needleEdge(verts, tris[t])
 			x, y, b := tris[t][k], tris[t][(k+1)%3], tris[t][(k+2)%3]
@@ -986,7 +996,7 @@ func FlipCollapsed(ctx context.Context, verts []r3.Vec, tris [][3]int) error {
 			}
 			d := tris[n][0] + tris[n][1] + tris[n][2] - x - y
 			first, second := [3]int{b, x, d}, [3]int{y, b, d}
-			if probe.collapsed(first, true) || probe.collapsed(second, true) {
+			if probe.collapsed(first, true) || probe.collapsed(second, true) || !forward(first) || !forward(second) {
 				continue
 			}
 			delete(across, [2]int{x, y})
