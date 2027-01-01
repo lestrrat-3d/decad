@@ -907,7 +907,17 @@ An ellipse boundary point maps radially to its chord within the gap above;
 scaling that mapping from the centre covers both occupied regions. Refuse a
 sample count if the delta exceeds 0.05 mm, if four times the delta reaches any
 exact polygon edge's local L1 length, or if the rounded convexity proof fails.
-Exhausting 32 samples per quadrant returns `ErrUnsupported`.
+Exhausting 32 samples per quadrant refuses this first pass.
+
+When this pass, the cap-crossing class below and the fallbacks of the Boolean
+history all refuse, the whole ellipse is tried once more. That retry replaces
+the two strict cap inequalities with the level's true reach: both
+`zCenter - z0` and `z1 - zCenter` must be positive, and each square must be
+strictly greater than `zCos² + zSin²`. It also tries 64, 128 and 256 samples per
+quadrant after 32. It skips a count whose chord gap alone already exceeds
+0.05 mm. The delta, its 0.05 mm limit and every other gate stay. The
+retry answers only a cut that would otherwise be refused, and returns that
+refusal when it cannot answer.
 
 Reconstruct the rounded polygon through Sketch reference lines and attach the
 same private, revision-bound certificate described below. The Sketch area is
