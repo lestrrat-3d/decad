@@ -93,8 +93,8 @@ func PoleCandidate(w survey2d.SideWalk, r float64) bool {
 // (§5.10.4) that does not takes the whole-loop reading instead, whose window
 // and spread are the loop's length bound.
 func PoleRead(walks []survey2d.SideWalk, i int, r float64) (PoleTerms, bool, string) {
-	if memo := walks[i].Memo; memo != nil && walks[i].IsCircular() {
-		return keptPoleRead(memo, walks, i, r)
+	if i >= 0 && i < len(walks) && walks[i].Memo != nil && walks[i].IsCircular() {
+		return keptPoleRead(walks[i].Memo, walks, i, r)
 	}
 	return poleRead(walks, i, r)
 }
