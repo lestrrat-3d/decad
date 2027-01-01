@@ -189,12 +189,7 @@ func (c *Container) Remove() error {
 	if !c.inTreeLocked() {
 		return fmt.Errorf(`%w: %q is not in the document's container tree`, ErrDegenerate, c.pathLocked())
 	}
-	bodies := 0
-	for _, b := range d.n.LiveSet {
-		if d.bodyContainerLocked(b) == c {
-			bodies++
-		}
-	}
+	bodies := d.n.CountVisibleLocked(func(b *topo.Body) bool { return d.bodyContainerLocked(b) == c })
 	if len(c.children) > 0 || len(c.sketches) > 0 || len(c.planes) > 0 || bodies > 0 {
 		return fmt.Errorf(`%w: %q holds %d child containers, %d sketches, %d planes and %d live bodies`,
 			ErrContainerNotEmpty, c.pathLocked(), len(c.children), len(c.sketches), len(c.planes), bodies)
