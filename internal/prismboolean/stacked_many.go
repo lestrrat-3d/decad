@@ -226,7 +226,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 		return nil, false, err
 	}
 	planes := rule.pastCap || rule.displaced || rule.wide || rule.roundWall // a keyway is drawn on a plane of its own
-	from, err := gatherSources(budget, operands, mark, planes, rule.displaced || rule.wide, rule.joinedOnly && !rule.wide)
+	from, err := gatherSources(budget, operands, mark, planes, rule.displaced || rule.wide, rule.joinedOnly && !rule.wide, turnedPassOf(ctx))
 	sources, xform, remembered := from.all, from.xform, from.remembered
 	if err != nil || sources == nil || sources.count < 3 && !sources.sector && !rule.roundWall || rule.joinedOnly && (!remembered || !sources.curved) {
 		return nil, false, err
@@ -339,6 +339,10 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 				return nil, false, nil
 			}
 			payload = joined
+		}
+		payload, ok, err = chargeRadius(budget, payload, all.rounding)
+		if err != nil || !ok {
+			return nil, false, err
 		}
 		body, err := AnalyticBody(ctx, env, payload)
 		if err != nil && byLevel && ctx.Err() == nil {

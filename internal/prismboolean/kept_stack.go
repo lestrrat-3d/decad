@@ -35,7 +35,7 @@ func KeepStack(ctx context.Context, joined, a, b topo.Payload) (topo.Payload, er
 		return joined, nil
 	}
 	budget := proofbound.NewWorkBudget(ctx)
-	stack, ok, err := withRegion(budget, *target.Stack, target.Faces[0], tool)
+	stack, ok, err := withRegion(budget, *target.Stack, target.Faces[0], tool, turnedPassOf(ctx))
 	if err != nil || !ok {
 		return joined, ctx.Err()
 	}
@@ -46,17 +46,19 @@ func KeepStack(ctx context.Context, joined, a, b topo.Payload) (topo.Payload, er
 // withRegion is stack with tool's section as one more region of the slab tool
 // spans. It answers false where KeepStack states none. first is the face whose frame the
 // slabs are recorded in.
-func withRegion(budget *proofbound.WorkBudget, stack breprecord.Stack, first breprecord.Face, tool prismrecord.Payload) (breprecord.Stack, bool, error) {
+func withRegion(budget *proofbound.WorkBudget, stack breprecord.Stack, first breprecord.Face, tool prismrecord.Payload,
+	pass *TurnedPass) (breprecord.Stack, bool, error) {
 	src, ok, err := prismSource(budget, tool, tool.Profile.Outer)
 	if err != nil || !ok {
 		return stack, false, err
 	}
 	change, ok := frameInto(first.Frame, tool.Frame, tool.Xform)
-	if !ok {
+	if !ok || !pass.admits(change) {
 		return stack, false, nil
 	}
 	own, ok, err := change.slab(budget, *src.prism)
-	if err != nil || !ok || !plainSlab(own) {
+	// A turned circle's radius charge has no place in the stack's record, so such a tool states no slab.
+	if err != nil || !ok || !plainSlab(own) || change.radiusCharge(own.Regions[0]) != 0 {
 		return stack, false, err
 	}
 	box, err := outlineBox(budget, own.Regions[0].Outer)

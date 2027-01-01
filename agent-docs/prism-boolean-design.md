@@ -309,6 +309,21 @@ be a float exactly, and the radius is the recorded one, as a rigid map keeps it 
 `At[2] ± stretch·z`, exact, held as the nearest float with that rounding charged to the level and the level denoted.
 An off-centre circle, another section, a tilted axis and a flipped remembered source keep the mesh path.
 
+The map is read only for a `Cut` that no route takes without it. `booleandispatch.Analytic` runs every route with turned
+maps held back (`prismboolean.WithoutTurned`), and runs them again with them only for a `Cut` whose attempt missed and
+passed one over. A pair that another route builds keeps that route's record, bounds and cost, and a `Union` or an
+`Intersect` states no turned map.
+
+The held plane axes of a turned tool are not exactly unit length and at right angles, so the hole they denote is not the
+recorded circle. With M the exact matrix that takes the tool's plane axes to the target's and D the sum of the absolute
+entries of `MᵀM - I` (`TurnedMap.Defect`), every point of the denoted circle lies within `r·D` of the recorded one,
+since each stretch factor s of M has `|s - 1| <= |s² - 1| <= D`. D is zero for an axis swap. The routes decide on the
+recorded circles (§7), and the largest `r·D` is then added to the result: to a prism's or a stack's `SectionDelta`, or to
+every face of a BRep. A remembered source keeps it (`SourcePrisms`), so a later build charges it again. A prism that had
+no displacement also takes a carrier record with `r·D` on each circle and zero elsewhere (Part K §3.2), which `Fillet`
+and `Chamfer` read; each circle must clear every other loop by more than `2·r·D`, decided exactly between two circles,
+or the route misses. A route that cannot carry the charge states no turned map.
+
 An arc drawn on a plane that faces the other way has no image where its two ends
 are not exactly as far from its centre: the image swaps the ends, and an arc's
 radius is its start's distance from the centre, so the swap would state another

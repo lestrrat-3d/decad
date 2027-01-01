@@ -38,8 +38,11 @@ type SourcePrisms struct {
 	// it was built in. The leaves below keep their own; list states them in one.
 	frame r3.Frame
 	// prism is a leaf's slab, nil for a Boolean of left and right by mark.
-	prism       *stackedrecord.Slab
-	displaced   float64 // a leaf's section displacement
+	prism     *stackedrecord.Slab
+	displaced float64 // a leaf's section displacement
+	// rounding is what restating a leaf's circle through a turned map left uncharged in its record
+	// (frameChange.radiusCharge). The build charges it to its result; it takes no part in any decision.
+	rounding    float64
 	mark        int
 	left, right *SourcePrisms
 	count       int  // leaves below, itself included
@@ -79,6 +82,8 @@ type sourceList struct {
 	prisms []stackedrecord.Slab
 	// displaced is each prism's section displacement.
 	displaced []float64
+	// rounding is the largest radius charge of any prism (SourcePrisms.rounding).
+	rounding float64
 	// expr combines the prisms in postfix order: a prism's index, or one of
 	// the exprUnion, exprCut and exprIntersect marks over the two results
 	// before it.
@@ -88,8 +93,8 @@ type sourceList struct {
 // list reads the tree out, left operands first, with every prism stated in frame
 // ref under xform. ok is false where one has no exact image there. The tree is
 // left as it is. Each node charges budget one step.
-func (s *SourcePrisms) list(budget *proofbound.WorkBudget, ref r3.Frame, xform r3.Transform) (out sourceList, ok bool, err error) {
-	changes := frameChanges{ref: ref, xform: xform, own: xform}
+func (s *SourcePrisms) list(budget *proofbound.WorkBudget, ref r3.Frame, xform r3.Transform, pass *TurnedPass) (out sourceList, ok bool, err error) {
+	changes := frameChanges{ref: ref, xform: xform, own: xform, pass: pass}
 	out = sourceList{prisms: make([]stackedrecord.Slab, 0, s.count), displaced: make([]float64, 0, s.count), expr: make([]int, 0, 2*s.count-1)}
 	var walk func(n *SourcePrisms) (bool, error)
 	walk = func(n *SourcePrisms) (bool, error) {
@@ -108,6 +113,7 @@ func (s *SourcePrisms) list(budget *proofbound.WorkBudget, ref r3.Frame, xform r
 			out.expr = append(out.expr, len(out.prisms))
 			out.prisms = append(out.prisms, slab)
 			out.displaced = append(out.displaced, n.displaced)
+			out.rounding = max(out.rounding, n.rounding, change.radiusCharge(slab.Regions[0]))
 			return true, nil
 		}
 		if ok, err := walk(n.left); err != nil || !ok {
@@ -151,6 +157,7 @@ func (s *SourcePrisms) restated(budget *proofbound.WorkBudget, c *frameChanges) 
 		return nil, err
 	}
 	out.prism = &slab
+	out.rounding = max(s.rounding, change.radiusCharge(slab.Regions[0]))
 	return &out, nil
 }
 
@@ -388,6 +395,8 @@ type gathered struct {
 	remembered bool
 	// stated is all read out in its frame, when the gathering had to do that.
 	stated *sourceList
+	// pass says whether a prism may be stated through a turned map.
+	pass *TurnedPass
 }
 
 // list reads the gathered prisms out in the frame they are built in.
@@ -395,7 +404,7 @@ func (g gathered) list(budget *proofbound.WorkBudget) (sourceList, bool, error) 
 	if g.stated != nil {
 		return *g.stated, true, nil
 	}
-	return g.all.list(budget, g.all.frame, g.xform)
+	return g.all.list(budget, g.all.frame, g.xform, g.pass)
 }
 
 // gatherSources combines every operand's source prisms by mark, in operand
@@ -404,21 +413,21 @@ func (g gathered) list(budget *proofbound.WorkBudget) (sourceList, bool, error) 
 // one frame and one placement already. displaced admits displaced round prisms too.
 // narrow admits only the sets RebuildStacked takes: prisms without holes or
 // displacements, on one placement and, without a turned solid, on one plane.
-func gatherSources(budget *proofbound.WorkBudget, operands []*topo.Body, mark int, planes, displaced, narrow bool) (gathered, error) {
+func gatherSources(budget *proofbound.WorkBudget, operands []*topo.Body, mark int, planes, displaced, narrow bool, pass *TurnedPass) (gathered, error) {
 	frames, restate, err := sourceFrames(budget, operands, planes)
 	if err != nil {
 		return gathered{}, err
 	}
 	for _, ref := range frames {
-		if out, err := gatherSourcesIn(budget, operands, mark, ref, restate, displaced, narrow); err != nil || out.all != nil {
+		if out, err := gatherSourcesIn(budget, operands, mark, ref, restate, displaced, narrow, pass); err != nil || out.all != nil {
 			return out, err
 		}
 	}
 	return gathered{}, nil
 }
 
-func gatherSourcesIn(budget *proofbound.WorkBudget, operands []*topo.Body, mark int, ref r3.Frame, restate, displaced, narrow bool) (gathered, error) {
-	var out gathered
+func gatherSourcesIn(budget *proofbound.WorkBudget, operands []*topo.Body, mark int, ref r3.Frame, restate, displaced, narrow bool, pass *TurnedPass) (gathered, error) {
+	out := gathered{pass: pass}
 	elsewhere := false // an operand's prisms are stated in another frame than ref
 	for i, operand := range operands {
 		if err := budget.Step(); err != nil {
@@ -443,7 +452,7 @@ func gatherSourcesIn(budget *proofbound.WorkBudget, operands []*topo.Body, mark 
 			if narrow {
 				return gathered{}, nil
 			}
-			changes := frameChanges{ref: ref, xform: out.xform, own: at}
+			changes := frameChanges{ref: ref, xform: out.xform, own: at, pass: pass}
 			if src, err = src.restated(budget, &changes); !restate || err != nil || src == nil {
 				return gathered{}, err
 			}
@@ -461,7 +470,7 @@ func gatherSourcesIn(budget *proofbound.WorkBudget, operands []*topo.Body, mark 
 		out.all = combined(ref, out.all, src, mark)
 	}
 	if elsewhere {
-		list, ok, err := out.all.list(budget, ref, out.xform)
+		list, ok, err := out.all.list(budget, ref, out.xform, pass)
 		if err != nil || !ok {
 			return gathered{}, err
 		}
@@ -567,7 +576,7 @@ func RememberSources(ctx context.Context, op meshbool.OperationKind, result *top
 				return err
 			}
 		}
-		from, err := gatherSources(budget, operands, mark, false, false, true)
+		from, err := gatherSources(budget, operands, mark, false, false, true, turnedPassOf(ctx))
 		if err != nil {
 			return err
 		}
@@ -576,7 +585,7 @@ func RememberSources(ctx context.Context, op meshbool.OperationKind, result *top
 			from.all.notch = notch
 		}
 		if from.all == nil {
-			if from, err = gatherSources(budget, operands, mark, true, !plain, false); err != nil {
+			if from, err = gatherSources(budget, operands, mark, true, !plain, false, turnedPassOf(ctx)); err != nil {
 				return err
 			}
 			if from.all != nil {

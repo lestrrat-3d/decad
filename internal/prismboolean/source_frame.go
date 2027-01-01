@@ -28,6 +28,9 @@ type frameChange struct {
 	prismplacement.AxisMap
 	// stretch is set for a turned map (prismplacement.TurnedMap), whose U and V are zero.
 	stretch *big.Rat
+	// defect is a turned map's prismplacement.TurnedMap.Defect, and nil for every other map. A caller of a change that
+	// has one charges radiusCharge to its result.
+	defect *big.Rat
 }
 
 // frameInto is the change from frame from to frame ref, both under xform.
@@ -49,7 +52,7 @@ func placedInto(into, from prismplacement.Operand) (frameChange, bool) {
 	if !ok {
 		return frameChange{}, false
 	}
-	return frameChange{AxisMap: prismplacement.AxisMap{At: m.At, Flip: m.Flip}, stretch: m.Stretch}, true
+	return frameChange{At: m.At, Flip: m.Flip, stretch: m.Stretch, defect: m.Defect}, true
 }
 
 // movedInto is placedInto from frame from under own to frame ref under xform. A placement
@@ -147,6 +150,29 @@ func (c frameChange) loop(budget *proofbound.WorkBudget, in momentinput.LoopReco
 		}
 	}
 	return out, true, nil
+}
+
+// radiusCharge is how far the circles of region may lie from the ones the map's placement denotes
+// (prismplacement.TurnedMap.Defect), rounded up.
+func (c frameChange) radiusCharge(region momentinput.Profile) float64 {
+	if c.defect == nil || c.defect.Sign() == 0 {
+		return 0
+	}
+	charge := 0.0
+	for _, loop := range append([]momentinput.LoopRecord{region.Outer}, region.Holes...) {
+		for _, segment := range loop.Segments {
+			circle, ok := segment.(momentinput.CircleSeg)
+			if !ok {
+				continue
+			}
+			radius := proof.FloatRat(circle.Radius.Base())
+			if radius == nil {
+				return math.Inf(1)
+			}
+			charge = max(charge, proofbound.RatFloatUp(radius.Mul(radius, c.defect)))
+		}
+	}
+	return charge
 }
 
 // sameRadius reports whether p and q stand exactly as far from center.
@@ -277,6 +303,7 @@ type frameChanges struct {
 	ref   r3.Frame
 	xform r3.Transform
 	own   r3.Transform
+	pass  *TurnedPass
 	known map[r3.Frame]statedChange
 }
 
@@ -298,6 +325,7 @@ func (c *frameChanges) from(budget *proofbound.WorkBudget, own r3.Frame) (stated
 	}
 	var out statedChange
 	out.frameChange, out.ok = movedInto(c.ref, own, c.xform, c.own)
+	out.ok = out.ok && c.pass.admits(out.frameChange)
 	if c.known == nil {
 		c.known = map[r3.Frame]statedChange{}
 	}

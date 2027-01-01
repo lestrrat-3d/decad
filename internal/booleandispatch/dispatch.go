@@ -169,6 +169,19 @@ func WithMeshOnly(ctx context.Context) context.Context {
 // (agent-docs/prism-boolean-design.md §11).
 func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
+	// A map that turns a tool about its sweep is read only for a Cut that no route takes without one
+	// (agent-docs/prism-boolean-design.md §3.1 "A tool turned about its sweep").
+	plain, pass := prismboolean.WithoutTurned(ctx)
+	body, ok, err := analytic(plain, op, env, a, b, hooks)
+	if err != nil || ok || op != meshbool.OpCut || !pass.Declined() {
+		return body, ok, err
+	}
+	return analytic(prismboolean.WithTurned(ctx), op, env, a, b, hooks)
+}
+
+// analytic is one attempt of Analytic.
+func analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, bool, error) {
 	if MeshOnly(ctx) {
 		return nil, false, nil
 	}
@@ -1543,13 +1556,17 @@ func counterboreCut(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		return nil, false, nil
 	}
 	tool := b.Payload
-	if placed, ok, err := prismboolean.ToolInFrame(ctx, host, b.Payload); err != nil {
+	radius := 0.0
+	if placed, charge, ok, err := prismboolean.ToolInFrame(ctx, host, b.Payload); err != nil {
 		return nil, false, ctx.Err()
 	} else if ok {
-		tool = placed
+		tool, radius = placed, charge
 	}
 	record, ok, err := classbgeom.Counterbore(ctx, host, tool)
 	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	if record, ok, err = prismboolean.ChargeBrepRadius(ctx, record, radius); err != nil || !ok {
 		return nil, false, ctx.Err()
 	}
 	body, err := prismboolean.AnalyticBody(ctx, env, record)
@@ -1651,8 +1668,9 @@ func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.E
 
 func placedPrism(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
-	tool, ok, err := prismboolean.PlacedTool(ctx, a.Payload, b.Payload, true)
-	if err != nil || !ok {
+	tool, radius, ok, err := prismboolean.PlacedTool(ctx, a.Payload, b.Payload, true)
+	// These routes build their own bodies, so none of them can charge a turned tool's radius.
+	if err != nil || !ok || radius != 0 {
 		return nil, false, ctx.Err()
 	}
 	trial := hooks
@@ -1682,12 +1700,15 @@ func placedEdgePockets(ctx context.Context, env topo.Env, a, b topo.Payload) (*t
 	if !ok {
 		return nil, false, ctx.Err()
 	}
-	placed, ok, err := prismboolean.PlacedTool(ctx, target, tool, true)
+	placed, radius, ok, err := prismboolean.PlacedTool(ctx, target, tool, true)
 	if err != nil || !ok {
 		return nil, false, ctx.Err()
 	}
 	record, ok := classbgeom.EdgePockets(ctx, target, placed)
 	if !ok {
+		return nil, false, ctx.Err()
+	}
+	if record, ok, err = prismboolean.ChargeBrepRadius(ctx, record, radius); err != nil || !ok {
 		return nil, false, ctx.Err()
 	}
 	body, err := prismboolean.AnalyticBody(ctx, env, record)

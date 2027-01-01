@@ -17,6 +17,10 @@ type TurnedMap struct {
 	Stretch *big.Rat
 	// Flip marks sweeps that run opposite ways: a level z becomes At[2] - Stretch·z.
 	Flip bool
+	// Defect is D, the sum of the absolute entries of MᵀM - I for the matrix M that takes B's plane axes to A's. A
+	// circle of radius r about B's origin maps to a curve within r·D of the circle of radius r about At, since each
+	// stretch factor s of M has |s - 1| ≤ |s² - 1| ≤ D. It is zero where M is an exact rotation or swap of the axes.
+	Defect *big.Rat
 }
 
 // TurnedMapOf solves B's axes and origin against A's exactly. ok is false where B's sweep is not parallel to A's,
@@ -34,10 +38,23 @@ func TurnedMapOf(a, b Operand) (m TurnedMap, ok bool) {
 		return solveAxes(a, proofarith.DvSub(proofarith.DvTransform(b.Xform, proofarith.DyVec(v)),
 			proofarith.DyVec(b.Xform.Translation())))
 	}
-	for _, v := range []r3.Vec{b.Frame.U(), b.Frame.V()} {
-		cu, _, cn := image(v)
+	var columns [2][2]*big.Rat
+	for i, v := range []r3.Vec{b.Frame.U(), b.Frame.V()} {
+		cu, cv, cn := image(v)
 		if cu == nil || cn.Sign() != 0 {
 			return TurnedMap{}, false
+		}
+		columns[i] = [2]*big.Rat{cu, cv}
+	}
+	m.Defect = new(big.Rat)
+	for i, x := range columns {
+		for j, y := range columns {
+			g := new(big.Rat).Mul(x[0], y[0])
+			g.Add(g, new(big.Rat).Mul(x[1], y[1]))
+			if i == j {
+				g.Sub(g, big.NewRat(1, 1))
+			}
+			m.Defect.Add(m.Defect, g.Abs(g))
 		}
 	}
 	cu, cv, cn := image(b.Frame.N())
