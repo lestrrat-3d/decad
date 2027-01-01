@@ -282,6 +282,18 @@ Each lump (`Body.Lumps`) is one solid: its outer shell and its void shells. A lu
 `BREP_WITH_VOIDS` in place of the `MANIFOLD_SOLID_BREP`. Both writer arms write every lump and every void shell. One face
 the analytic arm does not take sends the whole body to the faceted arm.
 
+**A round cavity in a mesh body.** A `Cut` whose curved tool lies strictly inside a prism or a stack keeps its mesh
+result, which answers more surveys and later Booleans at least as tightly as a record would. `NewSTEPFile`, `STEP` and
+`STEPItems` write the exact record instead: the body keeps how to make it from the two operands' records
+(`prismboolean.TryRoundCavityCut`, the cavity cut of prism-boolean Part G), and builds it when the writer first asks.
+The record is written only where its lumps and shells count as the body's, its volume lies within both bounds of the
+body's (a check that only refuses), and the analytic arm takes every face. Any miss or refusal writes the mesh as
+above. Only the body the `Cut` returned holds the recipe. No later operation takes it, `Transform` and `Copy`
+included: a move rounds the mesh one step at a time and the record by its composed transform, and no bound here
+covers how far the two part, so an image writes its mesh. `NewFacetedSTEPFile`, the other
+formats and every reading of the body take the mesh alone. The file therefore states true cylinders while
+`Body.Area` is the mesh's reading, whose bound holds the exact area.
+
 | Decision | Rule |
 |---|---|
 | V1 | Every lump has exactly one non-void shell (`FaceShell.IsVoid` is false). Any number of void shells may follow. A lump without one outer shell is `ErrUnsupported`. |
