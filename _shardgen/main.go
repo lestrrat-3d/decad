@@ -10,7 +10,9 @@
 // This packs by MEASURED cost instead. Every test is named explicitly in the
 // output. Tests sharing the costly chordSweepTable fixture are packed as one
 // unit, so one test binary builds that table. The other tests are packed
-// individually by the combined cost of both binaries on each shard.
+// individually, and each package's cost is balanced on its own: the two
+// binaries run at the same time, so a shard lasts about as long as the slower
+// one, and a shard level in their sum can still be slow in one of them.
 //
 // CI shards two test binaries, the root package's and apitest's, and each has
 // its own assignment file. Both files use the same shard numbers, and every
@@ -67,7 +69,7 @@ import (
 // shardCount is how many race shards the workflow declares. ci_workflow_test.go
 // asserts this equals the number of shard entries in the matrix, so the two
 // cannot drift apart silently.
-const shardCount = 16
+const shardCount = 20
 
 // minWeight is the smallest recorded weight, the step in which go test reports
 // time.
@@ -344,7 +346,7 @@ func testUnits(pkg int, names []string, costs map[string]float64) []testUnit {
 	return units
 }
 
-// pack balances the cost of both binaries on each shard. A single test whose
+// pack balances the cost of each binary across the shards. A single test whose
 // cost exceeds half the equal-share target gets a shard with only one cheap
 // test from the other package. This leaves room for slower CI runners. Every
 // shard receives at least one test from each package because CI runs both
@@ -414,7 +416,7 @@ func pack(rootNames []string, rootCosts map[string]float64, apitestNames []strin
 				}
 				continue
 			}
-			if totals[0][shard]+totals[1][shard] < totals[0][lightest]+totals[1][lightest] {
+			if totals[u.pkg][shard] < totals[u.pkg][lightest] {
 				lightest = shard
 			}
 		}
