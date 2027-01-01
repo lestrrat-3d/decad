@@ -23,6 +23,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prooflineage"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolveangle"
+	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
@@ -201,6 +202,8 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[boredshaft.Payload]():          {"proven", "inner"},
 	reflect.TypeFor[boredshaft.Holes]():            {"faces"},
 	reflect.TypeFor[boredshaft.Slant]():            {"faces"},
+	// Overrun restates whether the tool of the recorded Cut ran past the ends. The digest walks that operand.
+	reflect.TypeFor[revolvebore.Candidate](): {"Overrun"},
 	// reads is set only on the copy one build reads from, and Walks restates what Profile determines.
 	reflect.TypeFor[revolveplan.Payload](): {"reads", "Walks"},
 	// Snapped says how the sweep was stated, not what the body is.

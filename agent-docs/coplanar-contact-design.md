@@ -2591,7 +2591,8 @@ for the slab between the ends. The record is that of the flush tool. Both tool r
 the ends: the result's walls are read from one, and a placed copy maps the other again.
 
 **Kept mesh Boolean.** The result sets `hooks.Partial`, so an operation that refuses the record reads the mesh Boolean of
-the pair, built on its first read. A selector resolves on that mesh as §29.15's does, and `Section` reads it. A later
+the pair, built on its first read. A selector resolves on that mesh as §29.15's does. `Section` reads the
+`Cut`'s operation history through that mesh, as it does for the mesh Boolean. A later
 Boolean reads the record, as after a flush bore. A record that does not build is a miss, which leaves the pair to the
 mesh path.
 
