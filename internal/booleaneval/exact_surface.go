@@ -1,6 +1,7 @@
 package booleaneval
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/lestrrat-3d/r3"
@@ -87,4 +88,39 @@ func exactRim(f *topo.Face, tag surfacegeom.Cylinder) bool {
 		}
 	}
 	return false
+}
+
+// creaseLiesIn is meshbool.BoolMesh.CreaseLiesIn over m, a tessellation of the body whose faces m names: every edge the
+// two facets' faces share is a circle or an arc proven to be where its record puts it (a zero CurveBound), and that
+// circle lies in plane.
+func creaseLiesIn(m *topo.Mesh) func(f, g int, plane meshbool.SourcePlane) bool {
+	return func(f, g int, plane meshbool.SourcePlane) bool {
+		if f >= len(m.Source) || g >= len(m.Source) || m.Source[f] == nil || m.Source[g] == nil {
+			return false
+		}
+		held := false
+		for _, loop := range m.Source[f].Loops {
+			for _, use := range loop.CoEdges {
+				e := use.Edge
+				if e == nil || !slices.Contains(e.Faces, m.Source[g]) {
+					continue
+				}
+				if !e.CurveBounded || e.CurveBound != 0 {
+					return false
+				}
+				switch c := e.Curve.(type) {
+				case surfacegeom.Circle3:
+					held = plane.HoldsCircle(c.Center, c.Axis)
+				case surfacegeom.Arc3:
+					held = plane.HoldsCircle(c.Center, c.Axis)
+				default:
+					return false
+				}
+				if !held {
+					return false
+				}
+			}
+		}
+		return held
+	}
 }

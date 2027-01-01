@@ -12,7 +12,8 @@ import (
 // where the two true boundaries meet, because the true crease lies on the other's surface from end to end
 // (agent-docs/faceted-vertex-bounds-design.md §3.2.1, *Resting creases*). The held crease through p stands for the true
 // one, so a true point x of it is within the bound w of the crease's ends. The crease is a circle of the other's torus
-// tube, or lies with a face of its own on the other's cylinder, so x is on that surface. It is on the true face too:
+// tube, lies with a face of its own on the other's cylinder, or is a circle of its operand's record in the other's
+// exact plane, so x is on that surface. It is on the true face too:
 // only facets of that face come near p, so its rim is farther away than the way over the surface from x to a point of
 // the face.
 func restsOn(pair [2]*cornerMesh, segs []rimSegment, p *rimPoint, faces [2][]int) bool {
@@ -39,6 +40,8 @@ func restsOn(pair [2]*cornerMesh, segs []rimSegment, p *rimPoint, faces [2][]int
 		case on.Cylinder != nil && (on.same(s) || on.same(t)):
 			// One of the crease's own faces lies on the other's cylinder, and the crease with it.
 			thin = on.Cylinder.Radius
+		case other.bm.creaseInPlane(at, m.bm, c):
+			thin = math.Inf(1)
 		default:
 			continue
 		}
@@ -59,6 +62,15 @@ func restsOn(pair [2]*cornerMesh, segs []rimSegment, p *rimPoint, faces [2][]int
 		}
 	}
 	return false
+}
+
+// creaseInPlane reports that the true crease c of operand m lies in the exact plane under facet at of bm.
+func (bm *BoolMesh) creaseInPlane(at int, m *BoolMesh, c crease) bool {
+	if bm.ExactSurfaceOf == nil || m.CreaseLiesIn == nil {
+		return false
+	}
+	on := bm.ExactSurfaceOf(at)
+	return on.Plane != nil && m.CreaseLiesIn(c.facets[0], c.facets[1], *on.Plane)
 }
 
 // circleOfTube reports that the circle in which the plane and the cylinder of s and t meet is one of the circles the tube

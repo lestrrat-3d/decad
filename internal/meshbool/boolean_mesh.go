@@ -170,6 +170,9 @@ type BoolMesh struct {
 	ExactSurfaceOf func(facet int) TrueSurface
 	// StatedSurfaceOf is TrueSurfaceOf on an attempt that moves no operand, and nil on any other. Only restsOn reads it.
 	StatedSurfaceOf func(facet int) TrueSurface
+	// CreaseLiesIn reports that the true crease between the faces of facets f and g is proven to lie in plane, from the
+	// record of the operand that built it. It is set with StatedSurfaceOf. Only restsOn reads it.
+	CreaseLiesIn func(f, g int, plane SourcePlane) bool
 	// LoadSurfaces reads the surfaces TrueSurfaceOf cannot answer without a walk of the operand's record. The first
 	// corner that asks for a surface runs it, once; step meters the walk and its error ends the Boolean.
 	LoadSurfaces func(step func(int) error) error

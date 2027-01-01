@@ -27,6 +27,14 @@ func SourcePlaneOfFrame(frame r3.Frame, delta float64) (SourcePlane, bool) {
 	return SourcePlane{plane: plane, delta: delta}, ok && delta >= 0
 }
 
+// HoldsCircle reports, exactly, that the circle about center square to axis lies in p, whatever its radius, and that
+// the true piece lies on p itself.
+func (p SourcePlane) HoldsCircle(center, axis r3.Vec) bool {
+	n := p.plane.n
+	return p.delta == 0 && proof.DvIsZero(proof.DvCross(n, proof.DyVec(axis))) &&
+		proof.DvDot(n, proof.DvSub(proof.DyVec(center), p.plane.o)).IsZero()
+}
+
 // SourcePlaneOfCorners is the plane through three held corners of a planar
 // face whose true plane passes within each corner's bound of it. reach bounds
 // the distance of the true piece from the first corner.

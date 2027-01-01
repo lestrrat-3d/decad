@@ -283,14 +283,17 @@ point the corner can be, so the corner needs no single place (`restsOn`). The cr
 and an exact cylinder meet square to one another, and the other surface is an exact torus whose tube has that circle:
 its radius is the tube's, its plane holds the torus's axis, and its center lies on the torus's own circle
 (`circleOfTube`, decided exactly). Or one of the crease's own two faces lies on an exact cylinder, and the other
-operand's face on the same one (`TrueSurface.same`): the crease lies on that cylinder with its face. An attempt that
-moves an operand takes neither (`BoolMesh.StatedSurfaceOf` is nil there). The solid it states has the crease off the
+operand's face on the same one (`TrueSurface.same`): the crease lies on that cylinder with its face. Or the other
+operand's face is proven exactly planar, and every edge the crease's two faces share is a circle or an arc whose record
+is proven exact (a zero curve bound) and lies in that plane (`SourcePlane.HoldsCircle`), whatever the two faces are,
+such as the junction of a countersink and its bore lying in the face a Cut enters. An attempt that
+moves an operand takes none of these (`BoolMesh.StatedSurfaceOf` is nil there). The solid it states has the crease off the
 other's surface, and the two then meet at single points, however short the move: a circle moved in its own plane meets
 its old place in two points only, which can lie its radius away from the held corner.
 
 *Proof.* Let `w` be the largest `β` of the held crease edge's ends, `d` the largest `δ` of the torus's facets at `p`, and
 `ϱ` the lesser of the tube's radius and the radius of the torus's hole, so no part of the torus bends more than `1/ϱ`;
-for a shared cylinder `ϱ` is its radius, and "torus" below reads as that cylinder. The
+for a shared cylinder `ϱ` is its radius, and "torus" below reads as that cylinder; for a plane `ϱ` is unlimited and the way below is straight. The
 held corner `p` stands for a true crease point `x` with `|p − x| ≤ w`, and `x` lies on the torus. The held facet at `p` has a
 point `z` of the true face within `d` of `p`. So `|x − z| ≤ w + d < ϱ`, and a way over the torus shorter than `2(w + d)` joins
 them. If `x` were off the true face, that way would cross the face's rim within `3w + 2d` of `p`, and a facet of a
