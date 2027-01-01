@@ -11,9 +11,11 @@ import (
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/decad/internal/topobuild"
 )
 
 // relation is what is proven of how two solids lie to each other.
@@ -24,7 +26,8 @@ const (
 	neither relation = iota
 	// apart says that the solids share no volume, and for a Union that they are further apart than the document's gap reach.
 	apart
-	// firstInside says that the first solid lies in the second, further from its boundary than the gap reach.
+	// firstInside says that the first solid lies in the second. relate proves it further from the boundary than the gap reach,
+	// and touching proves it exactly, with no distance.
 	firstInside
 	// secondInside is firstInside with the solids exchanged.
 	secondInside
@@ -80,6 +83,31 @@ func relate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (re
 	default:
 		return secondInside, nil
 	}
+}
+
+// touching proves, for a Union or a Cut that relate leaves open, that a full Revolve lies in a straight prism and may touch its
+// boundary. The names are those of the Revolve's flat faces that lie in a face of the prism. An Intersect of such a pair needs
+// the prism's names on the Revolve's faces, which the routes before this one give.
+func touching(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (relation, map[*topo.Face][]provenance.Ref, error) {
+	how, tool, prism := firstInside, a, b
+	if _, turned := b.Payload.(revolveplan.Payload); turned && op == meshbool.OpUnion {
+		how, tool, prism = secondInside, b, a
+	}
+	_, turned := tool.Payload.(revolveplan.Payload)
+	_, straight := prism.Payload.(prismrecord.Payload)
+	if op == meshbool.OpIntersect || !turned || !straight || !solid(tool) || !solid(prism) ||
+		measurement.ReachesPast(tool.Bounds, prism.Bounds) || tool.AssumesCorner() || prism.AssumesCorner() {
+		return neither, nil, nil
+	}
+	flush, ok, err := revolveseat.Within(ctx, tool, prism)
+	if err != nil || !ok {
+		return neither, nil, err
+	}
+	walls, names := topobuild.FacesByRole(prism), make(map[*topo.Face][]provenance.Ref, len(flush))
+	for role, refs := range flush {
+		names[walls[role]] = append(names[walls[role]], refs...)
+	}
+	return how, names, nil
 }
 
 // withinTwoAxes reports that inner's box lies in outer's on at least two axes. It only picks the pairs worth a proof.

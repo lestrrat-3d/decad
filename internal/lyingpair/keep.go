@@ -24,6 +24,10 @@ import (
 // gives for one.
 func Boolean(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body) (*topo.Body, bool, error) {
 	how, err := relate(ctx, op, a, b)
+	var flush map[*topo.Face][]provenance.Ref
+	if err == nil && how == neither {
+		how, flush, err = touching(ctx, op, a, b)
+	}
 	if err != nil || how == neither {
 		return nil, false, err
 	}
@@ -57,12 +61,12 @@ func Boolean(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b 
 	if how == equal {
 		twin = b
 	}
-	return keep(ctx, env, kept, twin)
+	return keep(ctx, env, kept, twin, flush)
 }
 
 // keep builds b's record again as the body of env. Each face takes a role of its own and inherits every role of b's face,
-// and of twin's where the two records are the same.
-func keep(ctx context.Context, env topo.Env, b, twin *topo.Body) (*topo.Body, bool, error) {
+// and of twin's where the two records are the same. flush are further names for faces of b, which must be a prism then.
+func keep(ctx context.Context, env topo.Env, b, twin *topo.Body, flush map[*topo.Face][]provenance.Ref) (*topo.Body, bool, error) {
 	var out *topo.Body
 	var err error
 	switch p := b.Payload.(type) {
@@ -95,7 +99,7 @@ func keep(ctx context.Context, env topo.Env, b, twin *topo.Body) (*topo.Body, bo
 	if err != nil {
 		return nil, false, err
 	}
-	if !boolupstream.AttachKept(out, b, twin) {
+	if !boolupstream.AttachKept(out, b, twin, flush) {
 		return nil, false, nil
 	}
 	out.UnionSources, out.HeldCorners = b.UnionSources, b.HeldCorners
