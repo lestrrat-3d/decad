@@ -524,7 +524,11 @@ func attachPartialChamferBand(ctx context.Context, alloc topo.Alloc, body *topo.
 		for k := range 3 {
 			mass.moments[k] = proofbound.IntervalAdd(mass.moments[k], proofbound.PointInterval(moments[k]))
 		}
-		capE.Convex, sideE.Convex = true, true
+		// A hole rim keeps the concave walked sense openEdges gave it
+		// (Edge.IsConvex), although the material across it is salient.
+		if b.Loop == 0 || b.Sigma > 0 {
+			capE.Convex, sideE.Convex = true, true
+		}
 	}
 	return patches, mass, nil
 }
