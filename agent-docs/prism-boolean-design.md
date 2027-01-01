@@ -10275,6 +10275,9 @@ proves it again. All coordinates are read as exact rationals through both placed
   the least of the circle's radius less that reach and the two level distances less the minor radius, less a charge for
   both frames' stretch. A tilted torus takes the mesh.
 
+A move composes each operand's placement with its own rounding, so operands placed differently can lose exact
+parallelism under it. The record then refuses the placement, and the command runs again on the kept mesh Boolean.
+
 The centroid of a cylinder's cavity is read in rationals and bounded by a distance, which is no wider than the mesh
 Boolean's bound.
 
