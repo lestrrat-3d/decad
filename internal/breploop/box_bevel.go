@@ -22,6 +22,17 @@ import (
 // the selection does not hold such a box; an error with matched true refuses
 // a box whose corners a float cannot hold.
 func (s Selection) BevelBox(ctx context.Context) (breprecord.Payload, []int, bool, error) {
+	return s.bevel(ctx, true)
+}
+
+// BevelBoxEdges is BevelBox for a selection that holds only outer edges of
+// such a box, and not all twelve (agent-docs/modify-design.md Part G §4.3e).
+func (s Selection) BevelBoxEdges(ctx context.Context) (breprecord.Payload, bool, error) {
+	out, _, matched, err := s.bevel(ctx, false)
+	return out, matched, err
+}
+
+func (s Selection) bevel(ctx context.Context, full bool) (breprecord.Payload, []int, bool, error) {
 	none := breprecord.Payload{}
 	bp, btopo := s.State.Payload, s.State.Topology
 	if bp.BossShell != nil || bp.PocketShell != nil || bp.BoxBevel != nil || bp.InsetRim || bp.SectionDelta() != 0 || bp.AxialDelta() != 0 {
@@ -38,17 +49,30 @@ func (s Selection) BevelBox(ctx context.Context) (breprecord.Payload, []int, boo
 			selected[btopo.Uses[btopo.Edges[ei][0]].Key] = i
 		}
 	}
+	held := map[brepgeom.EdgeKey]int{}
+	for ei, pair := range btopo.Edges {
+		held[btopo.Uses[pair[0]].Key] = ei
+	}
 	outer := map[int]bool{}
 	touched := map[int]int{}
-	for _, key := range boxEdges(box) {
-		i, ok := selected[key]
-		if !ok {
+	var bevelled [][2][3]float64
+	for _, ends := range boxEdges(box) {
+		key := brepgeom.LineKey(ends[0], ends[1])
+		ei, found := held[key]
+		i, picked := selected[key]
+		if !found || (full && !picked) {
 			return none, nil, false, nil
 		}
-		outer[i] = true
-		for _, ui := range btopo.Edges[s.Match(i)] {
+		if picked {
+			outer[i] = true
+			bevelled = append(bevelled, ends)
+		}
+		for _, ui := range btopo.Edges[ei] {
 			touched[btopo.Uses[ui].Face]++
 		}
+	}
+	if !full && (len(outer) == 0 || len(outer) != s.Len() || len(outer) == 12) {
+		return none, nil, false, nil
 	}
 	var sides, walls []int
 	for fi, n := range touched {
@@ -74,11 +98,16 @@ func (s Selection) BevelBox(ctx context.Context) (breprecord.Payload, []int, boo
 	if !ok || !bevel.Fits() {
 		return none, nil, false, nil
 	}
+	if full {
+		bevel.Edges = breprecord.AllEdges()
+	} else if !markEdges(&bevel, reference, out.Faces[0].Frame, bevelled) {
+		return none, nil, false, nil
+	}
 	if s.State.Setback.DcDelta != 0 {
-		return none, nil, true, fmt.Errorf(`%w: the chamfer of a box's twelve outer edges needs an exact millimetre setback`, decaderr.ErrUnsupported)
+		return none, nil, true, fmt.Errorf(`%w: the chamfer of a box's outer edges needs an exact millimetre setback`, decaderr.ErrUnsupported)
 	}
 	if !bevel.Exact() {
-		return none, nil, true, fmt.Errorf(`%w: a corner of the chamfer of a box's twelve outer edges is not exactly representable`, decaderr.ErrUnsupported)
+		return none, nil, true, fmt.Errorf(`%w: a corner of the chamfer of a box's outer edges is not exactly representable`, decaderr.ErrUnsupported)
 	}
 	if err := insetSides(&out, bevel); err != nil {
 		return none, nil, true, err
@@ -93,6 +122,37 @@ func (s Selection) BevelBox(ctx context.Context) (breprecord.Payload, []int, boo
 	return out, rest, true, nil
 }
 
+// markEdges marks the box edges with the given ends, which are stated in the
+// coordinates of from, on bevel, whose box is stated in those of to. Restating
+// a wall as a plane may turn the record's reference frame.
+func markEdges(bevel *breprecord.BoxBevel, from, to r3.Frame, edges [][2][3]float64) bool {
+	embeds, err := brepgeom.Embeds([]r3.Frame{to, from}, decaderr.ErrUnsupported)
+	if err != nil {
+		return false
+	}
+	e := embeds[1]
+	for _, ends := range edges {
+		p, q := e.Canon(ends[0][0], ends[0][1], ends[0][2]), e.Canon(ends[1][0], ends[1][1], ends[1][2])
+		axis := -1
+		var side [3]int
+		for k := range 3 {
+			switch {
+			case p[k] != q[k]:
+				axis = k
+			case p[k] == bevel.Box[k][1]:
+				side[k] = 1
+			case p[k] != bevel.Box[k][0]:
+				return false
+			}
+		}
+		if axis < 0 {
+			return false
+		}
+		bevel.Edges[axis][side[(axis+1)%3]][side[(axis+2)%3]] = true
+	}
+	return true
+}
+
 func emptyBox() [3][2]float64 {
 	inf := math.Inf(1)
 	return [3][2]float64{{inf, -inf}, {inf, -inf}, {inf, -inf}}
@@ -104,8 +164,8 @@ func include(box *[3][2]float64, p [3]float64) {
 	}
 }
 
-func boxEdges(box [3][2]float64) []brepgeom.EdgeKey {
-	out := make([]brepgeom.EdgeKey, 0, 12)
+func boxEdges(box [3][2]float64) [][2][3]float64 {
+	out := make([][2][3]float64, 0, 12)
 	for axis := range 3 {
 		b, c := (axis+1)%3, (axis+2)%3
 		for sides := range 4 {
@@ -113,7 +173,7 @@ func boxEdges(box [3][2]float64) []brepgeom.EdgeKey {
 			p[axis], q[axis] = box[axis][0], box[axis][1]
 			p[b], p[c] = box[b][sides&1], box[c][sides>>1]
 			q[b], q[c] = p[b], p[c]
-			out = append(out, brepgeom.LineKey(p, q))
+			out = append(out, [2][3]float64{p, q})
 		}
 	}
 	return out
@@ -203,9 +263,12 @@ func named(bp breprecord.Payload, reference r3.Frame) [3]int {
 	return [3]int{1, 2, 3}
 }
 
-// insetSides moves each side's outline in by the setback. The four corners
-// are exact by bevel.Exact.
+// insetSides gives each side the outline the bevels leave it. Its corners are
+// exact by bevel.Exact.
 func insetSides(bp *breprecord.Payload, bevel breprecord.BoxBevel) error {
+	if !bevel.Full() {
+		return cutSides(bp, bevel)
+	}
 	embeds, err := breprecord.Embeds(bp.Faces)
 	if err != nil {
 		return err
@@ -237,4 +300,51 @@ func insetSides(bp *breprecord.Payload, bevel breprecord.BoxBevel) error {
 		}
 	}
 	return nil
+}
+
+// cutSides rebuilds each side's outer loop from bevel.Outline, walked the way
+// the receiver's loop is.
+func cutSides(bp *breprecord.Payload, bevel breprecord.BoxBevel) error {
+	embeds, err := breprecord.Embeds(bp.Faces)
+	if err != nil {
+		return err
+	}
+	for axis, pair := range bevel.Faces {
+		for side, fi := range pair {
+			f := &bp.Faces[fi]
+			local := func(c [3]float64) sectionrecord.Point2 {
+				p := embeds[fi].Local(c)
+				return sectionrecord.Point2{U: p[0], V: p[1]}
+			}
+			var points []sectionrecord.Point2
+			for _, s := range bevel.Outline(axis, side) {
+				points = append(points, local(s.From))
+			}
+			var old []sectionrecord.Point2
+			for _, seg := range f.Region.Outer.Segments {
+				line := seg.(sectionrecord.LineSeg) //nolint:forcetypeassert // bevelOf admitted four lines
+				if line.TStart > line.TEnd {
+					old = append(old, line.End)
+				} else {
+					old = append(old, line.Start)
+				}
+			}
+			if counterclockwise(points) != counterclockwise(old) {
+				slices.Reverse(points)
+			}
+			region := momentinput.Profile{Holes: f.Region.Holes}
+			for i, p := range points {
+				region.Outer.Segments = append(region.Outer.Segments, sectionrecord.LineSeg{Start: p, End: points[(i+1)%len(points)], TEnd: 1})
+			}
+			f.Region = &region
+		}
+	}
+	return nil
+}
+
+// counterclockwise is the walk direction of a convex polygon. It compares one
+// turn's two products, which is exact for the axis and 45 degree sides here.
+func counterclockwise(points []sectionrecord.Point2) bool {
+	a, b, c := points[0], points[1], points[2]
+	return (b.U-a.U)*(c.V-b.V) > (b.V-a.V)*(c.U-b.U)
 }

@@ -208,12 +208,12 @@ func analyticWalks(ctx context.Context, profile momentinput.Profile, reads *Walk
 	return walks
 }
 
-// extentItems counts the record's faces, its loop bands and a bevelled box's
-// own corners.
+// extentItems counts the record's faces, its loop bands and the prisms over a
+// bevelled box's own corners.
 func (bp Payload) extentItems() int {
 	n := len(bp.Faces) + len(bp.LoopBands)
 	if bp.BoxBevel != nil {
-		n++
+		n += len(bp.BoxBevel.tipViews(bp))
 	}
 	return n
 }
@@ -231,8 +231,8 @@ func (bp Payload) extentWith(ctx context.Context, item int, axis r3.Vec,
 		lo, hi, bound, err := bp.Faces[item].View(bp.Xform).ExtentBoundedAlong(ctx, axis, work, walks)
 		return lo, hi, bound, true, err
 	}
-	if item == len(bp.Faces)+len(bp.LoopBands) {
-		lo, hi, bound, err := bp.BoxBevel.tips(bp).ExtentBoundedAlong(ctx, axis, work, nil)
+	if tip := item - len(bp.Faces) - len(bp.LoopBands); tip >= 0 {
+		lo, hi, bound, err := bp.BoxBevel.tipViews(bp)[tip].ExtentBoundedAlong(ctx, axis, work, nil)
 		return lo, hi, bound, true, err
 	}
 	band := bp.LoopBands[item-len(bp.Faces)]

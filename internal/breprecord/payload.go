@@ -464,8 +464,8 @@ type Payload struct {
 	BossShell   *prismshell.BossShellBand
 	PocketShell *prismshell.PocketShellBand
 	SidePocket  *SidePocketSection
-	// BoxBevel is the chamfer of a box's twelve outer edges
-	// (agent-docs/modify-design.md Part G §4.3d); nil for every other record.
+	// BoxBevel is the chamfer of a box's outer edges
+	// (agent-docs/modify-design.md Part G §4.3d and §4.3e); nil for every other record.
 	BoxBevel *BoxBevel
 	// loopPatches is each band's patch geometry, beside its role
 	// chamferLoop(f,l,p), in band order, nil for a fillet band, whose

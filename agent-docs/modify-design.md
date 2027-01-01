@@ -4870,6 +4870,34 @@ bound a convex body, and by the clearance rule everything else lies inside
 that body and meets its boundary only in the inner loops of the six sides. A
 chord between two such points stays inside, so no inner facet meets a bevel.
 
+#### 4.3e Some of a box's outer edges
+
+A symmetric `Chamfer` whose selection holds only outer edges of a box, fewer
+than all twelve, takes `brepmodify.BoxEdgeChamfer`. `Chamfer` reads it only after
+every other route refused the selection, so no selection another route builds
+changes its result. The box and its twelve edges are §4.3d's
+(`breploop.Selection.BevelBoxEdges`), and `BoxBevel.Edges` marks the chamfered
+ones.
+
+The result is the box cut by one half space per selected edge:
+
+| Selected edges at a box corner | Corner shape |
+|---|---|
+| none | the sharp corner stays |
+| one | the box face across that edge loses the corner along the bevel's end |
+| two | the two bevels meet in a mitre line from the third, sharp edge to their common face |
+| three | the three bevels meet in one point, as in §4.3d |
+
+Every face is flat and every corner is a sum or difference of a box level and
+`d` or `d/2`, so the body carries no displacement. Exactness, clearance and mesh
+rules are §4.3d's. The clearance rule applies all three axis pairs, whichever
+edges are chamfered. A record this route cannot build keeps the refusal of the
+earlier routes.
+
+A later `Chamfer` or `Fillet` of a remaining sharp edge of such a body that the exact brep
+routes refuse takes the retained edge blend on the body's faceted view
+(Part T T3). `Shell` refuses the body as it refuses every bevelled box.
+
 **Plane.** A bevel's plane is a wall's: it takes its directions from the recorded line and the box axis it runs along,
 never from placed corners, which are rounded, and carries the wall record that bounds `Face.NormalAt`.
 
@@ -4985,7 +5013,7 @@ gate (a corner or edge length within 4r refuses) stay.
 | **BG3** | rectangular-boss shell (§3.1a) | `brepPayload` with `bossShell`, `stack` nil | ordinary faces plus four cylinder patches and four ellipse seams; the closed arm groups the cavity as one void shell | `face(k)` / `wall(k)`; the patches carry `filletLoop` roles |
 | **BG4** | circular-boss shell (§3.1c) | `brepPayload` with `bossShell`, `stack` nil | ordinary faces plus one whole-turn torus patch for each boss | `face(k)` / `wall(k)`; the patch carries a `filletLoop` role |
 | **BG6** | coaxial counterbore shell (§3.1e) | `brepPayload` with `pocketShell`, `stack` nil | retained source faces, two cavity linings and floors, two opening rims, one whole-turn torus patch | `face(k)` / `wall(k)`; the patch carries a `filletLoop` role |
-| **BG7** | box outer-edge chamfer, alone or with other edges (§4.3b, §4.3d) | `brepPayload` with `boxBevel`, and `loopBands` for the other loops | the rewritten record's faces, the band patches and twelve bevels | `face(k)` / `wall(k)`; each bevel `chamfer(axis,side,side)` |
+| **BG7** | box outer-edge chamfer, all twelve alone or with other edges (§4.3b, §4.3d), or fewer (§4.3e) | `brepPayload` with `boxBevel`, and `loopBands` for the other loops | the rewritten record's faces, the band patches and one bevel per chamfered box edge | `face(k)` / `wall(k)`; each bevel `chamfer(axis,side,side)` |
 
 A BG1 result is an ordinary brep: general-boolean §4.5 reads it unchanged.
 A BG2 result is a brep whose body carries extra faces, and each consumer

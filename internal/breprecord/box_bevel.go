@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boundarywalk"
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
@@ -25,13 +26,15 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// BoxBevel is the simultaneous chamfer of all twelve outer edges of a box
-// (agent-docs/modify-design.md Part G §4.3d). Six faces of the record are the
-// box's planes, each with its outer loop moved in by D, and twelve flat
-// bevels close the gap between them. The three bevels at a box corner meet in
-// the one point D/2 inside it along each axis, so a bevel has six corners.
-// The bevels are faces of the body and no face of the record. Every other
-// face of the record lies inside the box, clear of the bevels (clear).
+// BoxBevel is the simultaneous chamfer of outer edges of a box
+// (agent-docs/modify-design.md Part G §4.3d and §4.3e). Six faces of the
+// record are the box's planes, and one flat bevel stands on each chamfered
+// edge. A box face moves in by D along a chamfered edge of its own, and loses
+// a corner where a chamfered edge ends on it. Two bevels that meet are cut
+// along their common line; three meet in the one point D/2 inside the box
+// corner along each axis. The bevels are faces of the body and no face of the
+// record. Every other face of the record lies inside the box, clear of the
+// bevels (clear).
 type BoxBevel struct {
 	// Box is the sharp box's two levels along each reference axis.
 	Box [3][2]float64
@@ -41,13 +44,42 @@ type BoxBevel struct {
 	// Named gives each reference axis the axis its bevels' roles name, from 1
 	// to 3, negative where that axis runs the other way.
 	Named [3]int
+	// Edges marks the chamfered box edges, by the reference axis an edge runs
+	// along and its box side along each of the two axes after it in cyclic
+	// order.
+	Edges [3][2][2]bool
 }
+
+// AllEdges marks all twelve box edges.
+func AllEdges() [3][2][2]bool {
+	both := [2][2]bool{{true, true}, {true, true}}
+	return [3][2][2]bool{both, both, both}
+}
+
+// Full reports whether all twelve box edges are chamfered.
+func (bv BoxBevel) Full() bool { return bv.Edges == AllEdges() }
+
+// chamfered reports whether the box edge along axis at the corner on side is
+// chamfered.
+func (bv BoxBevel) chamfered(axis int, side [3]int) bool {
+	return bv.Edges[axis][side[(axis+1)%3]][side[(axis+2)%3]]
+}
+
+// tipped reports whether three bevels meet at the corner on side.
+func (bv BoxBevel) tipped(side [3]int) bool {
+	return bv.chamfered(0, side) && bv.chamfered(1, side) && bv.chamfered(2, side)
+}
+
+func boxCorner(corner int) [3]int { return [3]int{corner & 1, corner >> 1 & 1, corner >> 2} }
 
 // BevelPatch is one bevel: its role and its corners in reference coordinates,
 // counterclockwise seen from outside.
 type BevelPatch struct {
 	Role   string
-	Points [6][3]float64
+	Points [][3]float64
+	// Span is the two ends of the bevel's width at one end of its length: the
+	// low end where the bevel's two sides are alike, else the high end.
+	Span [2][3]float64
 	// Axis is the reference axis the bevel runs along, and Side the box side
 	// it lies on along the two axes after it in cyclic order.
 	Axis int
@@ -72,7 +104,7 @@ func (bv BoxBevel) at(axis, side int, inset float64) float64 {
 	return bv.Box[axis][side] + inward(side, inset)
 }
 
-// Patches lists the twelve bevels, by axis and then by side.
+// Patches lists the bevels, by axis and then by side.
 func (bv BoxBevel) Patches() []BevelPatch {
 	out := make([]BevelPatch, 0, 12)
 	half := bv.D / 2
@@ -80,21 +112,44 @@ func (bv BoxBevel) Patches() []BevelPatch {
 		b, c := (axis+1)%3, (axis+2)%3
 		for sb := range 2 {
 			for sc := range 2 {
+				if !bv.Edges[axis][sb][sc] {
+					continue
+				}
 				point := func(side int, along, inB, inC float64) [3]float64 {
 					var p [3]float64
 					p[axis] = bv.at(axis, side, along)
 					p[b], p[c] = bv.at(b, sb, inB), bv.at(c, sc, inC)
 					return p
 				}
-				patch := BevelPatch{Role: bv.role(axis, sb, sc), Axis: axis, Side: [2]int{sb, sc}, Points: [6][3]float64{
-					point(0, bv.D, 0, bv.D), point(0, half, half, half), point(0, bv.D, bv.D, 0),
-					point(1, bv.D, bv.D, 0), point(1, half, half, half), point(1, bv.D, 0, bv.D),
-				}}
-				if sb != sc {
-					p := &patch.Points
-					p[0], p[1], p[2], p[3], p[4], p[5] = p[5], p[4], p[3], p[2], p[1], p[0]
+				// An end of the bevel reaches the box plane on a side whose
+				// own edge at that corner stays sharp.
+				end := func(side int) (onB, onC [3]float64, tip [][3]float64) {
+					var at [3]int
+					at[axis], at[b], at[c] = side, sb, sc
+					var alongB, alongC float64
+					if bv.chamfered(c, at) {
+						alongB = bv.D
+					}
+					if bv.chamfered(b, at) {
+						alongC = bv.D
+					}
+					if bv.tipped(at) {
+						tip = [][3]float64{point(side, half, half, half)}
+					}
+					return point(side, alongB, 0, bv.D), point(side, alongC, bv.D, 0), tip
 				}
-				out = append(out, patch)
+				onB0, onC0, tip0 := end(0)
+				onB1, onC1, tip1 := end(1)
+				points := append([][3]float64{onB0}, tip0...)
+				points = append(points, onC0, onC1)
+				points = append(append(points, tip1...), onB1)
+				span := [2][3]float64{onB0, onC0}
+				if sb != sc {
+					slices.Reverse(points)
+					span = [2][3]float64{onB1, onC1}
+				}
+				out = append(out, BevelPatch{Role: bv.role(axis, sb, sc), Axis: axis, Side: [2]int{sb, sc},
+					Points: points, Span: span})
 			}
 		}
 	}
@@ -150,26 +205,61 @@ func (bv BoxBevel) Exact() bool {
 	return true
 }
 
-// faceEdges is the outer loop of the box face on side of axis, as edge keys.
-func (bv BoxBevel) faceEdges(axis, side int) map[brepgeom.EdgeKey]struct{} {
+// BevelSide is one side of a box face's outline, in walk order.
+type BevelSide struct {
+	From, To [3]float64
+	// Bevelled is set where a bevel shares this side. Any other side is the
+	// box face's edge with another box face.
+	Bevelled bool
+}
+
+// Outline is the outer loop of the box face on side of axis.
+func (bv BoxBevel) Outline(axis, side int) []BevelSide {
 	b, c := (axis+1)%3, (axis+2)%3
-	corner := func(sb, sc int) [3]float64 {
-		var p [3]float64
-		p[axis], p[b], p[c] = bv.Box[axis][side], bv.at(b, sb, bv.D), bv.at(c, sc, bv.D)
-		return p
+	var points [][3]float64
+	var bevelled []bool // of the outline's side from each point
+	for k, corner := range [4][2]int{{0, 0}, {1, 0}, {1, 1}, {0, 1}} {
+		var at [3]int
+		at[axis], at[b], at[c] = side, corner[0], corner[1]
+		point := func(inB, inC float64) [3]float64 {
+			var p [3]float64
+			p[axis], p[b], p[c] = bv.Box[axis][side], bv.at(b, corner[0], inB), bv.at(c, corner[1], inC)
+			return p
+		}
+		// The side leaving this corner runs along b from corners 0 and 2, and
+		// along c from corners 1 and 3.
+		next := b
+		if k%2 == 1 {
+			next = c
+		}
+		leaving := bv.chamfered(next, at)
+		var inB, inC float64
+		if bv.chamfered(c, at) {
+			inB = bv.D
+		}
+		if bv.chamfered(b, at) {
+			inC = bv.D
+		}
+		switch {
+		case inB != 0 || inC != 0 || !bv.chamfered(axis, at):
+			points, bevelled = append(points, point(inB, inC)), append(bevelled, leaving)
+		case next == b: // the side arriving runs along c
+			points = append(points, point(0, bv.D), point(bv.D, 0))
+			bevelled = append(bevelled, true, leaving)
+		default:
+			points = append(points, point(bv.D, 0), point(0, bv.D))
+			bevelled = append(bevelled, true, leaving)
+		}
 	}
-	out := make(map[brepgeom.EdgeKey]struct{}, 4)
-	for _, ends := range [4][2][3]float64{
-		{corner(0, 0), corner(1, 0)}, {corner(1, 0), corner(1, 1)},
-		{corner(1, 1), corner(0, 1)}, {corner(0, 1), corner(0, 0)},
-	} {
-		out[brepgeom.LineKey(ends[0], ends[1])] = struct{}{}
+	out := make([]BevelSide, len(points))
+	for i, p := range points {
+		out[i] = BevelSide{From: p, To: points[(i+1)%len(points)], Bevelled: bevelled[i]}
 	}
 	return out
 }
 
-// keys refuses a record whose six box faces are not the planes and rectangles
-// the bevels need, and gives add the 24 edges those faces share with a bevel.
+// keys refuses a record whose six box faces are not the planes and outlines
+// the bevels need, and gives add the sides those faces share with a bevel.
 func (bv BoxBevel) keys(bp Payload, embeds []brepgeom.Embed, add func(e brepgeom.Embed, seg sectionrecord.CurveSegment, z float64) (brepgeom.EdgeKey, error)) error {
 	if bp.BossShell != nil || bp.PocketShell != nil || bp.InsetRim || !bv.Fits() || !bv.Exact() {
 		return fmt.Errorf(`%w: the bevelled box's corners are not exact`, decaderr.ErrUnsupported)
@@ -184,20 +274,31 @@ func (bv BoxBevel) keys(bp Payload, embeds []brepgeom.Embed, add func(e brepgeom
 			if !f.Outward {
 				sign = -sign
 			}
+			outline := bv.Outline(axis, side)
 			if f.Delta != 0 || f.Z0Delta != 0 || e.Axis[2] != axis || sign != float64(2*side-1) ||
-				e.Canon(0, 0, f.Z0)[axis] != bv.Box[axis][side] || len(f.Region.Outer.Segments) != 4 {
+				e.Canon(0, 0, f.Z0)[axis] != bv.Box[axis][side] || len(f.Region.Outer.Segments) != len(outline) {
 				return fmt.Errorf(`%w: brep face %s is not the bevelled box's side`, decaderr.ErrUnsupported, f.Role)
 			}
-			want := bv.faceEdges(axis, side)
+			want := make(map[brepgeom.EdgeKey]bool, len(outline))
+			for _, s := range outline {
+				want[brepgeom.LineKey(s.From, s.To)] = s.Bevelled
+			}
 			for _, seg := range f.Region.Outer.Segments {
-				key, err := add(e, seg, f.Z0)
-				if err != nil {
-					return err
+				line, ok := seg.(sectionrecord.LineSeg)
+				var key brepgeom.EdgeKey
+				if ok {
+					key = brepgeom.LineKey(e.Canon(line.Start.U, line.Start.V, f.Z0), e.Canon(line.End.U, line.End.V, f.Z0))
 				}
-				if _, ok := want[key]; !ok {
+				bevelled, found := want[key]
+				if !ok || !found {
 					return fmt.Errorf(`%w: brep face %s's outline is not the bevelled box side`, decaderr.ErrUnsupported, f.Role)
 				}
 				delete(want, key)
+				if bevelled {
+					if _, err := add(e, seg, f.Z0); err != nil {
+						return err
+					}
+				}
 			}
 		}
 	}
@@ -316,9 +417,9 @@ type bevelEdge struct {
 	from [3]float64
 }
 
-// boxBevelEdges builds the 24 edges the box faces share with the bevels and
-// the 24 seams between two bevels, from a box face's corner to the point
-// where three bevels meet.
+// boxBevelEdges builds the edges the box faces share with the bevels and the
+// seams between two bevels: where three meet, from each box face's corner to
+// the tip; where two meet, from the sharp box edge to their common box face.
 func boxBevelEdges(alloc topo.Alloc, bp Payload, btopo *Topology, placeVertex func(c [3]float64, faceDelta, levelDelta, endAllow float64) *topo.Vertex, out *openSet) error {
 	bv := bp.BoxBevel
 	out.bevel = make(map[brepgeom.EdgeKey]bevelEdge, 48)
@@ -327,7 +428,7 @@ func boxBevelEdges(alloc topo.Alloc, bp Payload, btopo *Topology, placeVertex fu
 			view := bp.Faces[fi].View(bp.Xform)
 			for _, ui := range btopo.FaceUses[fi] {
 				u := btopo.Uses[ui]
-				if u.Loop != 0 {
+				if u.Loop != 0 || btopo.EdgeOf[ui] >= 0 {
 					continue
 				}
 				edge, err := bandEdge(alloc, view, u.Walk, false, placeVertex(u.DirFrom, 0, 0, 0), placeVertex(u.DirTo, 0, 0, 0))
@@ -339,31 +440,50 @@ func boxBevelEdges(alloc topo.Alloc, bp Payload, btopo *Topology, placeVertex fu
 			}
 		}
 	}
-	for corner := range 8 {
-		side := [3]int{corner & 1, corner >> 1 & 1, corner >> 2}
-		var tip [3]float64
-		for k := range 3 {
-			tip[k] = bv.at(k, side[k], bv.D/2)
+	seam := func(from, to [3]float64) error {
+		edge, _, err := capblend.SlantEdge(alloc, nil, sectionrecord.Point2{U: from[0], V: from[1]}, placeVertex(from, 0, 0, 0), placeVertex(to, 0, 0, 0),
+			to[0], to[1], from[2], to[2], 0, 0, survey2d.SideWalk{}, survey2d.SideWalk{}, capblend.Setback{}, true)
+		if err != nil {
+			return err
 		}
-		end := placeVertex(tip, 0, 0, 0)
-		for axis := range 3 {
-			var from [3]float64
-			for k := range 3 {
-				from[k] = bv.at(k, side[k], bv.D)
+		out.bevel[brepgeom.LineKey(from, to)] = bevelEdge{edge: edge, from: from}
+		return nil
+	}
+	for corner := range 8 {
+		side := boxCorner(corner)
+		var inset, tip [3]float64
+		var sharp, count int
+		for k := range 3 {
+			inset[k], tip[k] = bv.at(k, side[k], bv.D), bv.at(k, side[k], bv.D/2)
+			if bv.chamfered(k, side) {
+				count++
+			} else {
+				sharp = k
 			}
-			from[axis] = bv.Box[axis][side[axis]]
-			seam, _, err := capblend.SlantEdge(alloc, nil, sectionrecord.Point2{U: from[0], V: from[1]}, placeVertex(from, 0, 0, 0), end,
-				tip[0], tip[1], from[2], tip[2], 0, 0, survey2d.SideWalk{}, survey2d.SideWalk{}, capblend.Setback{}, true)
-			if err != nil {
+		}
+		switch count {
+		case 3:
+			for axis := range 3 {
+				from := inset
+				from[axis] = bv.Box[axis][side[axis]]
+				if err := seam(from, tip); err != nil {
+					return err
+				}
+			}
+		case 2:
+			from := inset
+			from[sharp] = bv.Box[sharp][side[sharp]]
+			to := [3]float64{bv.Box[0][side[0]], bv.Box[1][side[1]], bv.Box[2][side[2]]}
+			to[sharp] = inset[sharp]
+			if err := seam(from, to); err != nil {
 				return err
 			}
-			out.bevel[brepgeom.LineKey(from, tip)] = bevelEdge{edge: seam, from: from}
 		}
 	}
 	return nil
 }
 
-// attachBoxBevel builds the twelve bevels on the edges boxBevelEdges made and
+// attachBoxBevel builds the bevels on the edges boxBevelEdges made and
 // reads their exact terms in the body's sums.
 func attachBoxBevel(ctx context.Context, alloc topo.Alloc, body *topo.Body, ref provenance.Producer, bp Payload, open openSet) ([]*topo.Face, bandMass, error) {
 	mass := zeroBandMass()
@@ -427,8 +547,7 @@ func (bp Payload) bevelWalls() ([]bevelWall, error) {
 		for i, side := range patch.Side {
 			outward[(patch.Axis+1+i)%3] = float64(2*side - 1)
 		}
-		// Corners 0 and 2 are the two ends of the bevel's width at one end of its length.
-		n, a, b := embeds[fi].Local(outward), embeds[fi].Local(patch.Points[0]), embeds[fi].Local(patch.Points[2])
+		n, a, b := embeds[fi].Local(outward), embeds[fi].Local(patch.Span[0]), embeds[fi].Local(patch.Span[1])
 		if (b[0]-a[0])*-n[1]+(b[1]-a[1])*n[0] < 0 {
 			a, b = b, a
 		}
@@ -455,23 +574,44 @@ func (w bevelWall) tag() (surfacegeom.Plane, *topo.NormalRef, error) {
 	return plane, topo.RefNormalRecord(w.view.NewWallLift().Record(plane, []sectionrecord.CurveSegment{w.line}, []int{0}, nil)), nil
 }
 
-// tips is a prism whose eight corners are the points where three bevels meet,
-// the only corners of the bevels no face of the record holds.
-func (bv BoxBevel) tips(bp Payload) prismrecord.Payload {
+// tipViews are the prisms whose extents cover the points where three bevels
+// meet, the only corners of the bevels no face of the record holds. With all
+// twelve edges chamfered one prism has all eight points as its corners. A box
+// with fewer has a prism a point, from it to the box's centre, which the body
+// covers.
+func (bv BoxBevel) tipViews(bp Payload) []prismrecord.Payload {
 	half := bv.D / 2
-	corner := func(su, sv int) sectionrecord.Point2 {
-		return sectionrecord.Point2{U: bv.at(0, su, half), V: bv.at(1, sv, half)}
+	prism := func(u0, u1, v0, v1, z0, z1 float64) prismrecord.Payload {
+		corner := func(u, v float64) sectionrecord.Point2 { return sectionrecord.Point2{U: u, V: v} }
+		line := func(a, b sectionrecord.Point2) sectionrecord.CurveSegment {
+			return sectionrecord.LineSeg{Start: a, End: b, TEnd: 1}
+		}
+		view := bp.RefView()
+		view.Z0, view.Z1 = z0, z1
+		view.Profile = momentinput.Profile{Outer: sectionrecord.LoopRecord{Segments: []sectionrecord.CurveSegment{
+			line(corner(u0, v0), corner(u1, v0)), line(corner(u1, v0), corner(u1, v1)),
+			line(corner(u1, v1), corner(u0, v1)), line(corner(u0, v1), corner(u0, v0)),
+		}}}
+		return view
 	}
-	line := func(a, b sectionrecord.Point2) sectionrecord.CurveSegment {
-		return sectionrecord.LineSeg{Start: a, End: b, TEnd: 1}
+	if bv.Full() {
+		return []prismrecord.Payload{prism(bv.at(0, 0, half), bv.at(0, 1, half), bv.at(1, 0, half), bv.at(1, 1, half),
+			bv.at(2, 0, half), bv.at(2, 1, half))}
 	}
-	view := bp.RefView()
-	view.Z0, view.Z1 = bv.at(2, 0, half), bv.at(2, 1, half)
-	view.Profile = momentinput.Profile{Outer: sectionrecord.LoopRecord{Segments: []sectionrecord.CurveSegment{
-		line(corner(0, 0), corner(1, 0)), line(corner(1, 0), corner(1, 1)),
-		line(corner(1, 1), corner(0, 1)), line(corner(0, 1), corner(0, 0)),
-	}}}
-	return view
+	var out []prismrecord.Payload
+	for corner := range 8 {
+		side := boxCorner(corner)
+		if !bv.tipped(side) {
+			continue
+		}
+		var lo, hi [3]float64
+		for k, levels := range bv.Box {
+			tip, middle := bv.at(k, side[k], half), levels[0]/2+levels[1]/2
+			lo[k], hi[k] = min(tip, middle), max(tip, middle)
+		}
+		out = append(out, prism(lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]))
+	}
+	return out
 }
 
 // BevelPull is a bevel's role beside the wall that has its normal.
