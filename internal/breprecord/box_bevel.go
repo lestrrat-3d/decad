@@ -77,7 +77,8 @@ func boxCorner(corner int) [3]int { return [3]int{corner & 1, corner >> 1 & 1, c
 type BevelPatch struct {
 	Role   string
 	Points [][3]float64
-	// Span is the two ends of the bevel's width at its low end.
+	// Span is the two ends of the bevel's width at one end of its length: the
+	// low end where the bevel's two sides are alike, else the high end.
 	Span [2][3]float64
 	// Axis is the reference axis the bevel runs along, and Side the box side
 	// it lies on along the two axes after it in cyclic order.
@@ -142,11 +143,13 @@ func (bv BoxBevel) Patches() []BevelPatch {
 				points := append([][3]float64{onB0}, tip0...)
 				points = append(points, onC0, onC1)
 				points = append(append(points, tip1...), onB1)
+				span := [2][3]float64{onB0, onC0}
 				if sb != sc {
 					slices.Reverse(points)
+					span = [2][3]float64{onB1, onC1}
 				}
 				out = append(out, BevelPatch{Role: bv.role(axis, sb, sc), Axis: axis, Side: [2]int{sb, sc},
-					Points: points, Span: [2][3]float64{onB0, onC0}})
+					Points: points, Span: span})
 			}
 		}
 	}

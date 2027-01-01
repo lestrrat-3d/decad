@@ -11,6 +11,7 @@ import (
 	"reflect"
 
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
+	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/denotation"
 	"github.com/lestrrat-3d/decad/internal/helicalsweep"
@@ -186,7 +187,8 @@ func appendErrText(out []byte, err error) []byte {
 }
 
 // digestSkipFields lists the fields the digest leaves out. Each is a cache the
-// evaluator documents as result-neutral, or the digest's own memo. Back-pointers
+// evaluator documents as result-neutral, or the digest's own memo, or a field
+// bodyDigestSideTables states in its place. Back-pointers
 // (the Owner fields) are left out by the encoder's owner rule.
 // TestRd93c8edbb2588a5b fails on any other synchronization field in the graph.
 var digestSkipFields = map[reflect.Type][]string{
@@ -204,6 +206,8 @@ var digestSkipFields = map[reflect.Type][]string{
 	// outerEnds and holeEnds restate what the walks and their records determine.
 	reflect.TypeFor[momentinput.ProfileWalks](): {"outerEnds", "holeEnds"},
 	reflect.TypeFor[revolveangle.Sweep]():       {"Snapped"},
+	// bodyDigestSideTables states Edges for a partial bevel only, so a full one keeps its digest.
+	reflect.TypeFor[breprecord.BoxBevel](): {"Edges"},
 	// ellipses restates what the fillet bands determine, and lengths is nil on every body.
 	reflect.TypeFor[brepPayload](): {"ellipses", "lengths"},
 	// reads restates what the slabs' regions determine.
@@ -289,6 +293,7 @@ var bodyDigestEncoder = statedigest.New(statedigest.Config{
 var (
 	bodyPtrType     = reflect.TypeFor[*Body]()
 	roundingPtrType = reflect.TypeFor[*prismrecord.Rounding]()
+	boxBevelPtrType = reflect.TypeFor[*breprecord.BoxBevel]()
 )
 
 // bodyDigestSideTables returns the document records for a body handle: the
@@ -297,7 +302,16 @@ var (
 // historyProducers and the circle replays. consumers is not read: only the
 // paired and blind Cut routes read it. TestR829b8f33d20b4bb3 lists every
 // document table keyed by a body and says which this reads.
+//
+// For a box bevel short of all twelve edges it returns the edge mask, which
+// digestSkipFields leaves out of the struct.
 func bodyDigestSideTables(p reflect.Value) []reflect.Value {
+	if p.Type() == boxBevelPtrType {
+		if bv := (*breprecord.BoxBevel)(p.UnsafePointer()); !bv.Full() {
+			return []reflect.Value{reflect.ValueOf(bv.Edges)}
+		}
+		return nil
+	}
 	if p.Type() != bodyPtrType {
 		return nil
 	}

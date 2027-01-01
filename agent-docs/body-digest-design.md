@@ -41,6 +41,8 @@ interface and struct field, exported or not, except:
   from, and the digest reads `key`;
 - the function that works out a `prismrecord.Rounding` and the `sync.Once` beside it. The encoder's `Prepare` hook works the
   table out before the walk reads it, so the table a wall's `NormalAt` bound reads is in the digest;
+- `breprecord.BoxBevel.Edges` inside the record. `bodyDigestSideTables` states it for a bevel short of all twelve edges
+  alone, so a full bevel's encoding holds its box, setback and faces only;
 - back-pointers. A node struct's `Owner` field is never encoded, and a pointer to a node is encoded as its handle,
   so a node and its handle are one entry;
 - every `*topo.Document` and `*Document`, which the document settings below replace. The root document's
