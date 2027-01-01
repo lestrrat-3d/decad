@@ -27,6 +27,11 @@ type noCoarseningKey struct{}
 // identity, so its faces keep their roles, and no document record changes. The only error is ctx's.
 func rewallRefused(ctx context.Context, d *Document, op meshbool.OperationKind, a, b *Body, cfg booleanConfig,
 	out *Body) (*Body, error) {
+	// Only a faceted result can carry the refusal, and only its own payload says so without building a geometry that
+	// was put off.
+	if _, ok := ownNode(out).ReadPayload().(facetedrecord.Payload); !ok {
+		return out, nil
+	}
 	held, ok := refusedWall(a, b, out)
 	if !ok || cfg != (booleanConfig{}) || onMeshes(ctx) || !rewallable(a) || !rewallable(b) || !rewallable(out) {
 		return out, nil
