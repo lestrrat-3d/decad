@@ -171,10 +171,10 @@ func orElse[T any](ctx context.Context, run, other func(context.Context) (T, err
 	if other == nil || err == nil || !errors.Is(err, ErrUnsupported) {
 		return out, err
 	}
-	if ctx.Err() != nil {
-		return out, err
-	}
 	var zero T
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return zero, ctxErr
+	}
 	again, againErr := runOnShapes(ctx, other)
 	if againErr == nil {
 		return again, nil

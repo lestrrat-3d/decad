@@ -24,6 +24,11 @@ that cut directly from a sketch (an extrude or revolve with the cut operation).
   another and too many for one union scene are cut one at a time instead,
   where at most one of them reaches the target's outline
   (`agent-docs/prism-boolean-design.md` §10).
+- One cut of several profiles builds what a cut per profile builds: a
+  `CutExtrude` whose prism tools lie apart tries the cuts in turn on the records
+  first, and a refused united cut is retried as cuts in turn
+  (`agent-docs/prism-boolean-design.md` Part G §3 "Cut by tools in turn" and
+  "Refused united tool").
 - The result retires the target and records one `OperationCutExtrude` or
   `OperationCutRevolve` whose consumed input is the target.
 

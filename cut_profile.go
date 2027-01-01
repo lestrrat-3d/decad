@@ -24,8 +24,9 @@ import (
 // Every profile obeys Extrude's gates and Taper, and the extent resolves
 // exactly as Extrude resolves it, so a ToFace or ThroughAll stop reads live
 // bodies, target among them. Several profiles are one feature: their tools are
-// united with one another and target is cut once. Profiles whose tools touch
-// or overlap are therefore removed as one volume.
+// removed together, and profiles whose tools touch or overlap are removed as
+// one volume. Where the cut by the united tools is refused as unsupported,
+// target is cut by each tool in turn.
 //
 // target MUST be a live solid. A nil context, target or sketch, or an empty
 // or nil profile list, is ErrDegenerate. A tool that removes everything is
@@ -73,12 +74,25 @@ func (c *CutExtrudeCommand) StartOffset(d units.Value) *CutExtrudeCommand {
 //
 //go:noinline
 func (c *CutExtrudeCommand) Do(ctx context.Context) (*Body, error) {
-	return runCommand(ctx, &c.state, OperationCutExtrude, c.run)
+	var inTurn func(context.Context) (*Body, error)
+	if len(c.profiles) > 1 {
+		inTurn = c.runInTurn
+	}
+	return runCommandOr(ctx, &c.state, OperationCutExtrude, c.run, inTurn)
 }
 
 func (c *CutExtrudeCommand) run(ctx context.Context) (*Body, error) {
+	return c.cut(ctx, false)
+}
+
+// runInTurn is the command's second form (orElse): it cuts target by one tool after another.
+func (c *CutExtrudeCommand) runInTurn(ctx context.Context) (*Body, error) {
+	return c.cut(ctx, true)
+}
+
+func (c *CutExtrudeCommand) cut(ctx context.Context, inTurn bool) (*Body, error) {
 	st := extrudeSettings{taper: c.taper, taperSubject: "Taper", start: c.start}
-	return cutProfiles(ctx, OperationCutExtrude, c.target, c.s, c.profiles,
+	return cutProfiles(ctx, OperationCutExtrude, c.target, c.s, c.profiles, inTurn,
 		func(toolCtx context.Context, d *Document, p *sketch.Profile) (*Body, error) {
 			return extrudeTool(toolCtx, d, c.s, p, c.e, st)
 		})
@@ -117,22 +131,35 @@ type CutRevolveCommand struct {
 //
 //go:noinline
 func (c *CutRevolveCommand) Do(ctx context.Context) (*Body, error) {
-	return runCommand(ctx, &c.state, OperationCutRevolve, c.run)
+	var inTurn func(context.Context) (*Body, error)
+	if len(c.profiles) > 1 {
+		inTurn = c.runInTurn
+	}
+	return runCommandOr(ctx, &c.state, OperationCutRevolve, c.run, inTurn)
 }
 
 func (c *CutRevolveCommand) run(ctx context.Context) (*Body, error) {
-	return cutProfiles(ctx, OperationCutRevolve, c.target, c.s, c.profiles,
+	return c.cut(ctx, false)
+}
+
+// runInTurn is the command's second form (orElse): it cuts target by one tool after another.
+func (c *CutRevolveCommand) runInTurn(ctx context.Context) (*Body, error) {
+	return c.cut(ctx, true)
+}
+
+func (c *CutRevolveCommand) cut(ctx context.Context, inTurn bool) (*Body, error) {
+	return cutProfiles(ctx, OperationCutRevolve, c.target, c.s, c.profiles, inTurn,
 		func(toolCtx context.Context, d *Document, p *sketch.Profile) (*Body, error) {
 			return revolve(toolCtx, d, c.s, p, c.axis, c.a, false)
 		})
 }
 
 // cutProfiles builds one private tool per profile with build and cuts target
-// by their union in one commit. It stays in root because it reads the body's
+// by their union in one commit, or by each in turn where inTurn is set. It stays in root because it reads the body's
 // private document handle and owns the private tool bodies' registration and
 // removal; the cut itself is combineTools.
 func cutProfiles(ctx context.Context, kind OperationKind, target *Body, s *sketch.Sketch,
-	profiles []*sketch.Profile, build func(context.Context, *Document, *sketch.Profile) (*Body, error)) (*Body, error) {
+	profiles []*sketch.Profile, inTurn bool, build func(context.Context, *Document, *sketch.Profile) (*Body, error)) (*Body, error) {
 	if target == nil || target.n.Doc == nil {
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
@@ -167,9 +194,12 @@ func cutProfiles(ctx context.Context, kind OperationKind, target *Body, s *sketc
 			return nil, err
 		}
 	}
-	tools, merge, err := planTools(ctx, target, tools)
-	if err != nil {
-		return nil, err
+	merge := false // the tools in turn keep the order of the profiles
+	if !inTurn {
+		var err error
+		if tools, merge, err = planTools(ctx, target, tools); err != nil {
+			return nil, err
+		}
 	}
 	return combineTools(ctx, d, kind, target, meshbool.OpCut, tools, merge, nil, capture)
 }

@@ -174,6 +174,31 @@ func OrderApartTools(budget *proofbound.WorkBudget, target prismrecord.Payload,
 	return append(order, last...), true, nil
 }
 
+// ToolsApart reports whether tools lie on one plane with outer boxes strictly
+// apart, so that no two of them touch or overlap.
+func ToolsApart(budget *proofbound.WorkBudget, tools []prismrecord.Payload) (bool, error) {
+	boxes := make([]planeBox, len(tools))
+	for i, tool := range tools {
+		if tool.Frame != tools[0].Frame || tool.Xform != tools[0].Xform {
+			return false, nil
+		}
+		box, ok, err := loopBox(budget, tool.Profile.Outer)
+		if err != nil || !ok {
+			return false, err
+		}
+		for _, other := range boxes[:i] {
+			if err := budget.Step(); err != nil {
+				return false, err
+			}
+			if !boxesApart(box, other, 0) {
+				return false, nil
+			}
+		}
+		boxes[i] = box
+	}
+	return true, nil
+}
+
 // targetBox is the tool-plane box local read in target's plane, with the
 // displacement the two sections and that mapping carry.
 func targetBox(local planeBox, target, tool prismrecord.Payload, reexpress *Reexpression) (planeBox, float64) {
