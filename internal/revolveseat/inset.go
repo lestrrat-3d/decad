@@ -52,6 +52,9 @@ type Part struct {
 	// Leans says that the axis is the prism's to rounding only, as after a turn of 30 degrees. Turned and Tool then have a
 	// placement of their own, and the charge of Turned's cut ends holds at every angle about the axis, not the same at each.
 	Leans bool
+	// Blurred says that Tool itself stands only within the charge of the tool meant, as after a rounded rim blend, so no
+	// exact point reading takes it.
+	Blurred bool
 	// box holds the whole tool, by the axes of the prism's frame.
 	box [3][2]*big.Rat
 }

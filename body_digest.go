@@ -24,6 +24,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolveangle"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/statedigest"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
@@ -274,8 +275,11 @@ var digestIDFields = func() map[reflect.Type]map[string]reflect.Type {
 
 var bodyDigestEncoder = statedigest.New(statedigest.Config{
 	Skip: digestSkipFields,
-	// A revolve with no reversed arc keeps the digest it had without the field.
-	OmitZero:    map[reflect.Type][]string{reflect.TypeFor[revolveplan.Payload](): {"ArcShift", "ShiftedLines"}},
+	// A revolve with no reversed arc, and a part with no rounded tool, keep the digest they had without the field.
+	OmitZero: map[reflect.Type][]string{
+		reflect.TypeFor[revolveplan.Payload](): {"ArcShift", "ShiftedLines"},
+		reflect.TypeFor[revolveseat.Part]():    {"Blurred"},
+	},
 	IDFields:    digestIDFields,
 	RefuseTypes: digestRefuseTypes,
 	Opaque:      []reflect.Type{reflect.TypeFor[*topo.Document](), reflect.TypeFor[*Document]()},

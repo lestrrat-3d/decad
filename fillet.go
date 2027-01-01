@@ -284,13 +284,13 @@ func fillet(ctx context.Context, b *Body, sel EdgeSelector, r units.Value, o mod
 	// A rim takes a radius whose conversion to millimetres is exact.
 	var corner revolveinset.CornerBlend
 	if rDelta == 0 && !o.TangentChain {
-		corner = func(loop sectionrecord.LoopRecord, walks []survey2d.SideWalk, ci int) (*offset2d.Blend, float64, bool) {
+		corner = func(loop sectionrecord.LoopRecord, walks []survey2d.SideWalk, ci int, off float64) (*offset2d.Blend, float64, bool) {
 			// A corner that takes no blend of this size is an admission miss; the ordinary route says why.
 			blend, err := offset2d.Fillet(walks, ci, rmm, sectionaudit.Tolerance)
 			if err != nil {
 				return nil, 0, false
 			}
-			charge, ok := brepmodify.LineCornerCharge(loop, walks, ci, blend, rmm)
+			charge, ok := brepmodify.CornerCharge(loop, walks, ci, blend, rmm, off)
 			return blend, charge, ok
 		}
 	}

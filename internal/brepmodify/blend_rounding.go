@@ -174,8 +174,8 @@ func (c *cbCorner) chargeRounding(blend *offset2d.Blend, r, sizeDelta float64) b
 	arc, isArc := blend.Connector.(sectionrecord.ArcSeg)
 	if !isArc {
 		corner := [2]float64{c.leave.StartU, c.leave.StartV}
-		rhoA, okA := c.a.chamferFootResidual([2]float64{blend.FA.U, blend.FA.V}, corner, proofbound.WalkEndBoundAllow(c.arrive.EndBound), blend.CutbackA, true)
-		rhoB, okB := c.b.chamferFootResidual([2]float64{blend.FB.U, blend.FB.V}, corner, proofbound.WalkEndBoundAllow(c.leave.StartBound), blend.CutbackB, false)
+		rhoA, okA := c.a.chamferFootResidual([2]float64{blend.FA.U, blend.FA.V}, corner, proofbound.AbsSumUpper(proofbound.WalkEndBoundAllow(c.arrive.EndBound), c.cornerOff), blend.CutbackA, true)
+		rhoB, okB := c.b.chamferFootResidual([2]float64{blend.FB.U, blend.FB.V}, corner, proofbound.AbsSumUpper(proofbound.WalkEndBoundAllow(c.leave.StartBound), c.cornerOff), blend.CutbackB, false)
 		c.dfA, c.dfB = c.a.chamferFootDelta(rhoA, c.deltaJ, blend.CutbackA), c.b.chamferFootDelta(rhoB, c.deltaJ, blend.CutbackB)
 		c.dfA, c.dfB = proofbound.AbsSumUpper(c.dfA, sizeDelta), proofbound.AbsSumUpper(c.dfB, sizeDelta)
 		c.connEps = math.Max(c.dfA, c.dfB)
@@ -218,12 +218,12 @@ func (c *cbCorner) chargeRounding(blend *offset2d.Blend, r, sizeDelta float64) b
 	return okA && okB && !proofbound.IsNonFinite(c.dfA) && !proofbound.IsNonFinite(c.dfB)
 }
 
-// LineCornerCharge bounds how far the feet and the connector of blend, the fillet of radius size or the chamfer at the
-// corner where walks[ci] of loop begins, lie from the exact blend of the two straight segments there. ok is false where
-// no such bound is proven.
-func LineCornerCharge(loop sectionrecord.LoopRecord, walks []survey2d.SideWalk, ci int, blend *offset2d.Blend, size float64) (float64, bool) {
+// CornerCharge bounds how far the feet and the connector of blend, the fillet of radius size or the chamfer at the
+// corner where walks[ci] of loop begins, lie from the exact blend of the two lines or circles of loop there. off bounds
+// how far the walked corner lies from the exact one. ok is false where no such bound is proven.
+func CornerCharge(loop sectionrecord.LoopRecord, walks []survey2d.SideWalk, ci int, blend *offset2d.Blend, size, off float64) (float64, bool) {
 	n := len(walks)
-	c := &cbCorner{arrive: walks[(ci+n-1)%n], leave: walks[ci]}
+	c := &cbCorner{arrive: walks[(ci+n-1)%n], leave: walks[ci], deltaJ: off, cornerOff: off}
 	var okA, okB bool
 	c.a, okA = newCBCarrier(loop.Segments[c.arrive.Segs[len(c.arrive.Segs)-1]], c.arrive, 0)
 	c.b, okB = newCBCarrier(loop.Segments[c.leave.Segs[0]], c.leave, 0)

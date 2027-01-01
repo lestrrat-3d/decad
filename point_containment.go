@@ -69,9 +69,11 @@ func (l PointLocation) String() string {
 // while a check left to [Document.Verify] is unrun on b. Retired bodies remain
 // readable. A sheet or unsound solid is ErrNotSolid.
 func (b *Body) LocatePoint(ctx context.Context, p r3.Vec, tol units.Value) (PointLocation, error) {
-	if ctx != nil && b != nil && b.cut != nil && b.cut.exact {
+	if ctx != nil && b != nil && b.cut != nil && (b.cut.exact || b.cut.ballRim) {
 		// The operands answer a clear point. Only a point that they leave open is worth the mesh of these exact faces.
-		if at, decided, err := b.recordedPoint(ctx, p, tol); err != nil || decided {
+		// A ball pocket's record meshes the ball, so a tolerance it cannot mesh is left to the second shape too.
+		at, decided, err := b.recordedPoint(ctx, p, tol)
+		if err != nil && (!b.cut.ballRim || !errors.Is(err, ErrUnsupported)) || err == nil && decided {
 			return at, err
 		}
 		o, err := b.operandIn(ctx)
