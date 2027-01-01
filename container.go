@@ -163,7 +163,8 @@ func (c *Container) NewUniqueChild(name string) (*Container, error) {
 // A container that holds one of those is ErrContainerNotEmpty, and the message
 // says what it holds. Remove empties nothing itself: move bodies, sketches and
 // planes with AddBody, AddSketch and AddPlane, and remove child containers first.
-// A nil c, the root and a copy of a Container value are ErrDegenerate, and a
+// A nil c, the root and a container outside the document's tree (a copy of a
+// Container value, or a child made on such a copy) are ErrDegenerate, and a
 // container already removed is ErrRemovedContainer. A refused call changes nothing.
 //
 // A removed container still answers Name, Path and Parent as it did, and its
@@ -185,10 +186,8 @@ func (c *Container) Remove() error {
 	if err := c.requirePresentLocked(); err != nil {
 		return err
 	}
-	// A copied Container value is no child of its parent: removing it would
-	// report success and leave the original in the tree.
-	if !slices.Contains(c.parent.children, c) {
-		return fmt.Errorf(`%w: %q is not a container of the document but a copy of one`, ErrDegenerate, c.pathLocked())
+	if !c.inTreeLocked() {
+		return fmt.Errorf(`%w: %q is not in the document's container tree`, ErrDegenerate, c.pathLocked())
 	}
 	bodies := 0
 	for _, b := range d.n.LiveSet {
@@ -203,6 +202,20 @@ func (c *Container) Remove() error {
 	c.parent.children = slices.DeleteFunc(c.parent.children, func(x *Container) bool { return x == c })
 	c.removed = true
 	return nil
+}
+
+// inTreeLocked reports whether every link from c up to the document's root is
+// a registered one. A copied Container value is no child of its parent, and a
+// child made on a copied root hangs from a root the document does not hold.
+// The caller holds LiveMu.
+func (c *Container) inTreeLocked() bool {
+	at := c
+	for ; at.parent != nil; at = at.parent {
+		if !slices.Contains(at.parent.children, at) {
+			return false
+		}
+	}
+	return at == c.doc.rootLocked()
 }
 
 // requirePresentLocked refuses a removed container. The caller holds LiveMu.

@@ -59,7 +59,7 @@ first.
 |---|---|
 | `c` holds a child container, sketch, plane or live body | `ErrContainerNotEmpty`, naming the path and the four counts |
 | `c` was already removed | `ErrRemovedContainer` |
-| `c` is nil, the root, or a copy of a `Container` value rather than the document's own | `ErrDegenerate` |
+| `c` is nil, the root, or not in the document's tree: a copy of a `Container` value, or a child made on such a copy | `ErrDegenerate` |
 | steps are running (`RunSteps`) | `ErrStepScope` |
 
 A refused call changes nothing. A removed container keeps answering `Name`, `Path` and `Parent`, and
