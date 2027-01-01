@@ -3,6 +3,7 @@ package prismcells
 import (
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
@@ -21,6 +22,10 @@ type WallShift struct {
 // say how far each of their walls lies from the one it denotes. The returned distance is at least every shift. ok is false, and the caller misses, where the cells read from the held walls are not proven to be
 // those of the denoted ones up to that distance.
 //
+// sameWalls reports that the result's walls are also the denoted result's. It is false where a shifted wall meets at a
+// vertex where walls on three or more carriers end: the denoted ones need not pass through one point there, and a face
+// no recorded wall stands for can lie between them, within the distance.
+//
 // Both loops lie on one side of the axis, so no point beyond a wall on it belongs to either operand, and such a wall
 // bounds nothing there. What the other operand does beside it is the other operand's own corner, which its shift already
 // bounds. Of the remaining walls it reads every pair, one of each operand, of which at least one is shifted. Let d be the sum of their shifts.
@@ -35,7 +40,7 @@ type WallShift struct {
 // lies within the charge of the result's boundary. Away from it nothing would state such a cell, as where an empty
 // result has a touch.
 func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles, selected []*sketch.Profile,
-	a, b momentinput.LoopRecord, shiftsA, shiftsB []WallShift) (float64, bool, error) {
+	a, b momentinput.LoopRecord, shiftsA, shiftsB []WallShift) (moved float64, sameWalls, ok bool, err error) {
 	shift := func(o Origin) WallShift {
 		shifts := shiftsA
 		if o.IsB {
@@ -46,14 +51,13 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 		}
 		return shifts[o.Segment]
 	}
-	moved := 0.0
 	for _, shifts := range [2][]WallShift{shiftsA, shiftsB} {
 		for _, s := range shifts {
 			moved = max(moved, s.By)
 		}
 	}
 	if moved == 0 {
-		return 0, true, nil
+		return 0, true, true, nil
 	}
 	// displaced is the two walls' displacements, both zero for a pair that needs no reading. A wall that only its walk
 	// displaced is charged by ChargeCrossings. Beside a shifted one it adds to the sum.
@@ -72,7 +76,7 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 	}
 	coincident, ok, err := crossOperandEdges(budget, tags, profiles)
 	if err != nil || !ok {
-		return 0, false, err
+		return 0, false, false, err
 	}
 	pairOf := func(x, y Origin) [2]int {
 		if x.IsB {
@@ -92,23 +96,23 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 		joined[pairOf(x, y)] = true
 	}
 	if ok, err := spans.OnBoundary(budget, selected); err != nil || !ok {
-		return 0, false, err
+		return 0, false, false, err
 	}
 
 	vertices, ok, err := arrangedVertices(budget, profiles)
 	if err != nil || !ok {
-		return 0, false, err
+		return 0, false, false, err
 	}
 	boundary, err := boundaryVertices(budget, selected)
 	if err != nil {
-		return 0, false, err
+		return 0, false, false, err
 	}
 	met := map[[2]int][]meeting{}
 	for at, ends := range vertices {
 		for i := range ends {
 			for j := i + 1; j < len(ends); j++ {
 				if err := budget.Step(); err != nil {
-					return 0, false, err
+					return 0, false, false, err
 				}
 				p, q := ends[i], ends[j]
 				if p.edge.Entity == q.edge.Entity || coincident.JoinedAt(p.edge.Entity, q.edge.Entity, at) || recordedCorner(tags, p, q) {
@@ -117,7 +121,7 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 				x, okX := tags[p.edge.Entity]
 				y, okY := tags[q.edge.Entity]
 				if !okX || !okY {
-					return 0, false, nil
+					return 0, false, false, nil
 				}
 				dx, dy := displaced(x, y)
 				if dx == 0 && dy == 0 {
@@ -125,7 +129,7 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 				}
 				m, ok := meetingOf(p, q, dx, dy)
 				if !ok || !boundary[at] {
-					return 0, false, nil
+					return 0, false, false, nil
 				}
 				moved = max(moved, m.charge)
 				if x.IsB != y.IsB {
@@ -138,7 +142,7 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 	for i, wallA := range a.Segments {
 		for j, wallB := range b.Segments {
 			if err := budget.Step(); err != nil {
-				return 0, false, err
+				return 0, false, false, err
 			}
 			dx, dy := displaced(Origin{Hole: -1, Segment: i}, Origin{IsB: true, Hole: -1, Segment: j})
 			if dx == 0 && dy == 0 {
@@ -156,11 +160,54 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 				apart = wallsApart(wallA, wallB, sum)
 			}
 			if !apart {
-				return 0, false, nil
+				return 0, false, false, nil
 			}
 		}
 	}
-	return moved, true, nil
+	return moved, !crowdedVertex(vertices, tags, shift), true, nil
+}
+
+// crowdedVertex reports a vertex with a shifted wall where walls on three or more carriers end. A wall on the axis
+// bounds nothing here.
+func crowdedVertex(vertices map[[2]float64][]vertexEnd, tags map[sketch.Entity]Origin, shift func(Origin) WallShift) bool {
+	for _, ends := range vertices {
+		shifted := false
+		var walls []momentinput.CurveSegment
+		for _, e := range ends {
+			wall := shift(tags[e.edge.Entity])
+			if wall.Axis {
+				continue
+			}
+			shifted = shifted || wall.By != 0
+			if !slices.ContainsFunc(walls, func(w momentinput.CurveSegment) bool { return sameCarrier(w, e.seg) }) {
+				walls = append(walls, e.seg)
+			}
+		}
+		if shifted && len(walls) >= 3 {
+			return true
+		}
+	}
+	return false
+}
+
+// sameCarrier reports that a and b lie on one line or one circle, read exactly. A segment with no carrier matches none.
+func sameCarrier(a, b momentinput.CurveSegment) bool {
+	x, errX := carrierOf(a)
+	y, errY := carrierOf(b)
+	if errX != nil || errY != nil || x.line != y.line {
+		return false
+	}
+	if !x.line {
+		return x.cu.Cmp(y.cu) == 0 && x.cv.Cmp(y.cv) == 0 && x.r2.Cmp(y.r2) == 0
+	}
+	first, okA := a.(LineSeg)
+	second, okB := b.(LineSeg)
+	if !okA || !okB || ratCross([2]*big.Rat{x.du, x.dv}, [2]*big.Rat{y.du, y.dv}).Sign() != 0 {
+		return false
+	}
+	at, ok := floatRats(first.Start.U, first.Start.V, second.Start.U, second.Start.V)
+	return ok && ratCross([2]*big.Rat{x.du, x.dv},
+		[2]*big.Rat{new(big.Rat).Sub(at[2], at[0]), new(big.Rat).Sub(at[3], at[1])}).Sign() == 0
 }
 
 // plus is the sum of two displacements, rounded up, and exactly the other where one is zero.

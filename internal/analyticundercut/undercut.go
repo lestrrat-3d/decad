@@ -116,13 +116,13 @@ func Prism(b *topo.Body, pp prismrecord.Payload, pull r3.Vec, allow float64) ver
 // decided from the recorded meridian, in exact numbers (alongAxis). The pull may
 // turn by up to turn, as Prism's by allow.
 func Revolve(b *topo.Body, rp revolveplan.Payload, pull r3.Vec, turn float64) verifypublish.UndercutSurvey[*topo.Face] {
-	if rp.SectionDelta != 0 || rp.ShiftedLines {
+	if rp.SectionDelta != 0 || !rp.ShiftIsRadial() {
 		// The survey reads the recorded meridian's own tangents as exact, and a
 		// displaced meridian's tangents only sit within its displacement of the
 		// denoted ones: a planar wall recorded off a rounded miter tilts by an
 		// ulp and would list as an undercut. Undecided, which reads Suspect
-		// (agent-docs/surface-intersection-design.md §7.2). A shifted arc alone is read: it keeps its centre and every line
-		// its own line, so only the directions to its ends move, and the walks carry that.
+		// (agent-docs/surface-intersection-design.md §7.2). A radial shift alone is read: every arc keeps its centre and every
+		// line its own line, so only the directions to its ends move, and the walks carry that.
 		return outcome{}
 	}
 	p, ok := pull.Normalize()
