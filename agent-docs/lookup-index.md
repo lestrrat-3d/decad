@@ -183,6 +183,7 @@ Internal packages:
 
 Internal packages:
 - `clearance/`: Clearance geometry
+- `clearance/contactpoint/`: Exact point shared by two carrier faces
 - `clearance/curvecells/`: Face-edge and edge-edge cells
 - `clearance/facepair/`: Face-pair cells
 - `clearance/ruling/`: Exact cylinder ruling certificates

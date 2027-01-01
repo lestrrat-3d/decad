@@ -952,6 +952,27 @@ end-angle displacement places only seams and witnesses on its complete
 surface of revolution and moves no carrier, so it does not refuse the
 certificate. Every other displacement term still does.
 
+### 6.1 A gap of zero from one shared point
+
+Where another proof has already found a pair's interiors apart (box separation, §2 of the interference design, a
+proven-empty Cut or intersection) and no route measured the asked gap, the two bodies are zero apart exactly when
+they share one point. This rule does not call the pair touching in the §6 sense and gives no contact set, so it
+needs no opposed normals and no separating plane. `internal/clearance/contactpoint` proves such a point between two
+carrier faces: two exactly coplanar plane trims with positive-area overlap; a plane along a cylinder's axis at
+exactly its radius, or at exactly the radius from a complete sphere's center; two complete spheres, or two cylinders
+on parallel axes, whose circles touch exactly or are one circle. `pairkernel.SharedPoint` also takes a point of a
+turned solid that its record states exactly (an end of a whole meridian line on the axis, `contactround.AxisPoints`)
+on a plane face.
+
+Every surface equation is read in exact numbers, and no point is accepted because it is close. A point of a plane
+trim or of an angular window counts only when it is inside by more than the kernel's margin. A prism cylinder's axial
+window is the rounded difference of its two levels, so a point counts only inside it by more than the same margin, and
+two coaxial cylinders need an overlap longer than it; ends that only meet prove nothing. A cylinder or sphere whose
+radius carries a bound (`CFace.RadiusBound`: a rounded arc radius, or a placement that is not an exact isometry,
+`proofbound.PlacementDefect`) is refused. Faces are read from a body only where `bodyGeom.carrierDelta` is zero and no wall is moved. A body whose record is one complete ball is
+read from the record (`contactround.SphereAtPose`), so the rounding of its revolve carrier does not apply to it. A
+pair with no proven point keeps `DiagUndecidedClearance`.
+
 ## 7. Feeding the report
 
 **The kernel serves two callers, and only one of them is opt-in.** The
