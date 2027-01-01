@@ -187,17 +187,19 @@ func orElse[T any](ctx context.Context, run, other func(context.Context) (T, err
 
 // spareIn is the shape an operation under ctx reads of b, a body with a recipe: the private handle of the mesh in a run on
 // meshes, and b itself otherwise or where the recipe is refused. Only the caller gets the mesh, so every other reader of b
-// still sees the record. It returns only a context error.
+// still sees the record. It returns only a context error. Every refusal of a torus cavity's record is read again on the
+// mesh, as one of a body whose Booleans read its mesh is: only the mesh finds a body inside the void apart from it.
 func (b *Body) spareIn(ctx context.Context) (*Body, error) {
+	again := b.spare.booleans || torusCavity(b)
 	if !onMeshes(ctx) {
 		topo.MarkMeshRecipe(ctx)
-		if b.spare.booleans {
+		if again {
 			topo.MarkBooleanRecipe(ctx)
 		}
 		return b, nil
 	}
 	r, ok := ctx.Value(facesRunKey{}).(*facesRun)
-	if ok && b.spare.booleans {
+	if ok && again {
 		r.today.Store(true)
 	}
 	if ok && cutshape.Pocket(ownNode(b)) {

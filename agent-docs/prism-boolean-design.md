@@ -10297,9 +10297,14 @@ refuses the record read that mesh, and pay for it then.
 Two kinds of cavity also read the pair's mesh for the faceted floor proof (`meshReadCavity`): a torus cavity in a
 cylinder, and a prism cavity in a revolve whose sweep was snapped to one turn. For them `SectionOutline` reads its local
 and late bounds on that mesh's record, and a `ContactPair`, sweep or `ProvePairSeparated` query that the record leaves
-undecided runs the mesh's checks and asks again on the mesh. The answer names the record: each face, edge and vertex
-that a manifold, a sweep's event or its contact track names becomes its mate on the record (`cutshape.Names`). An
-answer that names a part without a mate is not taken.
+undecided runs the mesh's checks and asks again on the mesh. The answer names the body, and each face, edge and vertex
+that a manifold, a sweep's event or its contact track names becomes its mate on the record (`cutshape.Names`). A part
+without a proven mate keeps the mesh's own name. The one vertex of a full rim is such a part where the two shapes put it
+at different places: that vertex is then none of `Body.Edges()`'s ends, and its position is the mesh's.
+For a torus cavity the mesh answers every `ContactPair` and sweep, decided or not (`meshAnswer`), so a contact at a rim
+names the mesh's vertex. The record answers only where the mesh is refused or fails a check. `IntersectionVolume` reads
+a torus cavity as the mesh too, so a body inside the void is found apart from it. A command that the record refuses runs
+again on the mesh, and the mesh's refusal then stands (`Body.spareIn`): `Intersect` with such a body is `BooleanEmpty`.
 
 `Verify` reads the record of these two kinds and leaves the mesh's own checks unrun. It marks the mesh as asked for, so
 the first reader that needs the mesh runs those checks and can state what they prove: `bodywire.WriteDisplay` writes

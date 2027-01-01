@@ -258,6 +258,30 @@ func meshPair(ctx context.Context, a, b *Body) (*topo.Body, *topo.Body, bool, er
 	return nodes[0], nodes[1], found, nil
 }
 
+// meshAnswer asks a contact or sweep query on the record of a cavity and on its mesh Boolean (meshPair). For a torus
+// cavity (always) the mesh's answer is the one: a contact at a full rim names the rim's one vertex, which the record can
+// put at another place than the mesh. For any other the mesh is asked where the record leaves the query undecided.
+// onMesh gives nil where there is no mesh to ask, and the record then answers.
+func meshAnswer[R any](always bool, onMesh, onRecord func() (*R, error), undecided func(*R) bool) (*R, error) {
+	if always {
+		if found, err := onMesh(); err != nil || found != nil {
+			return found, err
+		}
+	}
+	found, err := onRecord()
+	if err != nil || always || !undecided(found) {
+		return found, err
+	}
+	again, err := onMesh()
+	if err != nil {
+		return nil, err
+	}
+	if again == nil || undecided(again) {
+		return found, nil
+	}
+	return again, nil
+}
+
 // contactNodes is ContactPair's answer in node form: the sweeps read it
 // directly, and ContactPair lifts it to the public handles. It keeps the
 // recent reports a is the first operand of, and returns a copy of each. static
@@ -311,26 +335,22 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 	if report, ok := a.pairReports.Load(key); ok {
 		return cloneNodeContactReport(report), nil
 	}
-	found, err := contactpair.Classify(ctx, verifyAllMesher{}, nodeA, nodeB, poseA, poseB, req)
-	if err != nil {
-		return nil, err
-	}
-	if found.Relation == ContactUndecided {
+	onMesh := func() (*nodeContactReport, error) {
 		meshA, meshB, ok, err := meshPair(ctx, a, b)
+		if err != nil || !ok {
+			return nil, err
+		}
+		again, err := contactpair.Classify(ctx, verifyAllMesher{}, meshA, meshB, poseA, poseB, req)
 		if err != nil {
 			return nil, err
 		}
-		if ok {
-			again, err := contactpair.Classify(ctx, verifyAllMesher{}, meshA, meshB, poseA, poseB, req)
-			if err != nil {
-				return nil, err
-			}
-			var lost bool
-			own := cutshape.NewNames([2]*topo.Body{meshA, nodeA}, [2]*topo.Body{meshB, nodeB}).Lift(&lost)
-			if again = own.Report(again); again.Relation != ContactUndecided && !lost {
-				found = again
-			}
-		}
+		return cutshape.NewNames([2]*topo.Body{meshA, nodeA}, [2]*topo.Body{meshB, nodeB}).Lift().Report(again), nil
+	}
+	found, err := meshAnswer(torusCavity(a) || torusCavity(b), onMesh, func() (*nodeContactReport, error) {
+		return contactpair.Classify(ctx, verifyAllMesher{}, nodeA, nodeB, poseA, poseB, req)
+	}, func(r *nodeContactReport) bool { return r.Relation == ContactUndecided })
+	if err != nil {
+		return nil, err
 	}
 	a.pairReports.Store(key, found, pairReportMemoCap)
 	return cloneNodeContactReport(found), nil
@@ -399,6 +419,15 @@ func meshReadCavity(b *Body) bool {
 		return false
 	}
 	outer, turned := record.Outer.Record.(revolveplan.Payload)
+	return turned && outer.Den.Snapped || torusCavity(b)
+}
+
+// torusCavity reports whether b is the record of a solid that holds a ring torus.
+func torusCavity(b *Body) bool {
+	record, ok := ownNode(b).ReadPayload().(cavityrecord.Payload)
+	if !ok {
+		return false
+	}
 	_, torus := record.Void.Record.(revolveplan.Payload)
-	return torus || turned && outer.Den.Snapped
+	return torus
 }

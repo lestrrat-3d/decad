@@ -210,30 +210,29 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 		},
 		Mesher: verifyAllMesher{},
 	}
-	found := sweeprun.NewReport(nodeA, nodeB, pathA, pathB, req)
-	result, err := sweeprun.Pair(ctx, hooks, nodeA, nodeB, pa, pb, req, resolution, found)
-	if err == nil && result.Outcome == SweepUndecided {
-		// The facets of a cavity record's mesh Boolean can decide what the record leaves open, as meshPair's do for one
-		// pose. Every contact of this second sweep is that mesh's own, and the finished report names the record.
+	type nodeSweep = report.SweepReportOf[*topo.Body, *topo.Face, *topo.Edge, *topo.Vertex, *sweepproof.Proof]
+	// A sweep asks a cavity's mesh Boolean as contactNodes does (meshAnswer). Every contact of a sweep on
+	// that mesh is the mesh's own, and the finished report names the record.
+	onMesh := func() (*nodeSweep, error) {
 		meshA, meshB, ok, err := meshPair(ctx, a, b)
+		if err != nil || !ok {
+			return nil, err
+		}
+		onFacets := hooks
+		onFacets.Contact = func(ctx context.Context, poseA, poseB r3.Transform, request ContactRequest) (*nodeContactReport, error) {
+			return contactpair.Classify(ctx, verifyAllMesher{}, meshA, meshB, poseA, poseB, request)
+		}
+		again, err := sweeprun.Pair(ctx, onFacets, meshA, meshB, pa, pb, req, resolution,
+			sweeprun.NewReport(meshA, meshB, pathA, pathB, req))
 		if err != nil {
 			return nil, err
 		}
-		if ok {
-			hooks.Contact = func(ctx context.Context, poseA, poseB r3.Transform, request ContactRequest) (*nodeContactReport, error) {
-				return contactpair.Classify(ctx, verifyAllMesher{}, meshA, meshB, poseA, poseB, request)
-			}
-			again, err := sweeprun.Pair(ctx, hooks, meshA, meshB, pa, pb, req, resolution,
-				sweeprun.NewReport(meshA, meshB, pathA, pathB, req))
-			if err != nil {
-				return nil, err
-			}
-			var lost bool
-			own := cutshape.NewNames([2]*topo.Body{meshA, nodeA}, [2]*topo.Body{meshB, nodeB}).Lift(&lost)
-			if again = report.LiftSweepReport(seal.Key{}, again, &own); again.Outcome != SweepUndecided && !lost {
-				result = again
-			}
-		}
+		own := cutshape.NewNames([2]*topo.Body{meshA, nodeA}, [2]*topo.Body{meshB, nodeB}).Lift()
+		return report.LiftSweepReport(seal.Key{}, again, &own), nil
 	}
+	result, err := meshAnswer(torusCavity(a) || torusCavity(b), onMesh, func() (*nodeSweep, error) {
+		return sweeprun.Pair(ctx, hooks, nodeA, nodeB, pa, pb, req, resolution,
+			sweeprun.NewReport(nodeA, nodeB, pathA, pathB, req))
+	}, func(r *nodeSweep) bool { return r.Outcome == SweepUndecided })
 	return report.LiftSweepReport(seal.Key{}, result, &handleLift), err
 }
