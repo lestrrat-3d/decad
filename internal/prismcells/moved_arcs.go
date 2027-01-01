@@ -146,16 +146,16 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 			}
 			sum := plus(dx, dy)
 			pair := [2]int{i, j}
-			clear := false
+			apart := false
 			switch {
 			case joined[pair]:
-				clear = len(met[pair]) == 0 && endsApart(wallA, wallB, sum)
+				apart = len(met[pair]) == 0 && endsApart(wallA, wallB, sum)
 			case len(met[pair]) > 0:
-				clear = otherCrossing(wallA, wallB, met[pair], sum)
+				apart = otherCrossing(wallA, wallB, met[pair], sum)
 			default:
-				clear = wallsApart(wallA, wallB, sum)
+				apart = wallsApart(wallA, wallB, sum)
 			}
-			if !clear {
+			if !apart {
 				return 0, false, nil
 			}
 		}
