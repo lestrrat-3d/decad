@@ -246,6 +246,10 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		a, b = left, right
 		body, ok, err = holedUnion(ctx, env, a, b, hooks)
 	}
+	if err == nil && !ok && op == meshbool.OpUnion {
+		a, b = left, right
+		body, ok, err = enclosingUnion(ctx, env, a, b, hooks)
+	}
 	if err != nil || !ok || body == nil {
 		return body, ok, err
 	}
@@ -274,6 +278,31 @@ func holedUnion(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks)
 		return nil, false, err
 	}
 	*hooks.Partial = true
+	return body, true, nil
+}
+
+// enclosingUnion joins a trimmed section to a disc that strictly holds it (prism-boolean-design Part G §3 "Section
+// strictly inside a disc"). It runs after every other route, and keeps the mesh Boolean's result, which every later mesh
+// Boolean and every operation that cannot read the record takes, so Ordinary leaves the pair to the mesh path.
+func enclosingUnion(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || hooks.MatchingFaces || hooks.Partial == nil {
+		return nil, false, nil
+	}
+	payload, ok, err := prismboolean.TryEnclosingUnion(ctx, a.Payload, b.Payload)
+	if err != nil || !ok {
+		if errors.Is(err, decaderr.ErrUnsupported) {
+			err = nil // the mesh route answers or refuses
+		}
+		return nil, false, err
+	}
+	body, err := prismboolean.AnalyticBody(ctx, env, payload)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, false, ctxErr
+	}
+	if err != nil {
+		return nil, false, nil //nolint:nilerr // a refused build is a miss: the mesh route answers or refuses
+	}
+	*hooks.Partial, *hooks.FinerMesh = true, true
 	return body, true, nil
 }
 

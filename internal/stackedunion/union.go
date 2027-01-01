@@ -94,7 +94,22 @@ func (o Operand) view(region profileRecord) prismPayload {
 func Join(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
 	reexpress *prismReexpression, levels []stackedrecord.UnionLevel, shift *big.Rat,
 	brepOnly bool) (topo.Payload, bool, error) {
+	return newUnionState(budget, va, vb, reexpress).join(ctx, levels, shift, brepOnly)
+}
+
+// JoinEnclosing is Join that also reads a disc strictly holding the other
+// section as their union (Enclosed).
+func JoinEnclosing(ctx context.Context, budget *proofbound.WorkBudget, va, vb Operand,
+	reexpress *prismReexpression, levels []stackedrecord.UnionLevel, shift *big.Rat,
+	brepOnly bool) (topo.Payload, bool, error) {
 	st := newUnionState(budget, va, vb, reexpress)
+	st.enclose = true
+	return st.join(ctx, levels, shift, brepOnly)
+}
+
+func (st *stackedUnionState) join(ctx context.Context, levels []stackedrecord.UnionLevel, shift *big.Rat,
+	brepOnly bool) (topo.Payload, bool, error) {
+	va, vb := st.va, st.vb
 	reach, ok := unionReach(va, vb, levels, shift)
 	if !ok {
 		return nil, false, nil
@@ -228,6 +243,13 @@ type stackedUnionState struct {
 	walkInterface float64
 	cutDelta      float64
 	crossing      float64
+	// enclose reads a disc that strictly holds the other section as their union (Enclosed).
+	enclose bool
+}
+
+// exactPair reports operands without section displacement, which readInscribed's proof at no clearance needs.
+func (st *stackedUnionState) exactPair() bool {
+	return st.va.Proxy.SectionDelta == 0 && st.vb.Proxy.SectionDelta == 0
 }
 
 // view is the prism a private scene reads for a reference: the region under
@@ -295,7 +317,7 @@ func (st *stackedUnionState) slabRegion(ctx context.Context, ia, ib int) (profil
 			return ra, true, nil
 		}
 	}
-	if st.reexpress.Identity {
+	if st.reexpress.Identity && st.exactPair() {
 		// A section inscribed in its disc: the disc is the union, read from
 		// the records (readInscribed).
 		if _, ok, err := readInscribed(st.budget, ra, rb); err != nil || ok {
@@ -305,9 +327,20 @@ func (st *stackedUnionState) slabRegion(ctx context.Context, ia, ib int) (profil
 			return rb, ok, err
 		}
 	}
-	// No scene rebuilds a trimmed circular segment.
+	// No scene rebuilds a trimmed circular segment. A disc that encloses the
+	// other section is the union without one.
 	if trimmed, err := st.trimmedOperands(ra, rb); err != nil || trimmed {
-		return profileRecord{}, false, err
+		if err != nil {
+			return profileRecord{}, false, err
+		}
+		first, ok, err := st.enclosing(ra, rb)
+		switch {
+		case err != nil || !ok:
+			return profileRecord{}, false, err
+		case first:
+			return ra, true, nil
+		}
+		return rb, true, nil
 	}
 	pa, pb := st.va.view(ra), st.vb.view(rb)
 	m, err := st.scene(ctx, stackedUnionRegionRef{slab: ia}, stackedUnionRegionRef{isB: true, slab: ib})
@@ -418,10 +451,29 @@ func (st *stackedUnionState) interfaceOf(ctx context.Context, lower, upper profi
 		}
 		return stackedrecord.Interface{LowerExposed: none, UpperExposed: append([]profileRecord{}, none...)}, true, nil
 	}
-	// A step between a trimmed circular section and another is the brep
-	// build's: no scene rebuilds the trimmed segment.
+	// No scene rebuilds a trimmed segment. A disc that encloses the other
+	// section exposes itself with that section as a hole, read from the
+	// records; every other step beside a trimmed segment is the brep build's.
 	if trimmed, err := st.trimmedOperands(lower, upper); err != nil || trimmed {
-		return stackedrecord.Interface{}, false, err
+		if err != nil {
+			return stackedrecord.Interface{}, false, err
+		}
+		lowerDisc, ok, err := st.enclosing(lower, upper)
+		if err != nil || !ok {
+			return stackedrecord.Interface{}, false, err
+		}
+		wider, narrower := lower, upper
+		if !lowerDisc {
+			wider, narrower = upper, lower
+		}
+		exposed, err := stackedrecord.UnionExposed(ctx, wider, narrower)
+		if err != nil {
+			return stackedrecord.Interface{}, false, err
+		}
+		if lowerDisc {
+			return stackedrecord.Interface{LowerExposed: exposed}, true, nil
+		}
+		return stackedrecord.Interface{UpperExposed: exposed}, true, nil
 	}
 	var m Nesting
 	aWider, circles := circlesApart(lower, upper)

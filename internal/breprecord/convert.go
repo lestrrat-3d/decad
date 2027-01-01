@@ -481,9 +481,13 @@ func RequireExactSection(bp Payload, op string) error {
 	if delta == 0 {
 		return nil
 	}
+	carried := fmt.Sprintf("carry a proven section displacement of %g mm from the ones its construction denotes", delta)
+	if math.IsInf(delta, 1) {
+		carried = "have no proven bound on their distance from the ones its construction denotes"
+	}
 	return fmt.Errorf(
-		`%w: this evaluator %s a brep or stacked receiver whose recorded faces are the faces it denotes only; this body's faces carry a proven section displacement of %g mm from the ones its construction denotes (brep-modify SB1)`,
-		decaderr.ErrUnsupported, op, delta,
+		`%w: this evaluator %s a brep or stacked receiver whose recorded faces are the faces it denotes only; this body's faces %s (brep-modify SB1)`,
+		decaderr.ErrUnsupported, op, carried,
 	)
 }
 

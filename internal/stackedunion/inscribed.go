@@ -12,7 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 )
 
-// This file reads a section inscribed in a disc: a hole-free region of lines and of ranges of the disc's own circle,
+// This file reads a section strictly inside a disc (Enclosed), and a section inscribed in a disc: a hole-free region of lines and of ranges of the disc's own circle,
 // such as a round shaft with grooves against the plain shaft (agent-docs/prism-boolean-design.md Part G §3 "Grooved
 // section on its disc"). Its union with the disc is the disc, and the disc's exposed material is read off the two
 // records, so no arrangement ever rebuilds a trimmed circular segment.
@@ -191,14 +191,10 @@ func linesInside(circle sectionrecord.CircleSeg, runs []arcRun) bool {
 	}
 	square := new(big.Rat).Mul(r, r)
 	inside := func(line sectionrecord.LineSeg, t float64) bool {
-		at := proof.FloatRat(t)
-		su, sv := proof.FloatRat(line.Start.U), proof.FloatRat(line.Start.V)
-		eu, ev := proof.FloatRat(line.End.U), proof.FloatRat(line.End.V)
-		if at == nil || su == nil || sv == nil || eu == nil || ev == nil {
+		u, v, ok := linePoint(line, t)
+		if !ok {
 			return false
 		}
-		u := new(big.Rat).Add(su, new(big.Rat).Mul(at, new(big.Rat).Sub(eu, su)))
-		v := new(big.Rat).Add(sv, new(big.Rat).Mul(at, new(big.Rat).Sub(ev, sv)))
 		u.Sub(u, cu)
 		v.Sub(v, cv)
 		return u.Add(u.Mul(u, u), v.Mul(v, v)).Cmp(square) < 0
@@ -213,6 +209,83 @@ func linesInside(circle sectionrecord.CircleSeg, runs []arcRun) bool {
 	return true
 }
 
+// Enclosed reports whether section lies strictly inside disc by more than margin, which the caller states as the sum of
+// the two regions' section displacements, both recorded in one frame. disc is one whole counter-clockwise circle without
+// holes; section is a hole-free region of lines and circle ranges, such as a shaft with a flat beside a wider collar. A
+// circle range is held by its whole circle, and a line by its two ends, since the disc is convex. The disc is then the
+// union of the two, its wall is clear of the section's, and no arrangement has to read either record. Exact fractions;
+// each segment charges budget one step. false proves nothing.
+func Enclosed(budget *proofbound.WorkBudget, disc, section profileRecord, margin float64) (bool, error) {
+	circle, ok := wholeDisc(disc)
+	if !ok || len(section.Holes) != 0 || len(section.Outer.Segments) == 0 {
+		return false, nil
+	}
+	cu, cv := proof.FloatRat(circle.Center.U), proof.FloatRat(circle.Center.V)
+	reach, slack := proof.FloatRat(circle.Radius.Base()), proof.FloatRat(margin)
+	if cu == nil || cv == nil || reach == nil || slack == nil {
+		return false, nil
+	}
+	reach.Sub(reach, slack)
+	// within reports whether (u, v) lies strictly closer to the disc's centre than limit.
+	within := func(u, v, limit *big.Rat) bool {
+		if u == nil || v == nil || limit.Sign() <= 0 {
+			return false
+		}
+		du, dv := new(big.Rat).Sub(u, cu), new(big.Rat).Sub(v, cv)
+		du.Add(du.Mul(du, du), dv.Mul(dv, dv))
+		return du.Cmp(new(big.Rat).Mul(limit, limit)) < 0
+	}
+	for _, segment := range section.Outer.Segments {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
+		switch s := segment.(type) {
+		case sectionrecord.CircleSeg:
+			radius := proof.FloatRat(s.Radius.Base())
+			if radius == nil ||
+				!within(proof.FloatRat(s.Center.U), proof.FloatRat(s.Center.V), new(big.Rat).Sub(reach, radius)) {
+				return false, nil
+			}
+		case sectionrecord.LineSeg:
+			for _, t := range []float64{s.TStart, s.TEnd} {
+				u, v, ok := linePoint(s, t)
+				if !ok || !within(u, v, reach) {
+					return false, nil
+				}
+			}
+		default:
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// linePoint is the exact point of line at parameter t.
+func linePoint(line sectionrecord.LineSeg, t float64) (*big.Rat, *big.Rat, bool) {
+	at := proof.FloatRat(t)
+	su, sv := proof.FloatRat(line.Start.U), proof.FloatRat(line.Start.V)
+	eu, ev := proof.FloatRat(line.End.U), proof.FloatRat(line.End.V)
+	if at == nil || su == nil || sv == nil || eu == nil || ev == nil {
+		return nil, nil, false
+	}
+	u := new(big.Rat).Add(su, new(big.Rat).Mul(at, new(big.Rat).Sub(eu, su)))
+	v := new(big.Rat).Add(sv, new(big.Rat).Mul(at, new(big.Rat).Sub(ev, sv)))
+	return u, v, true
+}
+
+// enclosing picks the disc of two regions of one frame where it encloses the other (Enclosed). first says x is the disc.
+func (st *stackedUnionState) enclosing(x, y profileRecord) (first, ok bool, err error) {
+	if !st.enclose || !st.reexpress.Identity {
+		return false, false, nil
+	}
+	margin := proofbound.AbsSumUpper(st.va.Proxy.SectionDelta, st.vb.Proxy.SectionDelta)
+	if ok, err := Enclosed(st.budget, x, y, margin); err != nil || ok {
+		return true, ok, err
+	}
+	ok, err = Enclosed(st.budget, y, x, margin)
+	return false, ok, err
+}
+
 // Inscribed reports whether section lies inside disc as readInscribed proves it.
 func Inscribed(budget *proofbound.WorkBudget, disc, section profileRecord) (bool, error) {
 	_, ok, err := readInscribed(budget, disc, section)
@@ -224,7 +297,7 @@ func Inscribed(budget *proofbound.WorkBudget, disc, section profileRecord) (bool
 // it. A disc beside two sections that split it differently is a miss. b.slabs keeps the recorded regions.
 func (b *ubBuild) drawInscribed() ([][]profileRecord, error) {
 	drawn := slices.Clone(b.slabs)
-	if b.cut || b.many != nil {
+	if b.cut || b.many != nil || !b.st.exactPair() {
 		return drawn, nil
 	}
 	split := make([]bool, len(drawn))

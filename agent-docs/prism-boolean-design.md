@@ -2369,7 +2369,25 @@ arrangement runs on either section, and no coordinate moves.
 The pair is admitted when every slab of both operands is one region without holes. Its stack states
 `Verbatim` where every slab region is an operand's own record, and a further Union (a collar on the plain
 end) reads it without the stack's displacement. A scene that would still read a trimmed region is a miss.
-A grooved section beside a disc of any other circle takes the mesh path.
+
+##### Section strictly inside a disc
+
+A route of its own, run after every other has missed the pair, admits a hole-free region of lines and circle ranges that lies strictly inside a disc of the
+other operand, such as a shaft with a flat, cut by a `Cut`, joined to a wider collar. Both records are in one
+frame (the identity re-expression). `stackedunion.Enclosed` proves it in exact arithmetic from the records:
+
+- the disc is one whole counter-clockwise circle without holes;
+- every circle range of the section has its whole circle, and every line both its ends, strictly inside the
+  disc by more than the two operands' section displacements added.
+
+The disc is then the union of the two sections, and a level between them exposes the disc with the section's
+outer reversed as its hole. No arrangement reads either record and no coordinate moves. The result's section
+displacement is the larger of the operands'. The body keeps the mesh Boolean's result as its finer mesh: a
+later mesh Boolean, and an operation that cannot read the record, reads that, so their bounds are the mesh
+Boolean's. The mesh is built on its first such read. The inscribed proof runs only where neither operand
+carries a section displacement. This proof states nothing about a section that reaches or
+crosses the disc's circle: a level or a slab beside a trimmed segment that this proof and the inscribed one
+both miss takes the brep build or the mesh path.
 
 ##### A1 as a brep — the flush or crossing interface
 
