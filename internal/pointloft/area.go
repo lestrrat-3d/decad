@@ -145,6 +145,13 @@ func circularRadius(seg sectionrecord.CurveSegment) (float64, bool) {
 	return radius, radius > 0
 }
 
+// chordRegion is what chordRegionArea reads: the whole area, its part between
+// curve and chord by cell, and its part between the two polygons.
+type chordRegion struct {
+	area, tube float64
+	sliver     []float64
+}
+
 // chordRegionArea bounds, in section units, the area between the true section
 // and the polygon through the held stations, or answers false for a section
 // with a segment it cannot cover.
@@ -167,21 +174,24 @@ func circularRadius(seg sectionrecord.CurveSegment) (float64, bool) {
 // two solids disagree on is at most this area, mapped to the plane, times a
 // third of the apex's distance from it.
 func chordRegionArea(segments []sectionrecord.CurveSegment, spline []bool, cellSegment []int, arc, sag []float64,
-	round, perimeter float64) (float64, bool) {
-	area := proofbound.SectionDisplacementArea(round, len(cellSegment), perimeter)
+	round, perimeter float64) (chordRegion, bool) {
+	tube := proofbound.SectionDisplacementArea(round, len(cellSegment), perimeter)
+	out := chordRegion{area: tube, sliver: make([]float64, len(cellSegment)), tube: tube}
 	for j, i := range cellSegment {
 		if _, line := segments[i].(sectionrecord.LineSeg); line {
 			continue
 		}
 		if spline[i] {
-			area = proofbound.AbsSumUpper(area, proofbound.ProductUpper(proofbound.ProductUpper(0.5, sag[j]), arc[j]))
+			out.sliver[j] = proofbound.ProductUpper(proofbound.ProductUpper(0.5, sag[j]), arc[j])
+			out.area = proofbound.AbsSumUpper(out.area, out.sliver[j])
 			continue
 		}
 		radius, ok := circularRadius(segments[i])
 		if !ok || !(sag[j] <= radius) {
-			return 0, false
+			return chordRegion{}, false
 		}
-		area = proofbound.AbsSumUpper(area, proofbound.ProductUpper(sag[j], arc[j]))
+		out.sliver[j] = proofbound.ProductUpper(sag[j], arc[j])
+		out.area = proofbound.AbsSumUpper(out.area, out.sliver[j])
 	}
-	return area, true
+	return out, true
 }

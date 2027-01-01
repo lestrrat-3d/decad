@@ -52,6 +52,13 @@ type PointGaps struct {
 	Lift, Swept float64
 	// Height is at least the distance from the apex to the far plane.
 	Height float64
+	// The rest is in the section's own plane, by cell, for a loft through caps cut from this one. Each slice is nil where
+	// a segment has no such figure. Sliver bounds the area between the source curve and its chord, Sag how far the curve
+	// lies from the chord at equal parameters, and Turn how far its velocity there is from the chord.
+	Sliver, Sag, Turn []float64
+	// Tube bounds the area between the chords of the curve's own stations and of the held ones, which are at most
+	// Round apart.
+	Tube, Round float64
 }
 
 // PointSectionSource names the live Sketch entities authenticated when the

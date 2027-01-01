@@ -3430,7 +3430,8 @@ cone over the connector between them. The cap adds its region
 difference and the rounding of its triangles' corners. These terms compare
 whole walls and the whole cap, true against held, so they hold what each face
 gains or loses along its border and the payload sets `BordersInSlack`. The body
-keeps the terms one by one (`PointGaps`) for the slabs of §20.2.
+keeps the terms one by one (`PointGaps`) for the slabs of §20.2 and for a loft
+through their caps (`agent-docs/loft-face-sections-design.md` "Cell bounds").
 Every mesh facet retains a source face role; `VerifyAll` checks the closed
 boundary and publishes the finite occupied-volume allowance.
 

@@ -1606,6 +1606,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	}
 	defer payload.Settled.Release()
 	var area, flushArea *measurement.Measurement
+	var contained *topo.Body
 	whole := !hasShifts && len(bmA.Tris) == len(ma.Triangles) && len(bmB.Tris) == len(mb.Triangles)
 	if located && whole {
 		read, unclear, ok, err := pairArea(ctx, op, a, b, ma, mb, bmA, bmB, stitched, false)
@@ -1619,6 +1620,29 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		// The mesh's own bound moves the edges it holds. The true bodies can meet where it holds none, but only in
 		// the close parts. Copies and later Booleans read the record, not the body's stated area.
 		payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)
+		// The Boolean stands without this read, so only cancellation stops it here. Under a carried work budget it is
+		// left out: its steps could run out what a later step needs.
+		if op == meshbool.OpIntersect && proofbound.CarriedWork(ctx) == nil {
+			moved := proofbound.AbsSumUpper(roundVol, stitched.RoundingAreaBound(), stitched.MoveArea, stitched.Move)
+			k, err := containedOperand(proofbound.NewWorkBudget(ctx), unclear, moved, ma, mb, stitched)
+			if cerr := ctx.Err(); cerr != nil {
+				return Evaluation{}, cerr
+			}
+			if err == nil && k >= 0 {
+				m, sym := []*topo.Mesh{ma, mb}[k], []float64{symA, symB}[k]
+				v, dv, rat, err := VolumeReading(ctx, audit, sym)
+				if cerr := ctx.Err(); cerr != nil {
+					return Evaluation{}, cerr
+				}
+				if err == nil {
+					// The result is operand k: its mesh stands for it with that operand's own errors alone.
+					contained = []*topo.Body{a, b}[k]
+					volume, volumeBound, volumeRat = v, dv, rat
+					payload.VolSymDiff, payload.AreaSlack = sym, m.AreaSlack
+					payload.Located = m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff).Moved(payload.Verts, payload.Tris, sym, 0)
+				}
+			}
+		}
 	} else if hasShifts {
 		// The result holds the Boolean with the shifted second mesh. Where two walls lie on one another the shift
 		// leaves it strips that the Boolean of the operands themselves lacks, or takes some away. No reading is
@@ -1649,6 +1673,14 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		moved := payload.MeshBound
 		ev.mass = func(ctx context.Context) (*heldmass.Reading, error) {
 			return pair.mass(ctx, op, a, b, ma, mb, held, roundVol, moved, volumeBound)
+		}
+	}
+	if contained != nil {
+		// The result is that operand, so each reading it states holds for the result too.
+		ev.area, ev.box = &contained.Area, &contained.Bounds
+		ev.mass = func(context.Context) (*heldmass.Reading, error) {
+			r := heldmass.Of(contained)
+			return &r, nil
 		}
 	}
 	if hasShifts {

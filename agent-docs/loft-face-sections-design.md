@@ -90,6 +90,51 @@ allowance also covers the fitted end caps; a held-vertex sweep closes the
 remaining occupied-volume proof. The final
 allowance must be finite and below the positive held-volume floor.
 
+### Cell bounds
+
+`readCellGaps` bounds each wall cell on its own, for a source whose segments are
+all straight, circular or splines. `PointGaps` gives, in the section's plane, the
+area between the cell's curve and its chord (`Sliver`), how far the curve lies
+from the chord at equal parameters (`Sag`) and how far its velocity does (`Turn`).
+The cap maps are read in interval arithmetic over the cell's own source box. Each
+figure below counts only where it is under the one above, and a source or map
+without these figures keeps the ones above.
+
+- **Region.** The region difference lies in the slivers and in the tube between
+  the two polygons. A sliver's share of the volume is its area times the largest
+  Jacobian over its own box. That Jacobian is a quadratic in the band parameter,
+  so its three Bernstein coefficients bound it.
+- **Boundary.** A cell's bound is the curve's departure under the map's stretch
+  over the cell, plus the twist offset. A vertex takes the largest bound of the
+  cells it is a corner of.
+- **Place.** Each cell's region and twist volume is one cell of the mesh's
+  `LocatedError`.
+- **Area.** `wallCell.areaGap` compares the true wall with its two held
+  triangles. The normal of the bilinear patch on the corners is affine in both
+  parameters, and the triangles' normals have the same mean. Along that mean the
+  two areas differ only through the patch's border, by at most the sliver times
+  the change of the cap map's normal from one cap to the other. Across it they
+  differ by a term quadratic in the normal's tilt. An end cap differs by its
+  slivers times the cap map's normal. This holds for whole cells only: inside a
+  cell the first part has a term of first order that cancels over the cell, and a
+  Boolean may keep one side of it. So the body alone states this figure
+  (`heldmass.HeldArea`).
+- **Area of a part.** The mesh's `AreaSlack` is what a Boolean reads for the facets
+  it keeps, so it compares the two area densities at each parameter pair. Along the
+  mean normal they differ by at most the change of the cross product plus what the
+  patch's normal varies over its four corners. That bounds every part of every
+  cell, borders included, and the payload sets `BordersInSlack`.
+
+`Volume` and `Centroid` read the solid with the bilinear patch on each cell in
+place of its two triangles. That change is exact (`proofbound.CellTwistVolume`,
+`CellTwistMomentFromVolume`), so the twist leaves their bounds
+(`agent-docs/loft-design.md` §8.1). `cellEnds` reads which diagonal a cell is
+split along from the mesh, since a source walked the other way takes the other
+one. `heldmass.Inside` takes the corrected volume
+only where its interval lies inside the one the whole source region and the twist
+allowance give, and the centroid only inside the one the body states. The held
+mesh and `VolSymDiff` keep the twist, because a Boolean works on the mesh.
+
 The successful result is one certified held primitive for mesh booleans.
 Its proven `MeshBound` raises the pair's internal chord tolerance when
 necessary; the analytic partner then chords at that raised tolerance and

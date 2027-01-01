@@ -163,9 +163,10 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 		spline[i] = walk.Kind == survey2d.WalkFreeform
 	}
 	regionArea := sectionArea
-	if near, ok := chordRegionArea(record.Profile.Outer.Segments, spline, pair.Segment, pair.ArcUpperW,
-		pair.MatchedDelta, stationRound, perimeter); ok {
-		regionArea = min(regionArea, near)
+	near, chorded := chordRegionArea(record.Profile.Outer.Segments, spline, pair.Segment, pair.ArcUpperW,
+		pair.MatchedDelta, stationRound, perimeter)
+	if chorded {
+		regionArea = min(regionArea, near.area)
 	}
 	capArea := proofbound.ProductUpper(regionArea, jacobian)
 	lift := newConeLift(record.Plane, record.Apex)
@@ -215,6 +216,10 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 		gaps.Wall[j] = proofbound.AbsSumUpper(gaps.Wall[j], gap)
 		wallGap = proofbound.AbsSumUpper(wallGap, gaps.Wall[j])
 	}
+	if chorded {
+		gaps.Sliver, gaps.Tube, gaps.Round = near.sliver, near.tube, stationRound
+		gaps.Sag, gaps.Turn = cellTurns(record.Profile.Outer.Segments, pair.Segment, pair.ArcUpperW, pair.MatchedDelta, gaps.Round, spline)
+	}
 	record.Gaps = gaps
 	// The far cap's triangles cover the station polygon but for the lift's rounding of their corners, and capArea
 	// parts that polygon from the true section.
@@ -241,6 +246,26 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 		BordersInSlack: true,
 	}
 	return pp, held, nil
+}
+
+// cellTurns is PointGaps.Sag and PointGaps.Turn. The curve is within a cell's
+// matched departure of the chord over its own ends, which are within round of
+// the held ones, and wallAreaGap owns the bound on its velocity. A cell with no
+// such bound turns by +Inf.
+func cellTurns(segments []sectionrecord.CurveSegment, cellSegment []int, arc, matched []float64, round float64, spline []bool) ([]float64, []float64) {
+	sag, turn := make([]float64, len(arc)), make([]float64, len(arc))
+	for j, i := range cellSegment {
+		sag[j] = proofbound.AbsSumUpper(matched[j], round)
+		off := 2 * sag[j]
+		if _, line := segments[i].(sectionrecord.LineSeg); !line && !spline[i] {
+			off = math.Inf(1)
+			if radius, ok := circularRadius(segments[i]); ok {
+				off = proofbound.ProductUpper(arc[j], intervaljet.Up(arc[j]/radius))
+			}
+		}
+		turn[j] = proofbound.AbsSumUpper(off, 2*round)
+	}
+	return sag, turn
 }
 
 // fullCircleTarget lowers the chord target of a section that is one whole

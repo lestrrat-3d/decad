@@ -3,10 +3,12 @@ package revolveloftfaces
 import (
 	"context"
 	"fmt"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/facetproof"
+	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/loftface"
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -78,16 +80,9 @@ func BuildLoftFaces(ctx context.Context, env topo.Env, sections []LoftFacesSecti
 	for i, section := range sections {
 		boundSections[i] = BoundsSection{Ring: section.Ring, BaseMeshBound: section.Slice.Base.MeshBound}
 	}
-	mesh, err = ProveBounds(ctx, boundSections, source, embedding.Maps, embedding.JacobianSum, mesh, base)
+	mesh, ruled, err := ProveBounds(ctx, boundSections, source, embedding.Maps, embedding.JacobianSum, mesh, base)
 	if err != nil {
 		return nil, err
-	}
-	capBounds := make([]facetedrecord.LoftFaceCapBounds, len(sections))
-	for i := range sections {
-		capBounds[i], err = CapBounds(ctx, embedding.Maps[i], boundSections[i], source)
-		if err != nil {
-			return nil, err
-		}
 	}
 	if facetedrecord.VolFloor(heldRat, mesh.VolSymDiff) <= 0 {
 		return nil, fmt.Errorf("%w: face-fed loft occupied-volume proof exceeds the held volume", decaderr.ErrUnsupported)
@@ -98,7 +93,7 @@ func BuildLoftFaces(ctx context.Context, env topo.Env, sections []LoftFacesSecti
 	mesh.LoftFacesPrimitive = true
 	mesh.LoftFacesCap = &facetedrecord.LoftFacesCapRecord{Source: source,
 		Maps:         append([]loftface.Map(nil), embedding.Maps...),
-		Bounds:       capBounds,
+		Bounds:       ruled.caps,
 		StationGroup: append([]int(nil), base.Src[:len(source.SourceStation)]...),
 		Final:        embedding.Maps[len(embedding.Maps)-1], Group: len(mesh.Groups) - 1,
 		Tangent: tangent}
@@ -106,8 +101,59 @@ func BuildLoftFaces(ctx context.Context, env topo.Env, sections []LoftFacesSecti
 	if err != nil {
 		return nil, err
 	}
+	if err := readRuled(ctx, body, boundSections, mesh, ruled); err != nil {
+		return nil, err
+	}
 	body.HeldChecks = []*topo.HeldCheck{heldAudit(mesh.Verts, mesh.Tris, base.Tris[:len(sections[0].Ring)], len(sections)-1)}
 	return body, nil
+}
+
+// readRuled gives body the volume and centroid of the solid with the bilinear
+// patch on each wall cell in place of its two triangles. The change is exact
+// (proofbound.CellTwistVolume), and ruled.unruled bounds what that solid and the
+// true one disagree on. Each is taken only where it lies inside what body states
+// already. body also takes the area of its whole mesh within ruled.area, where
+// that is tighter. A work limit leaves what body states. Only cancellation is an
+// error.
+func readRuled(ctx context.Context, body *topo.Body, sections []BoundsSection, mesh facetedrecord.Payload, ruled ruledGap) error {
+	n := len(sections[0].Ring)
+	volume, moment := new(big.Rat), proofbound.RatV3{new(big.Rat), new(big.Rat), new(big.Rat)}
+	for i := range len(sections) - 1 {
+		for j := range n {
+			from, to := cellEnds(mesh.Tris, i, j, n)
+			vLo, vHi, wLo, wHi := sections[i].Ring[from], sections[i].Ring[to], sections[i+1].Ring[from], sections[i+1].Ring[to]
+			v := proofbound.CellTwistVolume(vLo, vHi, wLo, wHi)
+			volume.Add(volume, v)
+			for axis, m := range proofbound.CellTwistMomentFromVolume(vLo, vHi, wLo, wHi, r3.Vec{}, v) {
+				moment[axis].Add(moment[axis], m)
+			}
+		}
+	}
+	// CellTwistVolume reads the cell's triangles in the turn (vLo, vHi, wHi).
+	if mesh.Tris[0][1] == n+mesh.Tris[0][0] {
+		volume.Neg(volume)
+		for _, m := range moment {
+			m.Neg(m)
+		}
+	}
+	for _, m := range moment {
+		m.Mul(m, big.NewRat(1, 24))
+	}
+	held := heldmass.Held{Verts: mesh.Verts, Tris: mesh.Tris}
+	// The whole body's area has a tighter bound than the mesh may state for its parts. Where the two do not meet, the body
+	// keeps what the mesh gives.
+	if area, ok := heldmass.HeldArea(held, ruled.area); ok {
+		_ = heldmass.TighterArea(body, area)
+	}
+	r, ok, err := heldmass.Changed(ctx, held, volume, moment, new(big.Rat).SetFloat64(ruled.unruled), topo.BoxOf(mesh.Verts...).Grown(mesh.MeshBound))
+	if cerr := ctx.Err(); cerr != nil {
+		return cerr
+	}
+	if err != nil || !ok {
+		return nil //nolint:nilerr // the body keeps the reading of its held mesh
+	}
+	heldmass.Inside(body, r, ruled.wide)
+	return nil
 }
 
 // heldAudit is the crossing audit of the assembled shell, which the build
