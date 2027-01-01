@@ -628,12 +628,12 @@ func (l *chamferLoop) lineBound(i int) (float64, bool) {
 }
 
 // straightBound bounds how far verts, the corners of a cutter of a loop of lines alone, lie from the true cutter's: no
-// chord stands for an arc, so a corner is off by its own rounding, by a tangent junction's shortcut (touches) and by how
-// far the loop's edges and held walls lie from their true places, each grown by the mitre beside a short segment and by
-// the sharpest corner it meets (wallsSettled). d is the setback and over the cutter's overshoot. It reports false where
-// an edge states no bound.
+// chord stands for an arc, so a corner is off by its own rounding and by how far the loop's edges lie from their true
+// places, each grown by the mitre beside a short segment and by the sharpest corner it meets (wallsSettled). d is the
+// setback and over the cutter's overshoot. It reports false where an edge states no bound, and for a loop squareAndTurning
+// does not take.
 func (l *chamferLoop) straightBound(verts []r3.Vec, d, over float64) (float64, bool) {
-	if len(l.edges) != len(l.segs) {
+	if !l.squareAndTurning() {
 		return 0, false
 	}
 	round := placeRound(verts, l.origin, 0, 0)
@@ -646,8 +646,41 @@ func (l *chamferLoop) straightBound(verts []r3.Vec, d, over float64) (float64, b
 		b := proofbound.AbsSumUpper(edge, round)
 		bound = max(bound, 4*b*(1+2*maxMitre*(d+over)/s.p0.dist(s.p1))/l.cornerSine(i))
 	}
-	bound = proofbound.AbsSumUpper(bound, l.wallBound, 4*touchSine*(d+over))
 	return bound, !math.IsInf(bound, 0) && !math.IsNaN(bound)
+}
+
+// minStraightTurn is the least sine of the turn between neighbouring segments that straightBound takes.
+const minStraightTurn = 1e-3
+
+// squareAndTurning reports whether every wall of the loop is a plane stored exactly square to the face, and every corner
+// turns by a sine of at least minStraightTurn. Both bevels then move by the same offset, and their crossing is well
+// placed. Where two segments nearly run on one line, a wall that leans only by a rounding (isNormalTo) offsets its
+// bevel differently, and the crossing moves by that difference over the turn.
+func (l *chamferLoop) squareAndTurning() bool {
+	if len(l.edges) != len(l.segs) || l.face == nil {
+		return false
+	}
+	cap, ok := l.face.Surface.(surfacegeom.Plane)
+	if !ok {
+		return false
+	}
+	up := proof.DyVec(cap.Frame.N())
+	for i, s := range l.segs {
+		next := l.segs[(i+1)%len(l.segs)]
+		if s.wall.held != nil || !(math.Abs(s.p1.sub(s.p0).unit().cross(next.p1.sub(next.p0).unit())) >= minStraightTurn) {
+			return false
+		}
+		for _, f := range l.edges[i].Faces {
+			if f == l.face {
+				continue
+			}
+			wall, ok := f.Surface.(surfacegeom.Plane)
+			if !ok || !proof.DvDot(proof.DyVec(wall.Frame.N()), up).IsZero() {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // bevelPlanes reads the planes of the flat bevels among the split faces of the cutter solid built from rims,
