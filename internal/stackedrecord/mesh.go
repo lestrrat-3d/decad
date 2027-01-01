@@ -18,6 +18,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 
 	"github.com/lestrrat-3d/decad/internal/stationbound"
@@ -160,6 +161,9 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 		patch, err := tessellation.StackedPatchTriangles(ctx, rings, patchLoops, reverseFace,
 			tessellation.RequireShapesClear(patchShapes), triangulation.Triangulate)
 		if err != nil {
+			return err
+		}
+		if err := meshbool.FlipCollapsed(ctx, mesh.Vertices, patch.Triangles); err != nil {
 			return err
 		}
 		for _, tri := range patch.Triangles {
