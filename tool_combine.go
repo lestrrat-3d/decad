@@ -24,6 +24,33 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 	tools []*Body, merge bool,
 	accept func(result *Body) error, capture *operationHistoryCapture,
 	additionalInputs ...OperationInput) (*Body, error) {
+	built, err := buildCombined(ctx, d, kind, b, op, tools, merge, accept, capture, additionalInputs...)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.commitOperationSpanPrefixIn(ctx, nil, kind, built.inputs, built.result, built.prefix, built.span,
+		built.consumed...); err != nil {
+		return nil, err
+	}
+	return built.result, nil
+}
+
+// combinedResult is what buildCombined hands to a commit: the result, the inputs the operation records, the bodies
+// it retires, and the producer numbers it took, prefix of them for private tools and span for its booleans.
+type combinedResult struct {
+	result       *Body
+	inputs       []OperationInput
+	consumed     []*Body
+	prefix, span producerID
+}
+
+// buildCombined is combineTools up to its commit: it builds the result and changes nothing in d. It is in root for
+// the reason combineTools is.
+func buildCombined(ctx context.Context, d *Document, kind OperationKind, b *Body, op meshbool.OperationKind,
+	tools []*Body, merge bool,
+	accept func(result *Body) error, capture *operationHistoryCapture,
+	additionalInputs ...OperationInput) (combinedResult, error) {
+	var none combinedResult
 	consumed := []*Body{b.public()}
 	for _, input := range additionalInputs {
 		if input.Use == InputConsumed && !slices.Contains(consumed, input.Body.public()) {
@@ -31,7 +58,7 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 		}
 	}
 	if err := d.requireSameContainer(consumed); err != nil {
-		return nil, err
+		return none, err
 	}
 	privateSpan := capture.producerSpan(ctx, d)
 	start := d.producerAt(ctx) + privateSpan
@@ -41,7 +68,7 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 	if merge && op == meshbool.OpCut && len(tools) > 1 {
 		cut, ok, err := cutTogether(ctx, d, b, tools, ref, prismboolean.CutStackedMany)
 		if err != nil {
-			return nil, err
+			return none, err
 		}
 		if ok {
 			acc, tools = cut, nil
@@ -53,7 +80,7 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 		last := ref + producerID(len(tools)-1)
 		cut, ok, err := cutTogether(ctx, d, b, tools, last, prismboolean.CutApartInTurn)
 		if err != nil {
-			return nil, err
+			return none, err
 		}
 		if ok {
 			acc, tools = cut, nil
@@ -65,7 +92,7 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 		last := ref + producerID(len(tools)-1)
 		cut, ok, err := cutTogether(ctx, d, b, tools, last, prismboolean.CutInTurn)
 		if err != nil {
-			return nil, err
+			return none, err
 		}
 		if ok {
 			acc, tools = cut, nil
@@ -76,11 +103,11 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 		merged := tools[0]
 		for _, tool := range tools[1:] {
 			if err := ctx.Err(); err != nil {
-				return nil, err
+				return none, err
 			}
 			next, err := booleanBody(ctx, meshbool.OpUnion, merged, tool, ref)
 			if err != nil {
-				return nil, err
+				return none, err
 			}
 			warnings.Add(next.n.OperationWarnings, int(kind))
 			merged = next
@@ -92,7 +119,7 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 		// A round hole across a round shaft keeps exact faces, as the same Cut does (agent-docs/bored-shaft-design.md).
 		cut, ok, err := deferredBars(ctx, d, op, acc, tools[0], ref)
 		if err != nil {
-			return nil, err
+			return none, err
 		}
 		if ok {
 			acc, tools = cut, nil
@@ -102,12 +129,12 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 	together := kind == OperationEmboss
 	for i := 0; i < len(tools); i++ {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return none, err
 		}
 		if together && len(tools)-i > 1 {
 			next, n, err := applyApart(ctx, d, op, acc, tools[i:], ref)
 			if err != nil {
-				return nil, err
+				return none, err
 			}
 			if n > 0 {
 				acc = next
@@ -120,7 +147,7 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 		}
 		next, err := booleanBody(ctx, op, acc, tools[i], ref)
 		if err != nil {
-			return nil, err
+			return none, err
 		}
 		warnings.Add(next.n.OperationWarnings, int(kind))
 		acc = next
@@ -128,23 +155,20 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 	}
 	acc.n.OperationWarnings = warnings.Records()
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return none, err
 	}
 	if accept != nil {
 		if err := accept(acc); err != nil {
-			return nil, err
+			return none, err
 		}
 	}
 	for _, body := range consumed {
 		if err := d.requireLive(body); err != nil {
-			return nil, err
+			return none, err
 		}
 	}
 	inputs := append([]OperationInput{{Body: b, Role: operationRoleTarget, Use: InputConsumed}}, additionalInputs...)
-	if err := d.commitOperationSpanPrefixIn(ctx, nil, kind, inputs, acc, privateSpan, ref-start, consumed...); err != nil {
-		return nil, err
-	}
-	return acc, nil
+	return combinedResult{result: acc, inputs: inputs, consumed: consumed, prefix: privateSpan, span: ref - start}, nil
 }
 
 // applyApart does op on acc and the first n tools in one mesh Boolean, where acc is a mesh result already and those tools

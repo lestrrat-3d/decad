@@ -362,6 +362,8 @@ returns `decad.ErrConsumed`.
 | `decad.WebPathCommand` | struct | The body, the sketch, the path entities, the thickness, the extent and the `WebPathCommand.Draft` and `WebPathCommand.Overrun` settings. `Do` returns `*decad.Body`. | `decad.WebPath` |
 | `decad.CutExtrudeCommand` | struct | The target, the sketch, the profiles, the extent and the `CutExtrudeCommand.StartOffset` and `CutExtrudeCommand.Taper` settings. `Do` returns `*decad.Body`. | `decad.CutExtrude` |
 | `decad.CutRevolveCommand` | struct | The target, the sketch, the profiles, the axis and the angular extent. `Do` returns `*decad.Body`. | `decad.CutRevolve` |
+| `decad.CutExtrudeBodiesCommand` | struct | The targets, the sketch, the profiles, the extent and the `CutExtrudeBodiesCommand.StartOffset` and `CutExtrudeBodiesCommand.Taper` settings. `Do` returns `[]*decad.Body`. | `decad.CutExtrudeBodies` |
+| `decad.CutRevolveBodiesCommand` | struct | The targets, the sketch, the profiles, the axis and the angular extent. `Do` returns `[]*decad.Body`. | `decad.CutRevolveBodies` |
 | `decad.TransformCommand` | struct | The body and the rigid transform. `Do` returns the placed body and retires the input. | `decad.Transform` |
 | `decad.CopyCommand` | struct | The source body and the `CopyCommand.Place` placement. `Do` returns `*decad.Body` and leaves the source live. | `decad.Copy` |
 | `decad.MirroredCommand` | struct | The body and the mirror plane. `Do` returns the mirror image and retires the input. | `decad.Mirrored` |

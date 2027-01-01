@@ -1245,6 +1245,15 @@ func Cut(target, tool *Body) *CutCommand
 func (c *CutCommand) MatchingFaces() *CutCommand
 func (c *CutCommand) Do(ctx context.Context) (*Body, error)
 
+func CutExtrudeBodies(targets []*Body, s *sketch.Sketch, profiles []*sketch.Profile, e Extent) *CutExtrudeBodiesCommand
+func (c *CutExtrudeBodiesCommand) Taper(a units.Value) *CutExtrudeBodiesCommand
+func (c *CutExtrudeBodiesCommand) StartOffset(d units.Value) *CutExtrudeBodiesCommand
+func (c *CutExtrudeBodiesCommand) Do(ctx context.Context) ([]*Body, error)
+
+func CutRevolveBodies(targets []*Body, s *sketch.Sketch, profiles []*sketch.Profile, axis Axis,
+	a AngularExtent) *CutRevolveBodiesCommand
+func (c *CutRevolveBodiesCommand) Do(ctx context.Context) ([]*Body, error)
+
 func Intersect(a, b *Body) *IntersectCommand
 func (c *IntersectCommand) MatchingFaces() *IntersectCommand
 func (c *IntersectCommand) Do(ctx context.Context) (*Body, error)
@@ -1891,7 +1900,7 @@ that boss"). `ToFace` carries no `Direction` to reverse, so clamping the offset
 non-negative would make one of those two ordinary intents unrepresentable.
 `ErrNegativeMagnitude` therefore does **not** apply to `ToFace.Offset` (§12).
 
-**A start offset is a signed length too.** `ExtrudeCommand.StartOffset` and `CutExtrudeCommand.StartOffset` move the
+**A start offset is a signed length too.** `ExtrudeCommand.StartOffset`, `CutExtrudeCommand.StartOffset` and `CutExtrudeBodiesCommand.StartOffset` move the
 plane the linear extent is measured from along the sketch plane's normal. It is a position on that axis, positive on the
 `Along` side, not a magnitude, so `ErrNegativeMagnitude` does not apply (`agent-docs/evaluator-design.md` §5).
 

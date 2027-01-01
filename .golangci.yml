@@ -164,7 +164,9 @@ linters:
             - github.com/lestrrat-3d/decad.Emboss
             - github.com/lestrrat-3d/decad.WebPath
             - github.com/lestrrat-3d/decad.CutExtrude
+            - github.com/lestrrat-3d/decad.CutExtrudeBodies
             - github.com/lestrrat-3d/decad.CutRevolve
+            - github.com/lestrrat-3d/decad.CutRevolveBodies
             - github.com/lestrrat-3d/decad.Transform
             - github.com/lestrrat-3d/decad.Copy
             - github.com/lestrrat-3d/decad.Mirrored

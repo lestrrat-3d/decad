@@ -318,7 +318,7 @@ name its methods and special rules.
 |---|---|
 | Booleans | `Union(bodies...)`, `Cut(target, tool)`, `Intersect(a, b)`, `Refine(source, maxBound)` |
 | Modify ops | `Fillet`, `Chamfer`, `FilletChord`, `ChamferAngle`, `Shell`, `ShellClosed`, `Draft`, `Offset`, `Thicken`, `MoveFace`, `ConeFromFace` |
-| Sketch-fed features | `Extrude`, `Revolve`, `Sweep`, `Coil`, `Loft`, `LoftChain`, `LoftFromPoint`, `LoftSections`, `LoftFaces`, `LoftFacesToCone`, `PatchProfile`, `Emboss`, `WebPath`, `CutExtrude`, `CutRevolve` |
+| Sketch-fed features | `Extrude`, `Revolve`, `Sweep`, `Coil`, `Loft`, `LoftChain`, `LoftFromPoint`, `LoftSections`, `LoftFaces`, `LoftFacesToCone`, `PatchProfile`, `Emboss`, `WebPath`, `CutExtrude`, `CutRevolve`, `CutExtrudeBodies`, `CutRevolveBodies` |
 | Placement and patterns | `Transform`, `Copy`, `Mirrored`, `MirroredJoin`, `MirroredCopy`, `ScaledAt`, `QuarterTurn`, `Stretch`, `PatternCopies`, `Patterned`, `PathPattern`, `Arrange`, `CopyEach`, `MirroredCopyEach`, `PatternCopiesEach` |
 | Spec composites | `Hole`, `HoleShaped`, `Boss`, `BossShaped`, `Thread`, `Infill`, `SheetMetal` |
 | Surface, mesh-to-solid and retirement | `PatchEdges`, `Stitch(bodies...)`, `Unstitch`, `Trim`, `Extend`, `Split`, `SolidFromMesh`, `Remove` |
@@ -328,10 +328,11 @@ name its methods and special rules.
   Shell and `ShellClosed` each have `Sense` and `FaceThickness`. Offset and Thicken have `Side`. `ShellClosed(b, t)`
   is the closed shell (M6). `FilletChord`, `ChamferAngle`, `Draft`, `MoveFace` and `ConeFromFace` have no method.
 - Sketch-fed features: Extrude, Revolve, Sweep and Loft each declare `SurfaceResult` (§6, M11). The other methods
-  are `Extrude.StartOffset`, `Extrude.Taper`, `CutExtrude.StartOffset`, `CutExtrude.Taper`, `Loft.Alignment`, `Loft.Splits`, `Sweep.MitredJoins`,
+  are `Extrude.StartOffset`, `Extrude.Taper`, `CutExtrude.StartOffset`, `CutExtrude.Taper`,
+  `CutExtrudeBodies.StartOffset`, `CutExtrudeBodies.Taper`, `Loft.Alignment`, `Loft.Splits`, `Sweep.MitredJoins`,
   `Sweep.SectionScale`, `Sweep.Twist`, `Coil.LeftHand`, `Emboss.RimFillet`, `Emboss.Draft`, `WebPath.Draft` and
-  `WebPath.Overrun`. `LoftChain`, `LoftFromPoint`, `LoftFaces`, `LoftFacesToCone`, `PatchProfile` and `CutRevolve`
-  have no method. `LoftSections.CircularCorrespondence` folds its twin (M8). `LoftFacesToCone(sections, cone,
+  `WebPath.Overrun`. `LoftChain`, `LoftFromPoint`, `LoftFaces`, `LoftFacesToCone`, `PatchProfile`, `CutRevolve` and
+  `CutRevolveBodies` have no method. `LoftSections.CircularCorrespondence` folds its twin (M8). `LoftFacesToCone(sections, cone,
   radial)` is the loft with a cone tangent end, its own constructor (M6). `Extrude`, `Revolve` and `Sweep` keep generic
   constructors (N8, §6). A section constructor records a nil document and a nil sketch, section or path (A5),
   and each `Do` of a profile-or-chain section refuses a chain's `SurfaceResult` and `Taper` at the seam gate's
@@ -435,6 +436,7 @@ A new or changed command ships with each of these.
 | Piece | Owner | Behaviour |
 |---|---|---|
 | `opcommand.State` | `internal/opcommand/state.go` | Zero value is a fresh command. `Record(subject, err)` keeps the first non-nil fault. `Fault()` returns it. `Consume()` reports true to exactly one caller, racing callers included. |
+| `runCommandEach[T]` | `operation_command.go` | `runCommand` for an operation that takes its retries per build: the cuts of several bodies (`cut_bodies.go`). |
 | `runCommand[T]` | `operation_command.go` | Steps 1–3 of §3, then the implementation, then the `operationError` tag. A root adapter: it applies the root-owned `OperationKind`, `OperationError` and `OperationSubject`. |
 | `subjectError` | `operation_command.go` | Tags an error with the kind and names the subject on every diagnostic that names none. |
 | `subjectFault` | `operation_command.go` | `subjectError` for an implementation's untagged error, or the error as it is when the subject is empty (§11). |

@@ -91,11 +91,15 @@ func (c *CutExtrudeCommand) runInTurn(ctx context.Context) (*Body, error) {
 }
 
 func (c *CutExtrudeCommand) cut(ctx context.Context, inTurn bool) (*Body, error) {
-	st := extrudeSettings{taper: c.taper, taperSubject: "Taper", start: c.start}
 	return cutProfiles(ctx, OperationCutExtrude, c.target, c.s, c.profiles, inTurn,
-		func(toolCtx context.Context, d *Document, p *sketch.Profile) (*Body, error) {
-			return extrudeTool(toolCtx, d, c.s, p, c.e, st)
-		})
+		extrudeCutTool(c.s, c.e, c.taper, c.start))
+}
+
+func extrudeCutTool(s *sketch.Sketch, e Extent, taper, start opcommand.Slot[units.Value]) profileTool {
+	st := extrudeSettings{taper: taper, taperSubject: "Taper", start: start}
+	return func(ctx context.Context, d *Document, p *sketch.Profile) (*Body, error) {
+		return extrudeTool(ctx, d, s, p, e, st)
+	}
 }
 
 // CutRevolve removes from target the volume that revolving profiles of s about
@@ -149,59 +153,98 @@ func (c *CutRevolveCommand) runInTurn(ctx context.Context) (*Body, error) {
 
 func (c *CutRevolveCommand) cut(ctx context.Context, inTurn bool) (*Body, error) {
 	return cutProfiles(ctx, OperationCutRevolve, c.target, c.s, c.profiles, inTurn,
-		func(toolCtx context.Context, d *Document, p *sketch.Profile) (*Body, error) {
-			return revolve(toolCtx, d, c.s, p, c.axis, c.a, false)
-		})
+		revolveCutTool(c.s, c.axis, c.a))
+}
+
+func revolveCutTool(s *sketch.Sketch, axis Axis, a AngularExtent) profileTool {
+	return func(ctx context.Context, d *Document, p *sketch.Profile) (*Body, error) {
+		return revolve(ctx, d, s, p, axis, a, false)
+	}
 }
 
 // cutProfiles builds one private tool per profile with build and cuts target
-// by their union in one commit, or by each in turn where inTurn is set. It stays in root because it reads the body's
-// private document handle and owns the private tool bodies' registration and
-// removal; the cut itself is combineTools.
+// by their union in one commit, or by each in turn where inTurn is set.
 func cutProfiles(ctx context.Context, kind OperationKind, target *Body, s *sketch.Sketch,
-	profiles []*sketch.Profile, inTurn bool, build func(context.Context, *Document, *sketch.Profile) (*Body, error)) (*Body, error) {
+	profiles []*sketch.Profile, inTurn bool, build profileTool) (*Body, error) {
 	if target == nil || target.n.Doc == nil {
 		return nil, fmt.Errorf(`%w: the body belongs to no document`, ErrDegenerate)
 	}
-	if s == nil {
-		return nil, fmt.Errorf(`%w: a profile cut requires a non-nil sketch`, ErrDegenerate)
-	}
-	if len(profiles) == 0 {
-		return nil, fmt.Errorf(`%w: a profile cut needs at least one profile`, ErrDegenerate)
-	}
-	d := documentHandle(target.n.Doc)
-	if err := d.requireLive(target); err != nil {
+	if err := checkCutSection(s, profiles); err != nil {
 		return nil, err
 	}
-	if target.Kind() != BodySolid {
-		return nil, fmt.Errorf(`%w: a profile cut needs a solid target`, ErrNotSolid)
+	d := documentHandle(target.n.Doc)
+	if err := d.checkCutTarget(target); err != nil {
+		return nil, err
 	}
 	toolCtx, capture := privateConstructionContext(ctx)
 	var tools []*Body
 	defer func() { removeTools(ctx, tools) }()
+	built, err := buildProfileCut(ctx, toolCtx, d, kind, target, profiles, inTurn, build, capture, &tools)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.commitOperationSpanPrefixIn(ctx, nil, kind, built.inputs, built.result, built.prefix, built.span,
+		built.consumed...); err != nil {
+		return nil, err
+	}
+	return built.result, nil
+}
+
+// profileTool builds the private tool one profile sweeps.
+type profileTool func(context.Context, *Document, *sketch.Profile) (*Body, error)
+
+func checkCutSection(s *sketch.Sketch, profiles []*sketch.Profile) error {
+	if s == nil {
+		return fmt.Errorf(`%w: a profile cut requires a non-nil sketch`, ErrDegenerate)
+	}
+	if len(profiles) == 0 {
+		return fmt.Errorf(`%w: a profile cut needs at least one profile`, ErrDegenerate)
+	}
+	return nil
+}
+
+// checkCutTarget is the gate a profile cut puts each target through: a live solid of d.
+func (d *Document) checkCutTarget(target *Body) error {
+	if err := d.requireLive(target); err != nil {
+		return err
+	}
+	if target.Kind() != BodySolid {
+		return fmt.Errorf(`%w: a profile cut needs a solid target`, ErrNotSolid)
+	}
+	return nil
+}
+
+// buildProfileCut cuts target by the tools of profiles and commits nothing. It adds every tool it registers to
+// tools, on a refusal too, and the caller removes them. It stays in root because it reads the body's private document
+// handle and owns the private tool bodies' registration; the cut itself is buildCombined.
+func buildProfileCut(ctx, toolCtx context.Context, d *Document, kind OperationKind, target *Body,
+	profiles []*sketch.Profile, inTurn bool, build profileTool, capture *operationHistoryCapture,
+	tools *[]*Body) (combinedResult, error) {
+	var none combinedResult
 	for _, p := range profiles {
 		if p == nil {
-			return nil, fmt.Errorf(`%w: a profile cut was given a nil profile`, ErrDegenerate)
+			return none, fmt.Errorf(`%w: a profile cut was given a nil profile`, ErrDegenerate)
 		}
 		tool, err := build(toolCtx, d, p)
 		if err != nil {
-			return nil, err
+			return none, err
 		}
-		tools = append(tools, tool)
+		*tools = append(*tools, tool)
 	}
-	if len(tools) != 1 || !target.turnedHoles() { // one tool may be one more hole of that record, and combineTools reads on
+	if len(*tools) != 1 || !target.turnedHoles() { // one tool may be one more hole of that record, and buildCombined reads on
 		if err := readOperands(ctx, &target); err != nil {
-			return nil, err
+			return none, err
 		}
 	}
+	ordered := *tools
 	merge := false // the tools in turn keep the order of the profiles
 	if !inTurn {
 		var err error
-		if tools, merge, err = planTools(ctx, target, tools); err != nil {
-			return nil, err
+		if ordered, merge, err = planTools(ctx, target, ordered); err != nil {
+			return none, err
 		}
 	}
-	return combineTools(ctx, d, kind, target, meshbool.OpCut, tools, merge, nil, capture)
+	return buildCombined(ctx, d, kind, target, meshbool.OpCut, ordered, merge, nil, capture)
 }
 
 // planTools reports whether a profile cut unites its tools before cutting, and

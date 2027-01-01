@@ -37,20 +37,43 @@ func runCommand[T any](ctx context.Context, s *opcommand.State, kind OperationKi
 func runCommandOr[T any](ctx context.Context, s *opcommand.State, kind OperationKind,
 	run, other func(context.Context) (T, error)) (T, error) {
 	var zero T
-	if !s.Consume() {
-		return zero, operationError(kind, fmt.Errorf(`%w: build a new %s command to run it again`, ErrConsumed, kind))
-	}
-	if ctx == nil {
-		return zero, operationError(kind, fmt.Errorf(`%w: a nil context cannot control a %s command`, ErrDegenerate, kind))
-	}
-	if subject, err := s.Fault(); err != nil {
-		return zero, subjectError(kind, subject, err)
+	if err := admitCommand(ctx, s, kind); err != nil {
+		return zero, err
 	}
 	out, err := orElse(ctx, run, other)
 	if err != nil {
 		return out, operationError(kind, err)
 	}
 	return out, nil
+}
+
+// runCommandEach is runCommand for an operation that runs several builds, each of which takes its own retries
+// (runOnShapes): run is called once, so a retry of one build never changes what another reads.
+func runCommandEach[T any](ctx context.Context, s *opcommand.State, kind OperationKind,
+	run func(context.Context) (T, error)) (T, error) {
+	var zero T
+	if err := admitCommand(ctx, s, kind); err != nil {
+		return zero, err
+	}
+	out, err := run(ctx)
+	if err != nil {
+		return out, operationError(kind, err)
+	}
+	return out, nil
+}
+
+// admitCommand consumes the command and returns the refusal that comes ahead of its run, tagged with kind.
+func admitCommand(ctx context.Context, s *opcommand.State, kind OperationKind) error {
+	if !s.Consume() {
+		return operationError(kind, fmt.Errorf(`%w: build a new %s command to run it again`, ErrConsumed, kind))
+	}
+	if ctx == nil {
+		return operationError(kind, fmt.Errorf(`%w: a nil context cannot control a %s command`, ErrDegenerate, kind))
+	}
+	if subject, err := s.Fault(); err != nil {
+		return subjectError(kind, subject, err)
+	}
+	return nil
 }
 
 // subjectError tags err with kind and names subject — the constructor
