@@ -150,6 +150,9 @@ func NewUnprovenCheck(err error) *HeldCheck {
 	return c
 }
 
+// AssumesCorner reports whether c is the check of a corner proof that nothing gave (NewUnprovenCheck).
+func (c *HeldCheck) AssumesCorner() bool { return c.unproven }
+
 // AssumesCorner reports whether b was built on a corner proof that nothing gave (NewUnprovenCheck).
 func (b *Body) AssumesCorner() bool {
 	return slices.ContainsFunc(b.UnrunChecks(), func(c *HeldCheck) bool { return c.unproven })

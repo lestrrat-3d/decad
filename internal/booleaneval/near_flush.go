@@ -3,6 +3,7 @@ package booleaneval
 import (
 	"context"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/gaptol"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -15,7 +16,13 @@ type nearFlushKey struct{}
 
 // nearFlushTrial asks the unshifted attempt to look for flat faces that are
 // flush within rounding, and records whether it found any.
-type nearFlushTrial struct{ found bool }
+type nearFlushTrial struct {
+	found bool
+	// flatEdges asks the move check to pass over an edge inside a flat face
+	// (meshbool.MoveKeepsCrossingsByFaces). declined records a check that ran
+	// without it and refused the move.
+	flatEdges, declined bool
+}
 
 // evaluateNearFlush runs run with the search for flat faces flush within
 // rounding on. Such a pair starts the shifted retry, with moves of one smallest
@@ -23,16 +30,33 @@ type nearFlushTrial struct{ found bool }
 // rounding"). When that gives no body, run answers without the search, so the
 // search neither refuses a pair nor calls one empty. An Intersect is never
 // searched: a move there can only lose the overlap it is asked for.
+//
+// A result with a corner no proof bounds, where the move check refused, is built
+// once more with the check reading faces instead of facets. That build is kept
+// only when its corners are all proven, so a proven result is never replaced.
 func evaluateNearFlush(ctx context.Context, op meshbool.OperationKind, run func(context.Context) (Evaluation, error)) (Evaluation, error) {
 	if op == meshbool.OpIntersect || !leavesGates(ctx, nil, nil) || !(gaptol.Reach(ctx) > 0) {
 		return run(ctx)
 	}
 	trial := &nearFlushTrial{}
 	ev, err := run(context.WithValue(ctx, nearFlushKey{}, trial))
+	if err == nil && trial.declined && assumesCorner(ev) {
+		wide := &nearFlushTrial{flatEdges: true}
+		moved, movedErr := run(context.WithValue(ctx, nearFlushKey{}, wide))
+		if movedErr == nil && wide.found && !assumesCorner(moved) {
+			return moved, nil
+		}
+		return ev, ctx.Err()
+	}
 	if err == nil || !trial.found || ctx.Err() != nil {
 		return ev, err
 	}
 	return run(ctx)
+}
+
+// assumesCorner reports whether ev's body would rest on a corner proof that nothing gave.
+func assumesCorner(ev Evaluation) bool {
+	return slices.ContainsFunc(ev.Payload.HeldChecks, (*topo.HeldCheck).AssumesCorner)
 }
 
 // smallestStep is the length of the shortest move the shifted retry tries.
@@ -72,7 +96,12 @@ func refuseNearFlush(ctx context.Context, op meshbool.OperationKind, ma, mb *top
 	if err != nil || contact == nil {
 		return err
 	}
-	if keeps, err := meshbool.MoveKeepsCrossings(ctx, bmA, bmB, smallestStep(ctx)); err != nil || !keeps {
+	check := meshbool.MoveKeepsCrossings
+	if trial.flatEdges {
+		check = meshbool.MoveKeepsCrossingsByFaces
+	}
+	if keeps, err := check(ctx, bmA, bmB, smallestStep(ctx)); err != nil || !keeps {
+		trial.declined = err == nil
 		return err
 	}
 	trial.found = true

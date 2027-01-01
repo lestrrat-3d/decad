@@ -130,6 +130,22 @@ func NearFlushContact(ctx context.Context, ma, mb *BoolMesh, flatA, flatB func(f
 // The answer is also no when length is not well above rounding, because such a
 // move decides nothing.
 func MoveKeepsCrossings(ctx context.Context, ma, mb *BoolMesh, length float64) (bool, error) {
+	return moveKeepsCrossings(ctx, ma, mb, length, false)
+}
+
+// MoveKeepsCrossingsByFaces is MoveKeepsCrossings that passes over every edge
+// with both its facets in exactly one plane. Such an edge is no edge of the
+// surface: it is how the mesh cuts a flat face into triangles
+// (agent-docs/gap-tolerance-design.md §5.2, "Faces flush within rounding").
+func MoveKeepsCrossingsByFaces(ctx context.Context, ma, mb *BoolMesh, length float64) (bool, error) {
+	return moveKeepsCrossings(ctx, ma, mb, length, true)
+}
+
+func moveKeepsCrossings(ctx context.Context, ma, mb *BoolMesh, length float64, byFaces bool) (bool, error) {
+	var flatA, flatB func(f, k int) bool
+	if byFaces {
+		flatA, flatB = flatEdges(ma), flatEdges(mb)
+	}
 	widest := 0.0
 	for _, bm := range [2]*BoolMesh{ma, mb} {
 		for _, box := range bm.Boxes {
@@ -152,7 +168,12 @@ func MoveKeepsCrossings(ctx context.Context, ma, mb *BoolMesh, length float64) (
 		near, stack = tree.appendWithin(near[:0], stack, box, reach)
 		for _, j := range near {
 			tol := nearFlushScale * max(boxReach(box), boxReach(mb.Boxes[j]))
-			if cornerOrEdgeBetween(TriCorners(ma, i), TriCorners(mb, j), tol, reach) {
+			var skipA, skipB func(k int) bool
+			if byFaces {
+				skipA = func(k int) bool { return flatA(i, k) }
+				skipB = func(k int) bool { return flatB(j, k) }
+			}
+			if cornerOrEdgeBetween(TriCorners(ma, i), TriCorners(mb, j), tol, reach, skipA, skipB) {
 				return false, nil
 			}
 		}
@@ -161,20 +182,44 @@ func MoveKeepsCrossings(ctx context.Context, ma, mb *BoolMesh, length float64) (
 }
 
 // cornerOrEdgeBetween reports whether a corner of one triangle and the other
-// triangle, or an edge of each, lie more than lo and at most hi apart.
-func cornerOrEdgeBetween(ta, tb [3]r3.Vec, lo, hi float64) bool {
+// triangle, or an edge of each, lie more than lo and at most hi apart. An edge
+// that skipA or skipB names is not read; a nil one names none.
+func cornerOrEdgeBetween(ta, tb [3]r3.Vec, lo, hi float64, skipA, skipB func(k int) bool) bool {
 	between := func(d float64) bool { return d > lo && d <= hi }
 	for k := range 3 {
 		if between(PointTriDistance(ta[k], tb)) || between(PointTriDistance(tb[k], ta)) {
 			return true
 		}
 		for l := range 3 {
-			if between(SegSegDist3(ta[k], ta[(k+1)%3], tb[l], tb[(l+1)%3])) {
+			if between(SegSegDist3(ta[k], ta[(k+1)%3], tb[l], tb[(l+1)%3])) &&
+				(skipA == nil || !skipA(k)) && (skipB == nil || !skipB(l)) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// flatEdges returns a function that reports whether edge k of facet f of bm,
+// from corner k to the next, is shared with a facet that lies in exactly f's
+// plane and faces the same way.
+func flatEdges(bm *BoolMesh) func(f, k int) bool {
+	twins := make(map[[2]int]int, 3*len(bm.Tris))
+	for f, t := range bm.Tris {
+		for k := range 3 {
+			twins[[2]int{t[k], t[(k+1)%3]}] = f
+		}
+	}
+	return func(f, k int) bool {
+		t := bm.Tris[f]
+		g, ok := twins[[2]int{t[(k+1)%3], t[k]}]
+		if !ok || g == f || !exactlyCoplanar(bm, bm, f, g) {
+			return false
+		}
+		bm.PrepareFloatNormal(f)
+		bm.PrepareFloatNormal(g)
+		return bm.Fnorms[f].Dot(bm.Fnorms[g]) > 0
+	}
 }
 
 // nearFlush reports whether facets i of ma and j of mb, not both exact, overlap
