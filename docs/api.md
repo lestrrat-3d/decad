@@ -58,7 +58,8 @@ The full loop is the executable example in `example_quickstart_test.go`.
 ### Immutable bodies
 
 A `*decad.Body` never changes. A feature returns a new body and retires its inputs from the document.
-`decad.Offset`, `decad.Copy`, `decad.MirroredCopy` and `decad.PatternCopies` leave their input live.
+`decad.Offset`, `decad.Copy`, `decad.MirroredCopy` and `decad.PatternCopies`, and their forms for several bodies, leave
+their input live.
 
 ### Features build and methods ask
 
@@ -598,9 +599,16 @@ validity of such a result undecided. A geometric failure is a `*decad.BooleanErr
 | `decad.Mirrored` | Returns a command that makes the mirror image across a `decad.MirrorPlane` and retires the input. |
 | `decad.MirroredJoin` | Returns a command that mirrors a body across one of its own planar walls and joins the image to it, as one body. |
 | `decad.MirroredCopy` | Returns a command that makes the mirror image and leaves the source live. |
+| `decad.CopyEach` | Returns a command that copies several bodies in one operation. `CopyEachCommand.Place` moves every copy by one placement. |
+| `decad.MirroredCopyEach` | Returns a command that mirrors several bodies across one plane in one operation and leaves them live. |
+| `decad.PatternCopiesEach` | Returns a command that repeats several bodies by one layout in one operation. Instance `i` of body `k` of `n` is at `(i-1)*n+k`. |
 
-Each of these is a command: build it, then call `Do(ctx)` once. `PatternCopies`, `PathPattern` and `Arrange` return
-`[]*decad.Body`. Pattern layouts are `decad.LinearPattern` and `decad.CircularPattern`. Mirror planes are
+Each of these is a command: build it, then call `Do(ctx)` once. `PatternCopies`, `PathPattern`, `Arrange`, `CopyEach`,
+`MirroredCopyEach` and `PatternCopiesEach` return `[]*decad.Body`.
+
+`CopyEach`, `MirroredCopyEach` and `PatternCopiesEach` take distinct live bodies of one document. Each result is the
+body that the single-body call gives. The whole call is one entry of the operation history, and a refusal of any body
+commits nothing. Pattern layouts are `decad.LinearPattern` and `decad.CircularPattern`. Mirror planes are
 `decad.MirrorFrame` and `decad.MirrorFace`.
 
 To repeat one feature and join the copies to a base, call `decad.PatternCopies`, or

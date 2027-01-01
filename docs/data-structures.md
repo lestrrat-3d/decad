@@ -367,6 +367,9 @@ returns `decad.ErrConsumed`.
 | `decad.MirroredCommand` | struct | The body and the mirror plane. `Do` returns the mirror image and retires the input. | `decad.Mirrored` |
 | `decad.MirroredJoinCommand` | struct | The body and the mirror plane, a face of the body. `Do` returns the body joined to its image. | `decad.MirroredJoin` |
 | `decad.MirroredCopyCommand` | struct | The body and the mirror plane. `Do` returns the mirror image and leaves the source live. | `decad.MirroredCopy` |
+| `decad.CopyEachCommand` | struct | The bodies and the `CopyEachCommand.Place` placement. `Do` returns one copy per body as `[]*decad.Body` and leaves the sources live. | `decad.CopyEach` |
+| `decad.MirroredCopyEachCommand` | struct | The bodies and the mirror plane. `Do` returns one mirror image per body and leaves the sources live. | `decad.MirroredCopyEach` |
+| `decad.PatternCopiesEachCommand` | struct | The bodies and the pattern layout. `Do` returns the extra instances of every body, ordered by instance and then by body. | `decad.PatternCopiesEach` |
 | `decad.ScaledAtCommand` | struct | The body, the anchor point and the dimensionless factor. `Do` returns `*decad.Body`. | `decad.ScaledAt` |
 | `decad.QuarterTurnCommand` | struct | The mesh solid, the world axis, a point on it and the number of quarter turns. `Do` returns `*decad.Body`. | `decad.QuarterTurn` |
 | `decad.StretchCommand` | struct | The mesh solid, the anchor point and one factor per world axis. `Do` returns `*decad.Body`. | `decad.Stretch` |

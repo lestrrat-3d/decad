@@ -319,7 +319,7 @@ name its methods and special rules.
 | Booleans | `Union(bodies...)`, `Cut(target, tool)`, `Intersect(a, b)`, `Refine(source, maxBound)` |
 | Modify ops | `Fillet`, `Chamfer`, `FilletChord`, `ChamferAngle`, `Shell`, `ShellClosed`, `Draft`, `Offset`, `Thicken`, `MoveFace`, `ConeFromFace` |
 | Sketch-fed features | `Extrude`, `Revolve`, `Sweep`, `Coil`, `Loft`, `LoftChain`, `LoftFromPoint`, `LoftSections`, `LoftFaces`, `LoftFacesToCone`, `PatchProfile`, `Emboss`, `WebPath`, `CutExtrude`, `CutRevolve` |
-| Placement and patterns | `Transform`, `Copy`, `Mirrored`, `MirroredJoin`, `MirroredCopy`, `ScaledAt`, `QuarterTurn`, `Stretch`, `PatternCopies`, `Patterned`, `PathPattern`, `Arrange` |
+| Placement and patterns | `Transform`, `Copy`, `Mirrored`, `MirroredJoin`, `MirroredCopy`, `ScaledAt`, `QuarterTurn`, `Stretch`, `PatternCopies`, `Patterned`, `PathPattern`, `Arrange`, `CopyEach`, `MirroredCopyEach`, `PatternCopiesEach` |
 | Spec composites | `Hole`, `HoleShaped`, `Boss`, `BossShaped`, `Thread`, `Infill`, `SheetMetal` |
 | Surface, mesh-to-solid and retirement | `PatchEdges`, `Stitch(bodies...)`, `Unstitch`, `Trim`, `Extend`, `Split`, `SolidFromMesh`, `Remove` |
 
@@ -348,7 +348,10 @@ name its methods and special rules.
   path (`path`), `Arrange` an empty slice or a nil first body (`bodies`), and a refused stations value is named
   `stations`. `Place`, `FollowAbout` and `Angle` store their validation errors, and `Do` refuses each
   at one position: before the source's liveness gate, after the nil-ctx, recorded-fault and `stations` refusals.
-  `PatternCopies` and `Patterned` tag their errors with their own kind. `Stretch` and `QuarterTurn` return
+  `PatternCopies` and `Patterned` tag their errors with their own kind. `CopyEach`, `MirroredCopyEach` and
+  `PatternCopiesEach` copy their slice, record an empty or nil-holding one as `bodies`, tag errors with the single-body
+  call's kind, and retry on meshes body by body instead of as a whole
+  (`agent-docs/mirror-pattern-design.md` §4.7). `CopyEach.Place` is `Copy.Place` for every body. `Stretch` and `QuarterTurn` return
   `ctx.Err()` itself when a cancel lands inside the mesh-to-solid conversion (§3).
 - Spec composites. Each spec struct splits: required fields are constructor arguments, and an optional or
   zero-means-default field is a method whose absence means the default. A spec field that is itself a struct of

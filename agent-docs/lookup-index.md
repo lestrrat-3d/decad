@@ -85,15 +85,16 @@ Internal packages:
 Feature files and the cap-loop chamfer.
 
 Angle, Arrange, ArrangeBed, ArrangeCommand, Bindings, Body, Boss, BossBore, BossRibs, BossShaped, Build
-ChildNamed, Coil, Container, Copy, CopyPlacement, Cut, CutExtrude, CutRevolve, Do, Document, Draft, Emboss
-EmbossCommand, EmbossMode, ErrCrossContainer, ExactOnly, Expr, Extrude, Fillet, Follow, FollowAbout, Hole
-HoleShape, HoleShaped, HoleThread, Intersect, LookupThread, MirrorPlane, Mirrored, MirroredCopy, MirroredJoin
-NewUniqueChild, Offset, OffsetCommand, Overrun, Param, ParamInt, Params, PatchEdgesCommand, PatchProfile
-PatchProfileCommand, PathCount, PathPattern, PathSpacing, PatternCopies, Patterned, RemoveCommand
-ReplayNodeSize, Revolve, RimFillet, RunSteps, Side, Step, StitchCommand, SurfaceResult, TextProfiles, TextSpec
-Thicken, ThickenCommand, Thread, ThreadCommand, ThreadForm, ThreadSize, Transform, Turns, Union
-UnstitchCommand, Verify, VerifyContainers, Vertex, WebPath, WebPathCommand, WithChainTolerance
-WithGapTolerance, WithParams, WithRimSplit, WithStepIdentities, WithStepWorkers
+ChildNamed, Coil, Container, Copy, CopyEach, CopyPlacement, Cut, CutExtrude, CutRevolve, Do, Document, Draft
+Emboss, EmbossCommand, EmbossMode, ErrCrossContainer, ExactOnly, Expr, Extrude, Fillet, Follow, FollowAbout
+Hole, HoleShape, HoleShaped, HoleThread, Intersect, LookupThread, MirrorPlane, Mirrored, MirroredCopy
+MirroredCopyEach, MirroredJoin, NewUniqueChild, Offset, OffsetCommand, Overrun, Param, ParamInt, Params
+PatchEdgesCommand, PatchProfile, PatchProfileCommand, PathCount, PathPattern, PathSpacing, PatternCopies
+PatternCopiesEach, Patterned, RemoveCommand, ReplayNodeSize, Revolve, RimFillet, RunSteps, Side, Step
+StitchCommand, SurfaceResult, TextProfiles, TextSpec, Thicken, ThickenCommand, Thread, ThreadCommand
+ThreadForm, ThreadSize, Transform, Turns, Union, UnstitchCommand, Verify, VerifyContainers, Vertex, WebPath
+WebPathCommand, WithChainTolerance, WithGapTolerance, WithParams, WithRimSplit, WithStepIdentities
+WithStepWorkers
 
 ## agent-docs/layout/internal-blend.md
 
