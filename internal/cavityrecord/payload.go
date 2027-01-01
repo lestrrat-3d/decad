@@ -146,7 +146,8 @@ func build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	return body, nil
 }
 
-// centre restates a placed body's centroid as the unplaced body's, mapped by the placement. An affine map takes a
+// centre restates a placed body's centroid as the unplaced body's, mapped by the placement, and its volume as the
+// unplaced body's where that states a tighter bound. An affine map takes a
 // centroid to the centroid of the image, and moments summed about the origin of a placed body widen with its distance
 // from it.
 func centre(ctx context.Context, env topo.Env, body *topo.Body, p Payload) error {
@@ -184,6 +185,14 @@ func centre(ctx context.Context, env topo.Env, body *topo.Body, p Payload) error
 	}
 	body.Centroid = measurement.VecMeasurement{Value: r3.Vec{X: value[0], Y: value[1], Z: value[2]},
 		Bound: units.Millimeters(bound), Exactness: measurement.ExactnessOf(bound)}
+	// The placement multiplies every volume by its determinant, so the unplaced volume bounds the placed one too.
+	volume := unplaced.Volume.Value.Base()
+	held := unplaced.Volume.Bound.Base()
+	held = proofbound.AbsSumUpper(held, proofbound.ProductUpper(charge.Volume, proofbound.AbsSumUpper(volume, held)))
+	if held < body.Volume.Bound.Base() {
+		body.Volume = measurement.Measurement{Value: unplaced.Volume.Value, Bound: units.CubicMillimeters(held),
+			Exactness: measurement.ExactnessOf(held)}
+	}
 	return topobuild.ValidateAnalyticMeasurements(body)
 }
 

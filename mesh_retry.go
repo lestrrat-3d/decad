@@ -506,6 +506,7 @@ func (b *Body) keepMeshImage(ctx context.Context, out *Body, ref producerID, pla
 			}
 			return placed, err
 		}}
+	out.spare.asked.Store(b.spare.asked.Load()) // the image of a verified body is read as a verified one
 }
 
 // blendFirst reports that b's blends run on its kept mesh first (cutShape.blendFirst).

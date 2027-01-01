@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/contactpair"
 	"github.com/lestrrat-3d/decad/internal/sweeprun"
 	"github.com/lestrrat-3d/r3"
 
@@ -210,5 +211,28 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 	}
 	found := sweeprun.NewReport(nodeA, nodeB, pathA, pathB, req)
 	result, err := sweeprun.Pair(ctx, hooks, nodeA, nodeB, pa, pb, req, resolution, found)
+	if err == nil && result.Outcome == SweepUndecided {
+		// The facets of a cavity record's mesh Boolean can decide what the record leaves open, as meshPair's do for one
+		// pose. Every contact of this second sweep is that mesh's own, and the finished report names the record.
+		meshA, meshB, ok, err := meshPair(ctx, a, b)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			hooks.Contact = func(ctx context.Context, poseA, poseB r3.Transform, request ContactRequest) (*nodeContactReport, error) {
+				return contactpair.Classify(ctx, verifyAllMesher{}, meshA, meshB, poseA, poseB, request)
+			}
+			again, err := sweeprun.Pair(ctx, hooks, meshA, meshB, pa, pb, req, resolution,
+				sweeprun.NewReport(meshA, meshB, pathA, pathB, req))
+			if err != nil {
+				return nil, err
+			}
+			var lost bool
+			own := recordNames(meshA, meshB, nodeA, nodeB).Lift(&lost)
+			if again = report.LiftSweepReport(seal.Key{}, again, &own); again.Outcome != SweepUndecided && !lost {
+				result = again
+			}
+		}
+	}
 	return report.LiftSweepReport(seal.Key{}, result, &handleLift), err
 }

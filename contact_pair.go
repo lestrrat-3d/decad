@@ -10,6 +10,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/contactpair"
+	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/planarband"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
@@ -257,6 +258,17 @@ func meshPair(ctx context.Context, a, b *Body) (*topo.Body, *topo.Body, bool, er
 	return nodes[0], nodes[1], found, nil
 }
 
+// recordNames are the names that the parts of meshPair's shapes of a and b have on a and b themselves.
+func recordNames(meshA, meshB, a, b *topo.Body) *cutshape.Names {
+	var names cutshape.Names
+	for _, pair := range [2][2]*topo.Body{{meshA, a}, {meshB, b}} {
+		if pair[0] != pair[1] {
+			names.Add(pair[0], pair[1])
+		}
+	}
+	return &names
+}
+
 // contactNodes is ContactPair's answer in node form: the sweeps read it
 // directly, and ContactPair lifts it to the public handles. It keeps the
 // recent reports a is the first operand of, and returns a copy of each. static
@@ -324,8 +336,9 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 			if err != nil {
 				return nil, err
 			}
-			// A manifold would name the mesh's faces, which are not the body's.
-			if again.Relation != ContactUndecided && again.Manifold == nil {
+			var lost bool
+			own := recordNames(meshA, meshB, nodeA, nodeB).Lift(&lost)
+			if again = own.Report(again); again.Relation != ContactUndecided && !lost {
 				found = again
 			}
 		}
@@ -389,7 +402,7 @@ func cloneNodeContactReport(r *nodeContactReport) *nodeContactReport {
 	return &out
 }
 
-// meshReadCavity reports whether b is a cavity record whose queries read its mesh Boolean too: a cylinder holding a ring
+// meshReadCavity reports whether b is a cavity record whose queries read its mesh Boolean too: a solid holding a ring
 // torus, whose record states no facet bounds, or one cut from a revolve whose stated sweep was recorded as one turn.
 func meshReadCavity(b *Body) bool {
 	record, ok := ownNode(b).ReadPayload().(cavityrecord.Payload)
@@ -397,5 +410,6 @@ func meshReadCavity(b *Body) bool {
 		return false
 	}
 	outer, turned := record.Outer.Record.(revolveplan.Payload)
-	return !turned || outer.Den.Snapped
+	_, torus := record.Void.Record.(revolveplan.Payload)
+	return torus || turned && outer.Den.Snapped
 }

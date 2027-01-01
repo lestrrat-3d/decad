@@ -10278,6 +10278,8 @@ proves it again. All coordinates are read as exact rationals through both placed
 A move composes each operand's placement with its own rounding, so operands placed differently can lose exact
 parallelism under it. The record then refuses the placement, and the command runs again on the kept mesh Boolean.
 
+A moved record's volume is the unmoved one's, charged for the placement's determinant, where that states a tighter bound.
+
 The centroid of a cylinder's cavity is read in rationals and bounded by a distance, which is no wider than the mesh
 Boolean's bound.
 
@@ -10295,8 +10297,9 @@ refuses the record read that mesh, and pay for it then.
 Two kinds of cavity also read the pair's mesh for the faceted floor proof (`meshReadCavity`): a torus cavity in a
 cylinder, and a prism cavity in a revolve whose sweep was snapped to one turn. For them `SectionOutline` reads its local
 and late bounds on that mesh's record, and a `ContactPair`, sweep or `ProvePairSeparated` query that the record leaves
-undecided runs the mesh's checks and asks again on the mesh. It takes only an answer with no manifold, since a manifold
-would name the mesh's faces.
+undecided runs the mesh's checks and asks again on the mesh. The answer names the record: a manifold's faces are mapped
+to the record's own (`cutshape.Pair`), and a sweep's samples likewise. An answer stays undecided where a manifold point
+names an edge or a vertex of the mesh, or a sweep states a contact track.
 
 **Verify's pairs.** `Verify` reads a pair of such a body on its own shape without the held-mesh reading
 (`heldPairVerdict`), and reads the pairs that stay open again on the mesh Boolean. Meshing the record first would repeat
