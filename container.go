@@ -163,8 +163,8 @@ func (c *Container) NewUniqueChild(name string) (*Container, error) {
 // A container that holds one of those is ErrContainerNotEmpty, and the message
 // says what it holds. Remove empties nothing itself: move bodies, sketches and
 // planes with AddBody, AddSketch and AddPlane, and remove child containers first.
-// A nil c and the root are ErrDegenerate, and a container already removed is
-// ErrRemovedContainer. A refused call changes nothing.
+// A nil c, the root and a copy of a Container value are ErrDegenerate, and a
+// container already removed is ErrRemovedContainer. A refused call changes nothing.
 //
 // A removed container still answers Name, Path and Parent as it did, and its
 // member lists are empty. NewChild, ChildNamed, NewUniqueChild, AddSketch,
@@ -184,6 +184,11 @@ func (c *Container) Remove() error {
 	defer d.n.LiveMu.Unlock()
 	if err := c.requirePresentLocked(); err != nil {
 		return err
+	}
+	// A copied Container value is no child of its parent: removing it would
+	// report success and leave the original in the tree.
+	if !slices.Contains(c.parent.children, c) {
+		return fmt.Errorf(`%w: %q is not a container of the document but a copy of one`, ErrDegenerate, c.pathLocked())
 	}
 	bodies := 0
 	for _, b := range d.n.LiveSet {
