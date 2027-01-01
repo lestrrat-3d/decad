@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/loftmesh"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -157,21 +158,28 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 	jacobian := proofbound.CrossProductUpper(record.Plane.U, record.Plane.V)
 	// The volume and the far cap are charged the region between the section and
 	// its chords, which is tighter than the tube of the whole displacement.
+	spline := make([]bool, len(walks[0]))
+	for i, walk := range walks[0] {
+		spline[i] = walk.Kind == survey2d.WalkFreeform
+	}
 	regionArea := sectionArea
-	if near, ok := chordRegionArea(record.Profile.Outer.Segments, pair.Segment, pair.ArcUpperW,
+	if near, ok := chordRegionArea(record.Profile.Outer.Segments, spline, pair.Segment, pair.ArcUpperW,
 		pair.MatchedDelta, stationRound, perimeter); ok {
 		regionArea = min(regionArea, near)
 	}
 	capArea := proofbound.ProductUpper(regionArea, jacobian)
-	height := proofbound.DvLenUpper(proofbound.HeldDelta(record.Apex, record.Plane.Origin))
+	lift := newConeLift(record.Plane, record.Apex)
+	height := min(lift.heightUpper, proofbound.DvLenUpper(proofbound.HeldDelta(record.Apex, record.Plane.Origin)))
 	conedGap := proofbound.ProductUpper(proofbound.ProductUpper(capArea, height),
 		math.Nextafter(1.0/3.0, math.Inf(1)))
 	areaUpper, err := proofbound.PerturbedAreaUpperContext(ctx, verts, tris, liftGap)
 	if err != nil {
 		return facetedrecord.Payload{}, nil, err
 	}
-	volumeGap := proofbound.AbsSumUpper(conedGap, proofbound.SweptVolumeAllow(liftGap, areaUpper))
-	lift := newConeLift(record.Plane, record.Apex)
+	liftSwept := proofbound.SweptVolumeAllow(liftGap, areaUpper)
+	volumeGap := proofbound.AbsSumUpper(conedGap, liftSwept)
+	gaps := facetedrecord.PointGaps{Wall: make([]float64, len(pair.W)), Lean: make([]float64, len(pair.W)), Region: capArea, Cone: conedGap,
+		Lift: liftGap, Swept: liftSwept, Height: height}
 	// A wall's corners are stations on the source curve, off it by rounding only. meshBound is the chords' gap too.
 	endBound := proofbound.AbsSumUpper(proofbound.ProductUpper(stationRound, basisUpper), liftGap)
 	wallGap := 0.0
@@ -192,19 +200,22 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 		// cone over the connector between them too. Both ends are within endBound of the station, so the
 		// connector is at most 2·endBound long and lies that near the station.
 		if j == 0 || pair.Segment[j] != pair.Segment[j-1] {
-			wallGap = proofbound.AbsSumUpper(wallGap,
-				proofbound.ProductUpper(proofbound.AbsSumUpper(d0, endBound), endBound))
+			gaps.Wall[j] = proofbound.ProductUpper(proofbound.AbsSumUpper(d0, endBound), endBound)
 		}
 		heldUpper := proofbound.PerturbedTriangleAreaUpper(verts[0], verts[jn+1], verts[j+1], 0)
-		// The two areas together bound their difference for any piece. A line or a circle has a tighter bound.
+		// The two areas together bound their difference for any piece. wallAreaGap is tighter where it applies.
 		gap := proofbound.AbsSumUpper(trueUpper, heldUpper)
 		sag := proofbound.AbsSumUpper(pair.MatchedDelta[j], stationRound, sectionDelta)
-		if near, ok := lift.wallAreaGap(record.Profile.Outer.Segments[pair.Segment[j]], verts[0], verts[jn+1],
-			verts[j+1], endBound, pair.ArcUpperW[j], sag); ok {
-			gap = min(gap, near)
+		gaps.Lean[j] = math.Inf(1)
+		if near, lean, ok := lift.wallAreaGap(record.Profile.Outer.Segments[pair.Segment[j]], verts[0], verts[jn+1],
+			verts[j+1], endBound, stationChordLower(pair.W[j], pair.W[jn], stationRound), pair.ArcUpperW[j], sag,
+			spline[pair.Segment[j]]); ok {
+			gap, gaps.Lean[j] = min(gap, near), lean
 		}
-		wallGap = proofbound.AbsSumUpper(wallGap, gap)
+		gaps.Wall[j] = proofbound.AbsSumUpper(gaps.Wall[j], gap)
+		wallGap = proofbound.AbsSumUpper(wallGap, gaps.Wall[j])
 	}
+	record.Gaps = gaps
 	// The far cap's triangles cover the station polygon but for the lift's rounding of their corners, and capArea
 	// parts that polygon from the true section.
 	for _, tri := range tris[len(pair.W):] {
@@ -226,6 +237,8 @@ func Build(ctx context.Context, record facetedrecord.PointSectionRecord, frame r
 		MeshBound: meshBound, VolSymDiff: volumeGap, AreaSlack: areaGap,
 		DPair: diameter, Xform: r3.Identity(),
 		PointSection: &record, PointPlaneSourceEligible: true,
+		// Each wall is compared whole, and the far cap with the whole true section.
+		BordersInSlack: true,
 	}
 	return pp, held, nil
 }
@@ -299,4 +312,16 @@ func heldChecks(far []sectionrecord.Point2, idx []int, clearance []float64,
 		}
 		return loftmesh.LoftCrossingAudit(proofbound.NewWorkBudget(ctx), verts, tris)
 	})
+}
+
+// stationChordLower is at most the distance between the true points of two stations held within round of them. Every
+// step rounds outward. It is zero where it proves no positive distance.
+func stationChordLower(a, b sectionrecord.Point2, round float64) float64 {
+	du := intervaljet.Point(a.U).Sub(intervaljet.Point(b.U))
+	dv := intervaljet.Point(a.V).Sub(intervaljet.Point(b.V))
+	norm, ok := du.Sq().Add(dv.Sq()).Sqrt()
+	if !ok {
+		return 0
+	}
+	return max(0, intervaljet.Down(norm.Lo-proofbound.ProductUpper(2, round)))
 }

@@ -1288,7 +1288,8 @@ or the one through three corners: those its `TruePlane` or `AreaPlane` states, o
 that one and how far it is turned. The distance holds within a reach that covers every vertex of the face, held and true.
 
 A payload with `BordersInSlack` has no such term: the builder of the whole body proved that its `AreaSlack` contains the shift
-of every face boundary (`agent-docs/loft-sections-design.md` §4.1).
+of every face boundary (`agent-docs/loft-sections-design.md` §4.1, and `agent-docs/loft-design.md` §20.1 and §20.2 for a
+point loft and its slabs).
 
 The `min` covers only the area moved when the face boundary shifts. The chord
 deficit of a curved face is charged separately through `AreaSlack` (`W_f` holds it too), so a tall

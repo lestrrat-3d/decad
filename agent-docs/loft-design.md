@@ -3405,11 +3405,14 @@ scales this departure by at most one, so the same bound covers the whole fan.
 The cap's region difference is the area between the true section and the
 polygon through the held stations: each circular cell adds at most its sagitta
 times its arc length, once, and the station rounding adds a tube of that width
-around the boundary (`chordRegionArea`). A section with any other curved
+around the boundary (`chordRegionArea`). A spline cell adds half its
+parameter-matched departure times its arc length: the segment from chord to
+curve at the parameter `t` is at most `min(t, 1−t)` times twice the departure
+long, and it sweeps the region between them. A section with any other curved
 segment, or a cell turning more than half a circle, uses the section
 displacement area tube instead. A section that is one whole circle takes the
 next multiple of 8 stations, so station proofs repeat between octants.
-The cap's cone has at most the distance from the apex to the plane origin times that
+The cap's cone has at most the distance from the apex to the plane times that
 area, divided by three, in occupied-volume difference. A separate swept-mesh
 term covers rounding of the held far vertices. The area bound is the sum over
 the walls and the cap of how far each true piece's area is from the held one,
@@ -3418,11 +3421,16 @@ rounding allowance of the chord triangle `T` over the true ends of its source
 piece. The wall over a straight piece is `T`. For an arc or circle piece that
 turns by at most half a circle, `coneLift.wallAreaGap` bounds the cone's area
 against `T` from the piece's turn, its sagitta and the apex's height over the
-section plane. Any other piece, and an arc the apex is too low over, adds an
+section plane. For a spline piece it takes the turn from the piece's
+parameter-matched departure, whose double bounds how far the curve's velocity
+is from the chord. Any other piece, and a piece the apex is too low over, adds an
 upper bound on both its true and held wall areas. Two segments may denote
 distinct ends where they meet, so each junction also adds an upper bound on the
 cone over the connector between them. The cap adds its region
-difference and the rounding of its triangles' corners.
+difference and the rounding of its triangles' corners. These terms compare
+whole walls and the whole cap, true against held, so they hold what each face
+gains or loses along its border and the payload sets `BordersInSlack`. The body
+keeps the terms one by one (`PointGaps`) for the slabs of §20.2.
 Every mesh facet retains a source face role; `VerifyAll` checks the closed
 boundary and publishes the finite occupied-volume allowance.
 
@@ -3468,9 +3476,28 @@ Lipschitz factor. Exact-rational intersections are rounded once; their
 coordinate errors add to that bound. The source point loft's occupied-volume
 allowance also bounds each exact clipped piece: intersecting two sets with
 the same half-spaces cannot enlarge their symmetric difference. A separate
-swept-boundary allowance covers rounding of the clipped held mesh. Area
-slack bounds each true and held patch separately before summing their
-non-cancelling difference. `Tessellate(0.1 mm, VerifyAll)` exercises both
+swept-boundary allowance covers rounding of the clipped held mesh.
+Inside a slab that allowance shrinks (`slabGaps`): the source's error lies in
+the cone over the far region difference, and the planes keep at most
+`α_u³ − α_l³` of that cone, with `α_u` the largest share of the upper plane and
+`α_l` the least share of the lower one. The far section counts as the share 1
+and the apex as 0.
+
+The area is compared wall cell by wall cell. The true wall over a chord has the
+area `½∫(α_u² − α_l²)·|(c − a) × c'| dt`, and the held wall has the same form
+over the chord. Over one cell the bracket lies between two numbers `m` and `M`,
+read from `α` at the cell's two stations with the cell's departure charged. So
+the two areas differ by at most `M` times the whole cell's gap (`PointGaps.Wall`)
+plus `(M − m)` times the whole held triangle. A sloped plane has a wide range over
+a long straight cell, so the last term is also bounded by `(M − m)` times how far
+the two integrands differ (`PointGaps.Lean`) plus the change of the bracket
+between a curve point and its chord point. The smaller of the two counts.
+A cut cap is the image of the far section, whose region difference grows by at
+most `α³·h/h'` for the apex heights `h` and `h'` over the two planes. The
+rounding of every facet's corners is added. Walls and caps are compared whole
+here too, so the slab sets `BordersInSlack`. Where this sum is not below the sum
+of the true and the held area of every patch, the slab takes that sum and leaves
+the flag unset. The centroid bound reads the slab's own diameter. `Tessellate(0.1 mm, VerifyAll)` exercises both
 the boundary and occupied-volume certificates on the real tooth.
 
 `Face.Centroid` returns a bounded area centroid for each complete far or
