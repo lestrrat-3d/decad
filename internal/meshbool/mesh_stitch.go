@@ -145,6 +145,9 @@ type StitchOptions struct {
 	inject error
 	// Lower asks for StitchedMesh.LowerBound.
 	Lower bool
+	// WeldUnwritable tries one more weld first, of the sides under unwritableSide
+	// (agent-docs/faceted-vertex-bounds-design.md §3.4).
+	WeldUnwritable bool
 }
 
 // StitchFacetsWith is StitchFacetsContext with the stages opts selects.
@@ -260,7 +263,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 		}
 		if changed {
 			out, err := finishStitchFrom(ctx, simplified.Xverts, simplified.Approx, simplified.Xbeta,
-				simplified.Tris, simplified.Src, simplified.FacetBound, nil)
+				simplified.Tris, simplified.Src, simplified.FacetBound, nil, opts.WeldUnwritable)
 			if opts.inject != nil {
 				out, err = nil, opts.inject
 			}
@@ -280,7 +283,7 @@ func StitchFacetsWith(ctx context.Context, kept []KeptFacet, opts StitchOptions)
 			}
 		}
 	}
-	out, err := finishStitchFrom(ctx, xverts, approx, xbeta, tris, src, facetBound, whole.from())
+	out, err := finishStitchFrom(ctx, xverts, approx, xbeta, tris, src, facetBound, whole.from(), opts.WeldUnwritable)
 	if err != nil {
 		return nil, err
 	}
@@ -309,13 +312,13 @@ var errRoundedBoundary = fmt.Errorf(`%w: the rounded boundary does not close`, d
 // src and facetBound in place.
 func finishStitch(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
 	tris [][3]int, src []int, facetBound []float64) (*StitchedMesh, error) {
-	return finishStitchFrom(ctx, xverts, approx, xbeta, tris, src, facetBound, nil)
+	return finishStitchFrom(ctx, xverts, approx, xbeta, tris, src, facetBound, nil, false)
 }
 
 // finishStitchFrom is finishStitch that reuses what the first operand's
 // record holds of the facets the result copies (stitchFrom); from may be nil.
 func finishStitchFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
-	tris [][3]int, src []int, facetBound []float64, from *stitchFrom) (*StitchedMesh, error) {
+	tris [][3]int, src []int, facetBound []float64, from *stitchFrom, unwritable bool) (*StitchedMesh, error) {
 	// A needle's apex can round across its longest edge, which no float-box
 	// move clears; flipping that edge where the exact surface allows it keeps
 	// the surface and leaves no such facet to round (mesh_needle.go).
@@ -343,12 +346,12 @@ func finishStitchFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, 
 	if len(tris) > 4096 {
 		edges = nil
 	}
-	out, err := roundStitchedFrom(ctx, xverts, approx, xbeta, tris, src, edges, true, from)
+	out, err := roundStitchedFrom(ctx, xverts, approx, xbeta, tris, src, edges, true, from, unwritable)
 	if err == errRoundedBoundary {
 		var alternate []r3.Vec
 		alternate, err = separateRoundedVertices(ctx, xverts, approx)
 		if err == nil {
-			out, err = roundStitchedFrom(ctx, xverts, alternate, xbeta, tris, src, edges, false, from)
+			out, err = roundStitchedFrom(ctx, xverts, alternate, xbeta, tris, src, edges, false, from, unwritable)
 		}
 		if err == nil {
 			for i, v := range alternate {
@@ -427,16 +430,18 @@ func cancelOpposedFacets(tris [][3]int, src []int, facetBound []float64) ([][3]i
 // facets at one vertex, removes a component or drops a facet no kept one covers
 // (weldUncovers), or moves a corner that a weld at flatUlps steps leaves alone
 // into another facet (weldFolds), the next one runs, down to flatUlps steps. When
-// that one fails too, the rounding runs without a weld.
+// that one fails too, the rounding runs without a weld. With unwritable set, the
+// weld of unwritableHosts runs before them all.
 func roundStitched(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
 	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool) (*StitchedMesh, error) {
-	return roundStitchedFrom(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil)
+	return roundStitchedFrom(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil, false)
 }
 
 // roundStitchedFrom is roundStitched that reuses what the first operand's
 // record holds of the facets the result copies; from may be nil.
 func roundStitchedFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec, xbeta []float64,
-	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool, from *stitchFrom) (*StitchedMesh, error) {
+	tris [][3]int, src []int, edges *edgetable.Table, exactClosed bool, from *stitchFrom,
+	unwritable bool) (*StitchedMesh, error) {
 	beside, needles, err := needleHosts(ctx, approx, tris)
 	if err != nil {
 		return nil, err
@@ -445,14 +450,20 @@ func roundStitchedFrom(ctx context.Context, xverts []proof.Xpt, approx []r3.Vec,
 	if err != nil {
 		return nil, err
 	}
-	if !needles && !short {
+	var tiny []int
+	if unwritable {
+		if tiny, err = unwritableHosts(ctx, approx, tris); err != nil {
+			return nil, err
+		}
+	}
+	if !needles && !short && tiny == nil {
 		return roundStitchedAtFrom(ctx, xverts, approx, xbeta, tris, src, edges, exactClosed, nil, from)
 	}
 	narrow, narrowShort, err := roundedHosts(ctx, approx, tris, flatUlps)
 	if err != nil {
 		return nil, err
 	}
-	for _, hosts := range [][]int{beside, wide} {
+	for _, hosts := range [][]int{tiny, beside, wide} {
 		further := weldsFurther(approx, hosts, narrow)
 		if len(further) == 0 {
 			continue

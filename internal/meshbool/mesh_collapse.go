@@ -412,11 +412,51 @@ func needleHosts(ctx context.Context, verts []r3.Vec, tris [][3]int) (hosts []in
 	if err != nil || len(corners) == 0 {
 		return nil, false, err
 	}
+	return movingHosts(ctx, verts, tris, needleAllow(verts, corners))
+}
+
+// needleAllow is the RoundedMesh.Allow of needleHosts over the corners beside a needle.
+func needleAllow(verts []r3.Vec, corners map[int]struct{}) []float64 {
 	allow := roundedAllow(verts, weldUlps)
 	for v := range corners {
 		allow[v] = 2 * needleWeldUlps * proofbound.UlpOf(largestCoord(verts[v]))
 	}
-	return movingHosts(ctx, verts, tris, allow)
+	return allow
+}
+
+// unwritableSide is the length, in millimetres, under which a side leaves a face no STEP reader accepts: it merges the
+// side's ends and reads a face with no area.
+const unwritableSide = 1e-10
+
+// unwritableHosts is needleHosts that also joins the corners of each side under unwritableSide that those welds leave
+// apart. It is nil where the mesh has no such side.
+func unwritableHosts(ctx context.Context, verts []r3.Vec, tris [][3]int) ([]int, error) {
+	short := func(a, b int) bool { return verts[b].Sub(verts[a]).Len() < unwritableSide }
+	if !slices.ContainsFunc(tris, func(t [3]int) bool { return short(t[0], t[1]) || short(t[1], t[2]) || short(t[2], t[0]) }) {
+		return nil, nil
+	}
+	corners, err := needleCorners(ctx, verts, tris)
+	if err != nil {
+		return nil, err
+	}
+	allow := needleAllow(verts, corners)
+	left := map[int]struct{}{}
+	for _, tri := range tris {
+		for k, a := range tri {
+			b := tri[(k+1)%3]
+			if short(a, b) && verts[b].Sub(verts[a]).Len() > allow[max(a, b)]/2 {
+				left[a], left[b] = struct{}{}, struct{}{}
+			}
+		}
+	}
+	if len(left) == 0 {
+		return nil, nil
+	}
+	for v := range left {
+		allow[v] = 2 * unwritableSide
+	}
+	hosts, _, err := movingHosts(ctx, verts, tris, allow)
+	return hosts, err
 }
 
 // roundedAllow is a RoundedMesh.Allow that makes an edge short at steps float
