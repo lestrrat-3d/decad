@@ -39,7 +39,7 @@ func (result *Body) keepWritten(ctx context.Context, a, b *Body, ref producerID)
 		defer release()
 		record, ok, err := prismboolean.TryRoundCavityCut(ctx, target, tool)
 		if err != nil || !ok {
-			return nil, cmp.Or(err, error(ErrUnsupported))
+			return nil, cmp.Or(err, ErrUnsupported)
 		}
 		return bodyResult(stackedrecord.Build(ctx, envOf(a.n.Doc, ref), record, stackedrecord.OwnPlan{}))
 	}}
