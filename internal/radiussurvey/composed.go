@@ -33,8 +33,12 @@ func Sweep(pl sweeprecord.Payload) verifypublish.ScalarSurvey {
 		}
 		var read verifypublish.ScalarSurvey
 		if span.Arc {
-			read = placed(Revolve(span.Revolve.Profile, span.Revolve.Ax, span.Revolve.OutlineDelta()),
-				span.Revolve.Frame, span.Revolve.Xform)
+			turned := span.Revolve
+			delta, shift := turned.SectionDelta, turned.ArcShift
+			if !turned.ShiftIsRadial() {
+				delta, shift = turned.OutlineDelta(), 0
+			}
+			read = placed(Revolve(turned.Profile, turned.Ax, delta, shift), turned.Frame, turned.Xform)
 		} else {
 			read = placed(Prism(span.Prism.Profile, span.Prism.SectionDelta), span.Prism.Frame, span.Prism.Xform)
 		}
