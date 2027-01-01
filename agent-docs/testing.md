@@ -107,7 +107,7 @@ Keep each test step of the full run under 300 s. Three runners each take every t
 
 ## Shard manifests
 
-- The race matrix has 16 shards, numbered 0 through 15.
+- The race matrix has 20 shards, numbered 0 through 19.
 - ALWAYS update `.github/test-shards.txt` after adding, renaming or removing a
   root-package test, fuzz target or example. Update
   `.github/test-shards-apitest.txt` for `apitest/` tests.
