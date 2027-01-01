@@ -227,6 +227,17 @@ the search moves nothing when a corner and a facet, or two edges, start farther 
 (`meshbool.MoveKeepsCrossings`), nor when the step itself is not well above rounding. Crossings that start within
 rounding, such as those along the flush faces, are the ones the move decides.
 
+**A diagonal of a flat face.** The check above reads facets, so it also counts the edges the mesh cuts a flat face
+into triangles with. Where the strict build leaves a corner no proof bounds, and that check declined the move, the
+Boolean is built once more with a check that passes over every edge whose two facets lie in exactly one plane and face
+the same way (`meshbool.MoveKeepsCrossingsByFaces`). Such an edge is not an edge of the surface. The two meshes'
+surfaces are unions of flat regions, so the way they cross changes under a motion only where a corner reaches a facet or
+an edge of a region's boundary reaches one: an edge that moves through a region's interior either ends in it, which the
+corner test reads, or leaves it across its boundary, which the edge test reads. The build is kept only when every corner
+in it is proven, and otherwise the strict result stands. It is a result of the retry, so what it states is the list under
+"What a result of the retry states": no corner loses its place and no bound is read from the unmoved Boolean. A proven
+result is never replaced, and only a body that would be left undecided pays for the second build.
+
 When the retry gives no body, the Boolean runs once more without the search, so the search refuses nothing and calls
 nothing empty. It does not run for an Intersect, under `ExactOnly`, for a separated cap pair, for a cap or cone
 certificate, or in the pair readings of `Verify`.

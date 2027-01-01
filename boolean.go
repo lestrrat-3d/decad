@@ -334,7 +334,11 @@ type booleanConfig struct {
 // returns a root *Mesh built by the root's tessellateContext.
 func tessellateBooleanOperand(ctx context.Context, b *Body, tolMM float64) (*Mesh, bool, error) {
 	floor, restating := booloperand.HeldFloor(ownNode(b))
-	m, err := tessellateContext(ctx, b, units.Millimeters(max(tolMM, floor)), VerifyAll)
+	want := max(tolMM, floor)
+	if mm, ok := booleaneval.ChordCeiling(ctx); ok && want > mm {
+		return nil, restating, fmt.Errorf(`%w: an operand's mesh floor %g mm is past the chord ceiling %g mm`, ErrUnsupported, want, mm)
+	}
+	m, err := tessellateContext(ctx, b, units.Millimeters(want), VerifyAll)
 	return m, restating, err
 }
 
@@ -473,6 +477,12 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 		}
 	}
 	body, err := booleanBodyWith(ctx, op, a, b, d.producerAt(ctx), cfg)
+	if err == nil {
+		body, err = rewallRefused(ctx, d, op, a, b, cfg, body)
+		if err != nil {
+			return booleanBuild{}, err
+		}
+	}
 	// A history regrouping can discard the lining or rim marker. Keep
 	// its mesh refusal instead of replaying a different trim.
 	if err != nil && (booleaneval.HasInsetRim(bodyNode(a)) || booleaneval.HasInsetRim(bodyNode(b))) {
@@ -732,7 +742,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	if err == nil {
 		keep(result)
 	}
-	if err == nil || !ceiling {
+	if err == nil || !ceiling || ctx.Value(noCoarseningKey{}) != nil {
 		return result, err
 	}
 	// A revolve-meshed operand ran into a work ceiling at the pair tolerance. The pair is

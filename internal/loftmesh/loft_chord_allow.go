@@ -180,7 +180,10 @@ func computeLoftChordedAllow(
 					proofarith.AddRat(twistMomentCorrection[axis], twistMomentCorrection[axis], c.moment[axis])
 				}
 			}
-			maxTwistOffsetUpper = math.Max(maxTwistOffsetUpper, allows.TwistOffsetUpper)
+			// CellOffsetUpper reads a flat cell with unequal parallel sides as zero, where |T|/4 does not. The
+			// minimum keeps this no wider than the cell's own twist reading.
+			maxTwistOffsetUpper = math.Max(maxTwistOffsetUpper,
+				math.Min(allows.TwistOffsetUpper, proofbound.CellOffsetUpper(maxTwistOffsetUpper, c.vLo, c.vHi, c.wLo, c.wHi)))
 
 			bilinearAreaBound = proofbound.AbsSumUpper(bilinearAreaBound, c.bilinearBound)
 			proofarith.AddRat(areaCorrection, areaCorrection, polynomial.MustRatOf(c.bilinear))
@@ -219,6 +222,7 @@ func computeLoftChordedAllow(
 // cell that is not charged only sideA and sideB are set.
 type chordedCell struct {
 	charged                 bool
+	vLo, vHi, wLo, wHi      r3.Vec // held corners, set only for a charged cell
 	sideA, sideB            float64
 	matched                 float64
 	allows                  proofbound.CellAllows
@@ -279,6 +283,7 @@ func (c *chordedCell) read(p *LoopPair, j int, corners [4]r3.Vec, anchor r3.Vec,
 		c.sideB = proofbound.CellSpanUpper(wLo, wHi)
 		return
 	}
+	c.vLo, c.vHi, c.wLo, c.wHi = vLo, vHi, wLo, wHi
 	// agent-docs/loft-design.md §5.2's matchedDelta row, at THIS cell:
 	// the cell's own chord-to-curve half composed with the held
 	// vertex displacement delta, which is what makes the bound a
@@ -308,6 +313,11 @@ func (c *chordedCell) read(p *LoopPair, j int, corners [4]r3.Vec, anchor r3.Vec,
 		c.sideA = proofbound.CellSpanUpper(vLo, vHi)
 		c.sideB = proofbound.CellSpanUpper(wLo, wHi)
 		c.allows = proofbound.CellAllowsOf(vLo, vHi, wLo, wHi, arcV, arcW, c.matched)
+	}
+	// The projected arm is second order in a twist that runs along the cell's own surface, and zero on a flat
+	// cell. It answers +Inf where its precondition fails, so the minimum keeps the reading above.
+	if c.allows.TwistAreaAllow > 0 {
+		c.allows.TwistAreaAllow = math.Min(c.allows.TwistAreaAllow, proofbound.CellTwistAreaProjectedAllow(vLo, vHi, wLo, wHi))
 	}
 	c.twist = proofbound.CellTwistVolume(vLo, vHi, wLo, wHi)
 	if c.twist.Sign() != 0 {

@@ -121,3 +121,24 @@ func OverlapVolume(vertsA []r3.Vec, trisA [][3]int, vertsB []r3.Vec, trisB [][3]
 	const unit = 1.0 / (1 << 53)
 	return volume, (cells + 8) * 8 * unit * volume, nil
 }
+
+// BoxContent reports whether the solid fills the closed box mesh, every grid cell of the box occupied, or misses it,
+// none occupied. Both are false for a box the solid holds in part. It is read cell by cell on the grid of
+// OverlapVolume, so material in one part of the box never stands in for a hole in another.
+func BoxContent(verts []r3.Vec, tris [][3]int, boxVerts []r3.Vec, boxTris [][3]int) (full, empty bool, err error) {
+	solid, box, err := pairGrids(verts, tris, boxVerts, boxTris)
+	if err != nil {
+		return false, false, err
+	}
+	full, empty = true, true
+	for k := range box.occ {
+		switch {
+		case !box.occ[k]:
+		case solid.occ[k]:
+			empty = false
+		default:
+			full = false
+		}
+	}
+	return full, empty, nil
+}

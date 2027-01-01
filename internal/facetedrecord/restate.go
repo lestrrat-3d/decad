@@ -67,6 +67,7 @@ func Restate(ctx context.Context, body *topo.Body, fp Payload, chord float64) (*
 		return nil, fmt.Errorf(`%w: a faceted payload's mesh bound is not the largest of its facet bounds`, decaderr.ErrBooleanFailed)
 	}
 	m.SetFlatRecord(fp.Flat, fp.Src)
+	m.LoftProof = fp.LoftProof
 	return m, nil
 }
 
@@ -101,6 +102,7 @@ func restateSurface(ctx context.Context, body *topo.Body, fp Payload, sigma []fl
 		return nil, err
 	}
 	m := &topo.Mesh{
+		LoftProof:  fp.LoftProof,
 		Vertices:   fp.Verts,
 		Triangles:  fp.Tris,
 		Settled:    fp.Settled.Of(fp.Verts, fp.Tris),

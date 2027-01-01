@@ -20,6 +20,7 @@ func (c *Container) Children() []*Container    // creation order
 func (c *Container) AddSketch(s *sketch.Sketch) error
 func (c *Container) AddPlane(p *sketch.Plane) error
 func (c *Container) AddBody(b *Body) error
+func (c *Container) Remove() error
 func (c *Container) Sketches() []*sketch.Sketch  // order of AddSketch
 func (c *Container) Planes() []*sketch.Plane      // order of AddPlane
 func (c *Container) Bodies() []*Body              // live bodies, creation order
@@ -37,7 +38,7 @@ func (d *Document) VerifyContainers() *ContainerReport
 - `NewUniqueChild` never fails on a taken name: it appends `" 2"`, `" 3"`, ... and uses the first name
   no sibling has. The base name is checked as `NewChild` checks it. `NewChild` itself keeps refusing a
   duplicate.
-- A container belongs to one document for life. There is no delete or rename.
+- A container belongs to one document for life. There is no rename. `Remove` (§1.1) deletes an empty one.
 - `AddSketch` and `AddPlane` place the sketch or plane in `c`, and take it out of the container it was
   in. Adding it again to `c` changes nothing. The document keeps the link by the sketch's or plane's
   pointer, so `sketch` needs no change.
@@ -45,6 +46,26 @@ func (d *Document) VerifyContainers() *ContainerReport
 - `Bodies` lists the live bodies placed directly in `c`, not those of its children. A retired body
   leaves its container with the live set.
 - A nil argument is `ErrDegenerate`.
+
+### 1.1 Removing a container
+
+`c.Remove()` takes `c` out of its parent, so `Children` and `VerifyContainers` no longer list it and
+its name is free for a new child. It removes an empty container only: no child container, sketch,
+plane or live body. Retired and removed bodies do not count. `Remove` moves and deletes no member,
+so a caller moves members with `AddBody`, `AddSketch` and `AddPlane` and removes child containers
+first.
+
+| Call | Error |
+|---|---|
+| `c` holds a child container, sketch, plane or live body | `ErrContainerNotEmpty`, naming the path and the four counts |
+| `c` was already removed | `ErrRemovedContainer` |
+| `c` is nil, the root, or not in the document's tree: a copy of a `Container` value, or a child made on such a copy | `ErrDegenerate` |
+| steps are running (`RunSteps`) | `ErrStepScope` |
+
+A refused call changes nothing. A removed container keeps answering `Name`, `Path` and `Parent`, and
+its member lists are empty. `NewChild`, `ChildNamed`, `NewUniqueChild`, `AddSketch`, `AddPlane` and
+`AddBody` on it are `ErrRemovedContainer`, so no operation can put a body in it: an operation places
+its result where its operands are (§2), and a removed container holds none.
 
 ## 2. Where a result lands
 
@@ -82,7 +103,7 @@ and adds the finished body to the other.
 Container state is document state, guarded by the same lock as the live set. `Body` stays immutable:
 its container is not a field of it. `Bodies`, `Remove`, `Verify` and the readers above may run
 concurrently with one another; a mutation of the tree (`NewChild`, `AddSketch`, `AddPlane`,
-`AddBody`, and so `ChildNamed` and `NewUniqueChild`) is a mutation of the document and not safe to
+`AddBody`, `Container.Remove`, and so `ChildNamed` and `NewUniqueChild`) is a mutation of the document and not safe to
 run concurrently with another.
 
 ## 5. What does not change

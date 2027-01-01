@@ -1759,7 +1759,7 @@ itself to a table that was not empty (`boolupstream.AttachMoved`); `Copy` does n
 of a `Boss` included: where a face of the body before them inherited a name, the
 pass runs again with that body as the only operand (`boolupstream.AttachBlended`).
 A face the Fillet or Chamfer made itself inherits nothing, also where it lies on
-the surface of a source face: the result's record marks it (`madeByBlend`). For
+the surface of a source face: the result's record marks it (`MadeByBlend`). For
 every other face step 5 gives a name only where both surfaces are read and, for a
 face with an earlier blend's role, both outlines too. A result of any other payload class (a Loft,
 revolve or faceted route) inherits nothing from this pass.

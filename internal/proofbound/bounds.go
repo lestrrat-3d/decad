@@ -1768,12 +1768,13 @@ func cellTwistAreaProjectedExact(vLo, vHi, wLo, wHi r3.Vec) float64 {
 		return proofarith.DySubScalar(proofarith.DyMul(proofarith.DvDot(v, v), ww), proofarith.DyMul(wv, wv))
 	}
 	numW := proofarith.DyAdd(perpW(a, wa), perpW(b, wb))
-	if numW.Sign() <= 0 {
-		return 0
-	}
 	c := proofarith.DySubScalar(proofarith.DySubScalar(ww, proofarith.DyAbs(wa)), proofarith.DyAbs(wb))
 	if c.Sign() <= 0 {
+		// The area element may change sign, as on a folded flat cell, whose numW is zero.
 		return math.Inf(1)
+	}
+	if numW.Sign() <= 0 {
+		return 0
 	}
 	wLen, ok := proofarith.DyOf(proofarith.DySqrtUp(ww))
 	if !ok {

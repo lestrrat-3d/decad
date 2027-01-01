@@ -20,6 +20,7 @@ Boolean files and modify operations. The rules for rows live in `agent-docs/layo
 | `internal/facetedrecord/` | Faceted payloads, source records, bounds, placement, mesh and exact-copy moments. Root aliases its records. See evaluator §8 and contained-cut-moments-design. |
 | `internal/facemerge/` | Relabels a mesh Boolean result's source groups so adjacent exactly coplanar same-facing faces of the two operands become one face. See union-face-merge design §4. |
 | `boolean_regroup.go` | Root history, handle, error and commit adapters for chain regroup, rim-split and shifted-Union rebuilds and paired Cut continuation. `internal/booleandispatch` owns the private node plan. See boolean-chain-regroup-design. |
+| `boolean_rewall.go` | Root adapter that rebuilds a coarse Boolean operand finer after a chain-depth refusal. Root owns the history, handles and checks it reads. See faceted-vertex-bounds-design §5. |
 | `body_digest.go` | Public `Digest`, `Body.Digest` and `Document.PairDigest`: the skip, refuse and id-field lists and the document side tables handed to `internal/statedigest`. See body-digest-design. |
 | `intersection_volume.go` | `Document.IntersectionVolume`: the read-only `Intersect` query, built on `buildBoolean` with no commit; crossing balls go to `internal/spherelens`. See API §8. |
 | `surface_trim.go` | `TrimCommand`, `ExtendCommand` and `SplitCommand` over `trim`, `extend` and `split`: entry checks and commits; `internal/surfacetrim/` builds them. See surface-intersection §2–§3. |

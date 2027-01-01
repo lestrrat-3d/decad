@@ -33,6 +33,8 @@ type Mesh struct {
 	// and placement, excluding curve chording. Composite sweep contact proofs
 	// read it when they reuse prism and revolve span meshes.
 	CoordBound float64
+	// LoftProof marks a mesh whose figures come from a loft's mesh proof, itself or through a Boolean.
+	LoftProof bool
 	// VertexBound is agent-docs/faceted-vertex-bounds-design.md §2's per-vertex
 	// record β(v), one entry per vertex in millimetres: a point of the true
 	// boundary lies within VertexBound[v] of Vertices[v], and every facet's

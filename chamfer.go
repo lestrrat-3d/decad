@@ -192,10 +192,10 @@ import (
 // plane, faceted where a cone is), and its undercut and concave-radius
 // surveys read the patches. It is a boolean operand where each band is a whole
 // turn, line-line miters or exact tangent joins; a band with a cone at a
-// reflex corner is export-only and ErrUnsupported as an operand. Several convex edges of a faceted solid every face of
+// reflex corner is export-only and ErrUnsupported as an operand. Several convex edges of a solid every face of
 // which squares to a world axis, which share corners and so have no route of their own, are the solid less the wedge
 // of each edge, or with concave edges the solid plus it (agent-docs/orthogonal-design.md B17, B18), a faceted result
-// with a bound. A clearance
+// with a bound. The solid is a mesh result or an exact brep or stacked Boolean result. A clearance
 // pair its boxes do not decide reads Suspect. A selection that is part of a loop, mixes loops with lone edges or
 // holds two loops sharing an edge is SL1, a face beside a loop that is curved,
 // oblique, split or on both sides of the loop's face is SL2, and a band
@@ -425,8 +425,8 @@ func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector,
 	}
 	res, err := brepmodify.Chamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), bodyNode(b), call)
 	if err != nil {
-		// Convex edges of an axis-square solid that share a corner have no route of their own: the solid less the wedge of
-		// each edge is their chamfer (agent-docs/orthogonal-design.md B17).
+		// Edges of an axis-square solid that share a corner can have no route of their own: the solid less the wedge of each
+		// convex edge, or plus the wedge of each concave one, is their chamfer (agent-docs/orthogonal-design.md B17, B18).
 		if errors.Is(err, ErrUnsupported) && asym == nil && !o.tangentChain {
 			if !recipe {
 				if out, handled, werr := chamferByWedges(ctx, doc, b, edges, dmm); werr != nil {
