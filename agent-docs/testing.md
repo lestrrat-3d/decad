@@ -66,7 +66,8 @@ no rule selects that package. `-also <regexp>` adds the tests of further test fi
 1 s limit, and `-base` changes what the change is compared with. While fixing one failure, run that test
 alone.
 
-PR CI runs the same selection under `-race` in four jobs, `test (selected, N)`, plus the examples.
+PR CI runs the same selection under `-race` in four jobs, `test (selected, N)`, plus the examples. Those jobs pass
+`-overlap`, which builds and runs the packages beside the root and `apitest` binaries and prints their output last.
 
 The selection does not run:
 

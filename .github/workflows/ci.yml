@@ -616,7 +616,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          go -C _testselect run . -base '${{ steps.base.outputs.sha }}' -tests .private-tests -bin race-bin -race -no-examples \
+          go -C _testselect run . -base '${{ steps.base.outputs.sha }}' -tests .private-tests -bin race-bin -race -no-examples -overlap \
             -part '${{ matrix.part }}' -parts 4
 
   # Go runs these ordinary packages concurrently, with no test-name filters.
