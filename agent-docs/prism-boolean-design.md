@@ -10292,9 +10292,11 @@ result's, whatever was asked before.
 **What reads the mesh of the pair.** The record sets `Partial`, so the mesh Boolean of the operands stays as a recipe beside
 it. `Section`, the motion verifications, `Verify`'s wall, pull and concave-radius surveys and every operation that
 refuses the record read that mesh, and pay for it then.
-For a snapped sweep's cavity, `SectionOutline` reads its local and late bounds on that mesh's record. A `ContactPair`, sweep or
-`ProvePairSeparated` query that the record of a snapped sweep's cavity leaves undecided runs the mesh's checks and asks again on the mesh,
-for the faceted floor proof. It takes only an answer with no manifold, since a manifold would name the mesh's faces.
+Two kinds of cavity also read the pair's mesh for the faceted floor proof (`meshReadCavity`): a torus cavity in a
+cylinder, and a prism cavity in a revolve whose sweep was snapped to one turn. For them `SectionOutline` reads its local
+and late bounds on that mesh's record, and a `ContactPair`, sweep or `ProvePairSeparated` query that the record leaves
+undecided runs the mesh's checks and asks again on the mesh. It takes only an answer with no manifold, since a manifold
+would name the mesh's faces.
 
 **Verify's pairs.** `Verify` reads a pair of such a body on its own shape without the held-mesh reading
 (`heldPairVerdict`), and reads the pairs that stay open again on the mesh Boolean. Meshing the record first would repeat

@@ -230,17 +230,17 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 	return contactpair.ProveSeparated(ctx, verifyAllMesher{}, meshA, meshB, poseA, poseB, req)
 }
 
-// meshPair returns a and b with each cavity record of a snapped sweep replaced by its mesh Boolean, whose checks it
-// runs: Verify of a cavity record reads the record and leaves them. The faceted floor proof reads that mesh and no
-// record. ok is false where neither body is such a record with a mesh whose checks pass. A cavity of a sweep stated as
-// one turn keeps the record's answer, since building its mesh costs far more than the query.
+// meshPair returns a and b with each cavity record that meshReadCavity names replaced by its mesh Boolean, whose checks
+// it runs: Verify of a cavity record reads the record and leaves them. The faceted floor proof reads that mesh and no
+// record. ok is false where neither body is such a record with a mesh whose checks pass. A prism cavity in a revolve
+// whose sweep was stated as one turn keeps the record's answer, since building its mesh costs far more than the query.
 func meshPair(ctx context.Context, a, b *Body) (*topo.Body, *topo.Body, bool, error) {
 	var nodes [2]*topo.Body
 	found := false
 	for i, body := range [2]*Body{a, b} {
 		o := body.proven(ctx)
 		mesh, cavity := o, false
-		if snappedCavity(o) {
+		if meshReadCavity(o) {
 			var err error
 			if mesh, cavity, err = o.meshShape(ctx); err != nil {
 				return nil, nil, false, err
@@ -389,12 +389,13 @@ func cloneNodeContactReport(r *nodeContactReport) *nodeContactReport {
 	return &out
 }
 
-// snappedCavity reports whether b is a cavity record cut from a revolve whose stated sweep was recorded as one turn.
-func snappedCavity(b *Body) bool {
+// meshReadCavity reports whether b is a cavity record whose queries read its mesh Boolean too: a cylinder holding a ring
+// torus, whose record states no facet bounds, or one cut from a revolve whose stated sweep was recorded as one turn.
+func meshReadCavity(b *Body) bool {
 	record, ok := ownNode(b).ReadPayload().(cavityrecord.Payload)
 	if !ok {
 		return false
 	}
-	outer, ok := record.Outer.Record.(revolveplan.Payload)
-	return ok && outer.Den.Snapped
+	outer, turned := record.Outer.Record.(revolveplan.Payload)
+	return !turned || outer.Den.Snapped
 }
