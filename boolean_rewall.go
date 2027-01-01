@@ -47,12 +47,9 @@ func rewallRefused(ctx context.Context, d *Document, op meshbool.OperationKind, 
 		return out, err
 	}
 	operands[held.Operand] = twin
-	finer, err := booleanBodyWith(trial, op, operands[0], operands[1], d.producerAt(ctx), cfg)
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, ctxErr
-	}
-	if err != nil || !rewallable(finer) || !noCoarser(finer, out) {
-		return out, nil
+	finer, built := builtBoolean(trial, op, operands, d.producerAt(ctx), cfg)
+	if err := ctx.Err(); err != nil || !built || !rewallable(finer) || !noCoarser(finer, out) {
+		return out, err
 	}
 	topo.InheritHeldChecks(trial, bodyNode(finer), []*topo.Body{bodyNode(operands[0]), bodyNode(operands[1])})
 	passed := addedChecksPass(ctx, finer, a, b)
@@ -63,11 +60,18 @@ func rewallRefused(ctx context.Context, d *Document, op meshbool.OperationKind, 
 	return finer, nil
 }
 
+// builtBoolean is the Boolean's result, and false where it refuses. A refused rebuild is no error of the operation's.
+func builtBoolean(ctx context.Context, op meshbool.OperationKind, in [2]*Body, ref producerID,
+	cfg booleanConfig) (*Body, bool) {
+	body, err := booleanBodyWith(ctx, op, in[0], in[1], ref, cfg)
+	return body, err == nil
+}
+
 // rebuiltOperand is old built again from in under old's producer identity. It answers only a faceted body that states
 // no warning and whose faces carry the same roles as old's.
 func rebuiltOperand(ctx context.Context, kind meshbool.OperationKind, in [2]*Body, old *Body) (*Body, bool) {
-	twin, err := booleanBodyWith(ctx, kind, in[0], in[1], old.n.Origin.Producer, booleanConfig{})
-	if err != nil || !rewallable(twin) || !noCoarser(twin, old) ||
+	twin, built := builtBoolean(ctx, kind, in, old.n.Origin.Producer, booleanConfig{})
+	if !built || !rewallable(twin) || !noCoarser(twin, old) ||
 		!maps.Equal(faceRoles(bodyNode(twin)), faceRoles(bodyNode(old))) {
 		return nil, false
 	}
