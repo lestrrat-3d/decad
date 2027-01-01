@@ -4841,6 +4841,33 @@ radius, and the second meridian is restated in the first plane, walked backwards
 point whose mirrored coordinates round, or a trimmed arc, misses. The restated
 meridian then takes the same path as a pair with equal placements.
 
+A record reads an arc's radius from its Start, so an arc walked backwards takes the distance of its old End from the
+centre, and the two ends of a drawn arc rarely lie exactly equally far from it. `prismcells.ArcRadiusShift` bounds that
+difference. The arc is admitted, and the result states the bound in `Payload.ArcShift`. Only the measurement readings
+charge it, on top of `SectionDelta` or `BlendDelta`, the box and the Revolve's own mesh included.
+
+An operand can also carry an `ArcShift` from an earlier Boolean. `prismcells.SceneDelta.MovedWalls` therefore reads both
+operands' shifts in every common-axis reduction, whatever their placements, an empty result included. It takes each pair
+of walls, one of each operand, of which one is shifted, and proves one of these with d the sum of their displacements:
+
+- The two stay more than d apart.
+- They meet at a vertex of the arrangement, cut there or ending there by themselves. The vertex is charged d over the
+  sine of the crossing angle (A6). A wall's own end can lie off the other carrier, since sketch joins points that agree
+  to round-off, so its exact distance from each carrier adds to d. The carriers' second crossing, the mirror image of
+  the first, must be another vertex or lie off one of the two walls.
+- They share a span of one carrier, which is charged d, and two arcs of one circle do not also come within d end to end.
+
+Each such vertex and span must lie on the result's boundary, so that a cell the shift opens or closes stays within the
+charge. Anything else misses. A wall exactly on the axis needs no reading: both meridians lie on one side of it. The
+result's `ArcShift` is the largest charge.
+
+Every line of the record lies on the line it denotes, and only its ends slide on a shifted arc. A chamfer on a shifted
+arc leaves a bevel that does not, which `Payload.ShiftedLines` states, and a later reduction then reads the operand's
+lines as shifted too. A junction blend whose corner has a shifted wall raises `ArcShift` to the blend's whole
+displacement, which the blend's own record proves with the shift added to its entries; it refuses where that has no
+bound. A prism read as a stand-in must clear the Revolve by `ArcShift` as well. `ScaledAt` scales it. No other operation
+or gate reads it.
+
 **A corner tangent to an arc.** A ball on the end of a bar of its own radius puts the bar's corner inside the ball's arc,
 with the wall tangent to the arc there. Sketch marks every cell beside such a corner invalid, but not beside a point
 where two arcs end. `revolveplan.cutAtTangentCorners` therefore cuts a whole arc of one meridian in two at the end of a

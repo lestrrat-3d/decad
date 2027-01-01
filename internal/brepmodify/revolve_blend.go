@@ -110,7 +110,15 @@ func BlendRevolveJunctions(ctx context.Context, env topo.Env, sel string, edges 
 		if err != nil {
 			return nil, err
 		}
-		return buildBlendedMeridian(ctx, env, sel, matched, rp, op.Kind, section.profile, section.segs, &section.record, rp.BlendDelta)
+		shifted, err := blendedShift(rp, loops, matched, op, sel, func(shift prismrecord.CarrierRecord) (prismrecord.CarrierRecord, error) {
+			moved, err := blendCarrierSection(ctx, budget, rp.Profile, addRecord(straight, shift), loops, matched, sel, op.Even,
+				op.Kind == string(breprecord.BandFillet), nil)
+			return moved.record, err
+		})
+		if err != nil {
+			return nil, err
+		}
+		return buildBlendedMeridian(ctx, env, sel, matched, shifted, op.Kind, section.profile, section.segs, &section.record, rp.BlendDelta)
 	}
 
 	// Stage 5: the construction's own gates per corner — S4, then S5 for a
@@ -142,18 +150,85 @@ func BlendRevolveJunctions(ctx context.Context, env topo.Env, sel string, edges 
 		return nil, modifyselect.WrapAuditError(sel, matched, err)
 	}
 
-	rounded, err := meridianRounding(sel, rp, loops, blendAt, profile, op)
+	rounded, err := meridianRounding(sel, rp, loops, blendAt, profile, op, prismrecord.ZeroCarrierRecord(rp.Profile))
 	if err != nil {
 		return nil, err
 	}
-	return buildBlendedMeridian(ctx, env, sel, matched, rp, op.Kind, profile, blendSegs, nil, rounded)
+	shifted, err := blendedShift(rp, loops, matched, op, sel, func(shift prismrecord.CarrierRecord) (prismrecord.CarrierRecord, error) {
+		moved, err := meridianRounding(sel, rp, loops, blendAt, profile, op, shift)
+		return prismrecord.CarrierRecord{SectionDelta: moved}, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return buildBlendedMeridian(ctx, env, sel, matched, shifted, op.Kind, profile, blendSegs, nil, rounded)
+}
+
+// blendedShift is rp with the ArcShift and ShiftedLines of its blend at the matched corners. A corner whose two walls
+// hold their own carriers is where it belongs, and so is its blend. At any other corner the walls' shift moves the
+// blend's feet and centre by more than itself, so the blend's whole displacement is read once more with the shift on
+// every wall and corner that has it: blend answers that for the added entries.
+func blendedShift(rp revolveplan.Payload, loops []survey2d.CornerLoop, matched []modifyselect.MatchedCorner, op BlendOp, sel string,
+	blend func(prismrecord.CarrierRecord) (prismrecord.CarrierRecord, error)) (revolveplan.Payload, error) {
+	if rp.ArcShift == 0 {
+		return rp, nil
+	}
+	shift := prismrecord.ZeroCarrierRecord(rp.Profile)
+	wall := func(seg sectionrecord.CurveSegment) bool {
+		_, arc := seg.(sectionrecord.ArcSeg)
+		return arc || rp.ShiftedLines
+	}
+	for li, loop := range append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...) {
+		for i, seg := range loop.Segments {
+			if wall(seg) {
+				shift.Segment[li][i] = rp.ArcShift
+			}
+			if wall(seg) || wall(loop.Segments[(i+1)%len(loop.Segments)]) {
+				shift.Junction[li][i] = rp.ArcShift
+			}
+		}
+	}
+	touched := slices.ContainsFunc(matched, func(m modifyselect.MatchedCorner) bool {
+		segs := loops[m.Loop].Walks[m.Corner].Segs
+		n := len(shift.Junction[m.Loop])
+		return len(segs) > 0 && shift.Junction[m.Loop][(segs[0]+n-1)%n] != 0
+	})
+	if !touched {
+		return rp, nil
+	}
+	moved, err := blend(shift)
+	if err != nil {
+		return revolveplan.Payload{}, err
+	}
+	if proofbound.IsNonFinite(moved.SectionDelta) {
+		return revolveplan.Payload{}, fmt.Errorf(`%w: no bound is proven for this junction %s beside a shifted arc; selector %s`,
+			decaderr.ErrUnsupported, op.Kind, sel)
+	}
+	rp.ArcShift = max(rp.ArcShift, moved.SectionDelta)
+	rp.ShiftedLines = rp.ShiftedLines || op.Kind != string(breprecord.BandFillet)
+	return rp, nil
+}
+
+// addRecord is cr with the entries of add on top of its own.
+func addRecord(cr, add prismrecord.CarrierRecord) prismrecord.CarrierRecord {
+	out := cr.Clone()
+	for _, part := range [][2][][]float64{{out.Segment, add.Segment}, {out.Junction, add.Junction}} {
+		for li := range part[1] {
+			for i, by := range part[1][li] {
+				if by != 0 {
+					part[0][li][i] = proofbound.AbsSumUpper(part[0][li][i], by)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // meridianRounding bounds how far the rewrite of an exact meridian lies from the blend asked for: the rounding of its
-// new coordinates, how far the size may be from the one asked for, and what an earlier blend left (rp.BlendDelta). It
-// is zero where the record states every blend exactly.
+// new coordinates, how far the size may be from the one asked for, what an earlier blend left (rp.BlendDelta), and the
+// entries of extra. It is zero where the record states every blend exactly.
 func meridianRounding(sel string, rp revolveplan.Payload, loops []survey2d.CornerLoop, blendAt []map[int]*offset2d.Blend,
-	profile momentinput.Profile, op BlendOp) (float64, error) {
+	profile momentinput.Profile, op BlendOp, extra prismrecord.CarrierRecord) (float64, error) {
 	base := prismrecord.ZeroCarrierRecord(rp.Profile)
 	if rp.BlendDelta != 0 {
 		for li := range base.Segment {
@@ -162,6 +237,7 @@ func meridianRounding(sel string, rp revolveplan.Payload, loops []survey2d.Corne
 			}
 		}
 	}
+	base = addRecord(base, extra)
 	sections := append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...)
 	record, ok := blendRecord(base, sections, loops, blendAt, profile, op.Even, op.SizeDelta, nil)
 	if ok {
@@ -188,19 +264,21 @@ func buildBlendedMeridian(ctx context.Context, env topo.Env, sel string, matched
 	}
 
 	out := revolveplan.Payload{
-		Profile:     profile,
-		Frame:       rp.Frame,
-		OriginRest:  rp.OriginRest,
-		Ax:          ax,
-		Phi0:        rp.Phi0,
-		Phi1:        rp.Phi1,
-		Full:        rp.Full,
-		Den:         rp.Den,
-		Xform:       rp.Xform,
-		RadialProof: ax.RadialProof,
-		BlendSegs:   segs,
-		BlendKind:   kind,
-		BlendDelta:  rounded,
+		Profile:      profile,
+		Frame:        rp.Frame,
+		OriginRest:   rp.OriginRest,
+		Ax:           ax,
+		Phi0:         rp.Phi0,
+		Phi1:         rp.Phi1,
+		Full:         rp.Full,
+		Den:          rp.Den,
+		Xform:        rp.Xform,
+		RadialProof:  ax.RadialProof,
+		BlendSegs:    segs,
+		BlendKind:    kind,
+		BlendDelta:   rounded,
+		ArcShift:     rp.ArcShift,
+		ShiftedLines: rp.ShiftedLines,
 	}
 	if record != nil && record.SectionDelta != 0 {
 		out.SectionDelta, out.SectionWhole, out.Carriers = record.SectionDelta, true, record

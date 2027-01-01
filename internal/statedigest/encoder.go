@@ -49,6 +49,9 @@ type Config struct {
 	// Skip lists, per struct type, the fields left out: result-neutral caches
 	// and back-pointers.
 	Skip map[reflect.Type][]string
+	// OmitZero lists, per struct type, the fields that write nothing while zero, so that a value without one encodes
+	// as it did before the type had the field.
+	OmitZero map[reflect.Type][]string
 	// RefuseTypes lists struct types the encoder will not state, with the
 	// reason. A graph that reaches a value of one is ErrUnsupported: the type
 	// holds live or lazily built state the digest cannot capture.
@@ -89,6 +92,7 @@ type Encoder struct {
 
 type structInfo struct {
 	skip   []bool
+	omit   []bool
 	refuse []string // reason per field, "" for none
 	idOf   []reflect.Type
 	owner  int // index of the owner field, or -1
@@ -360,7 +364,8 @@ func (e *Encoder) info(t reflect.Type) *structInfo {
 		return v.(*structInfo) //nolint:forcetypeassert // the map holds only *structInfo
 	}
 	si := &structInfo{skip: make([]bool, t.NumField()), refuse: make([]string, t.NumField()),
-		idOf: make([]reflect.Type, t.NumField()), owner: -1}
+		idOf: make([]reflect.Type, t.NumField()), owner: -1,
+		omit: make([]bool, t.NumField())}
 	switch t.PkgPath() {
 	case "sync", "sync/atomic":
 		si.sync = true
@@ -369,6 +374,7 @@ func (e *Encoder) info(t reflect.Type) *structInfo {
 	for i := range t.NumField() {
 		name := t.Field(i).Name
 		si.skip[i] = slices.Contains(skipNames, name)
+		si.omit[i] = slices.Contains(e.cfg.OmitZero[t], name)
 		si.refuse[i] = e.cfg.RefuseFields[t][name]
 		si.idOf[i] = e.cfg.IDFields[t][name]
 		if e.cfg.OwnerField != "" && name == e.cfg.OwnerField && t.Field(i).Type.Kind() == reflect.Interface {
@@ -403,7 +409,7 @@ func (e *Encoder) plainType(t reflect.Type) bool {
 		r = !si.sync
 		var sum uintptr
 		for i := 0; r && i < t.NumField(); i++ {
-			r = !si.skip[i] && si.refuse[i] == "" && si.idOf[i] == nil && i != si.owner && e.plainType(t.Field(i).Type)
+			r = !si.skip[i] && !si.omit[i] && si.refuse[i] == "" && si.idOf[i] == nil && i != si.owner && e.plainType(t.Field(i).Type)
 			sum += t.Field(i).Type.Size()
 		}
 		r = r && sum == t.Size()
@@ -646,7 +652,7 @@ func (w *walker) field(f *frame) {
 		f.pathed = false
 	}
 	t, si := f.v.Type(), f.si
-	for f.i < len(si.skip) && (si.skip[f.i] || f.i == si.owner) {
+	for f.i < len(si.skip) && (si.skip[f.i] || f.i == si.owner || si.omit[f.i] && f.v.Field(f.i).IsZero()) {
 		f.i++
 	}
 	if f.i == len(si.skip) {

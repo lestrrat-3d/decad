@@ -73,9 +73,11 @@ func sameTurnDepth(a, b Payload) bool {
 }
 
 // mirrorMeridian restates b's one-loop meridian under m, walked backwards so
-// that it keeps its winding: segment i becomes segment n-1-i. It reports false
-// where a coordinate would round or a segment cannot be reversed whole.
-func mirrorMeridian(budget *proofbound.WorkBudget, b Payload, m r3.Transform) (momentinput.Profile, bool, error) {
+// that it keeps its winding: segment i becomes segment n-1-i. The float bounds
+// how far a reversed arc lies from the image of b's (prismcells.ArcRadiusShift).
+// It reports false where a coordinate would round or a segment cannot be
+// reversed whole.
+func mirrorMeridian(budget *proofbound.WorkBudget, b Payload, m r3.Transform) (momentinput.Profile, float64, bool, error) {
 	outer, charge, err := prismcells.RewindLoop(budget, b.Profile.Outer, func(p sectionrecord.Point2) (sectionrecord.Point2, error) {
 		in := r3.NewVec(p.U, p.V, 0)
 		out := m.Apply(in)
@@ -85,10 +87,17 @@ func mirrorMeridian(budget *proofbound.WorkBudget, b Payload, m r3.Transform) (m
 		return sectionrecord.Point2{U: out.X, V: out.Y}, nil
 	})
 	if errors.Is(err, decaderr.ErrUnsupported) {
-		return momentinput.Profile{}, false, nil
+		return momentinput.Profile{}, 0, false, nil
 	}
 	if err != nil || charge != 0 {
-		return momentinput.Profile{}, false, err
+		return momentinput.Profile{}, 0, false, err
 	}
-	return momentinput.Profile{Outer: outer}, true, nil
+	shift, err := prismcells.ArcRadiusShift(budget, b.Profile.Outer)
+	if errors.Is(err, decaderr.ErrUnsupported) {
+		return momentinput.Profile{}, 0, false, nil
+	}
+	if err != nil {
+		return momentinput.Profile{}, 0, false, err
+	}
+	return momentinput.Profile{Outer: outer}, shift, true, nil
 }

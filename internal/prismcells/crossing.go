@@ -85,42 +85,9 @@ func CrossingCharge(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 	if err != nil || !ok {
 		return 0, false, err
 	}
-	type endKey struct {
-		entity sketch.Entity
-		t      float64
-	}
-	vertices := map[[2]float64][]vertexEnd{}
-	seen := map[endKey]struct{}{}
-	for _, p := range profiles {
-		for _, loop := range append([][]sketch.BoundaryEdge{p.Outer}, p.Holes...) {
-			for _, e := range loop {
-				if err := budget.Step(); err != nil {
-					return 0, false, err
-				}
-				if len(e.Polyline) == 0 {
-					return 0, false, nil
-				}
-				seg, t0, t1, ok := recordedRange(e)
-				if !ok {
-					return 0, false, nil
-				}
-				for _, end := range []vertexEnd{
-					{edge: e, seg: seg, t: t0, atStart: true},
-					{edge: e, seg: seg, t: t1},
-				} {
-					k := endKey{entity: e.Entity, t: end.t}
-					if _, dup := seen[k]; dup {
-						continue
-					}
-					seen[k] = struct{}{}
-					at := e.Polyline[len(e.Polyline)-1]
-					if end.atStart {
-						at = e.Polyline[0]
-					}
-					vertices[at] = append(vertices[at], end)
-				}
-			}
-		}
+	vertices, ok, err := arrangedVertices(budget, profiles)
+	if err != nil || !ok {
+		return 0, false, err
 	}
 	charge := 0.0
 	for at, ends := range vertices {
@@ -149,6 +116,49 @@ func CrossingCharge(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin
 		}
 	}
 	return charge, true, nil
+}
+
+// arrangedVertices is every walk end of the cells, by the vertex it lies at, each once. ok is false where an edge does
+// not record.
+func arrangedVertices(budget *proofbound.WorkBudget, profiles []*sketch.Profile) (map[[2]float64][]vertexEnd, bool, error) {
+	type endKey struct {
+		entity sketch.Entity
+		t      float64
+	}
+	vertices := map[[2]float64][]vertexEnd{}
+	seen := map[endKey]struct{}{}
+	for _, p := range profiles {
+		for _, loop := range append([][]sketch.BoundaryEdge{p.Outer}, p.Holes...) {
+			for _, e := range loop {
+				if err := budget.Step(); err != nil {
+					return nil, false, err
+				}
+				if len(e.Polyline) == 0 {
+					return nil, false, nil
+				}
+				seg, t0, t1, ok := recordedRange(e)
+				if !ok {
+					return nil, false, nil
+				}
+				for _, end := range []vertexEnd{
+					{edge: e, seg: seg, t: t0, atStart: true},
+					{edge: e, seg: seg, t: t1},
+				} {
+					k := endKey{entity: e.Entity, t: end.t}
+					if _, dup := seen[k]; dup {
+						continue
+					}
+					seen[k] = struct{}{}
+					at := e.Polyline[len(e.Polyline)-1]
+					if end.atStart {
+						at = e.Polyline[0]
+					}
+					vertices[at] = append(vertices[at], end)
+				}
+			}
+		}
+	}
+	return vertices, true, nil
 }
 
 // recordedRange records e and reads its recorded parameter range. ok=false
@@ -201,18 +211,23 @@ func junctionChargeDeltas(a, b vertexEnd, d1, d2 float64) (float64, bool) {
 	if err != nil {
 		return 0, false
 	}
+	return junctionChargeAt(a.seg, b.seg, pt, pointErr, d1, d2)
+}
+
+// junctionChargeAt is junctionChargeDeltas at a crossing within pointErr of pt.
+func junctionChargeAt(a, b CurveSegment, pt [2]*big.Rat, pointErr, d1, d2 float64) (float64, bool) {
 	reach := proofbound.AbsSumUpper(d1, d2)
 
 	// sin θ_low over the ball that holds the recorded crossing O, then over a
 	// ball twice the distance that first bound charges; the second bound is
 	// accepted only when the distance it charges fits the ball it read.
-	s0, err := sinLower(a.seg, b.seg, pt, pointErr)
+	s0, err := sinLower(a, b, pt, pointErr)
 	if err != nil || !aboveNoiseFloor(s0) {
 		return 0, false
 	}
 	far0 := proofbound.DivUpper(reach, s0)
 	rho := proofbound.AbsSumUpper(pointErr, far0, far0)
-	s1, err := sinLower(a.seg, b.seg, pt, rho)
+	s1, err := sinLower(a, b, pt, rho)
 	if err != nil || !aboveNoiseFloor(s1) {
 		return 0, false
 	}

@@ -53,7 +53,8 @@ func (rp Payload) ExtentAlongContext(ctx context.Context, g r3.Vec) (float64, fl
 // coordinate as the one it denotes. A through-all stop instead consumes the
 // bounded reading and charges the displacement to its own level (stops.go).
 func (rp Payload) extentAlongWork(ctx context.Context, g r3.Vec, work *freeform.FreeformWork) (float64, float64, error) {
-	lo, hi, bound, err := rp.ExtentBoundedAlong(ctx, g, work)
+	// A reversed arc's ArcShift moves no operation's reading of the recorded meridian, this one included.
+	lo, hi, bound, err := rp.extentBoundedAlongProfile(ctx, g, work, nil)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -67,7 +68,11 @@ func (rp Payload) extentAlongWork(ctx context.Context, g r3.Vec, work *freeform.
 // internal reader composes the boundary, sweep, frame and placement bounds
 // for both interval ends before any consumer uses them.
 func (rp Payload) ExtentBoundedAlong(ctx context.Context, g r3.Vec, work *freeform.FreeformWork) (float64, float64, float64, error) {
-	return rp.extentBoundedAlongProfile(ctx, g, work, nil)
+	lo, hi, bound, err := rp.extentBoundedAlongProfile(ctx, g, work, nil)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	return lo, hi, rp.withShift(bound), nil
 }
 
 func (rp Payload) extentBoundedAlongProfile(
@@ -101,6 +106,7 @@ func boundsReading(ctx context.Context, rp Payload, walks *momentinput.ProfileWa
 	if err != nil {
 		return measurement.Box{}, err
 	}
+	bound = rp.withShift(bound)
 	return measurement.Box{
 		Min:       low,
 		Max:       high,

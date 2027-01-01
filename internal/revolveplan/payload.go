@@ -118,6 +118,15 @@ type Payload struct {
 	// coordinates or converting the size left a difference. Only the measurement readings charge it: the recorded
 	// meridian is what every operation and gate reads, so SectionDelta stays zero.
 	BlendDelta float64
+	// ArcShift bounds how far an arc of this meridian, and every corner on one, lies from the one it denotes, where a
+	// Boolean walked a mirrored operand backwards (prismcells.ArcRadiusShift). It is a displacement beside SectionDelta
+	// and BlendDelta, so the measurement readings add it to the larger of the two. A later Boolean about the axis and a
+	// junction blend carry it on with what their own cuts and feet make of it. No other operation or gate reads it: the
+	// recorded meridian is what they read.
+	ArcShift float64
+	// ShiftedLines says that ArcShift also bounds a line of this meridian off the axis: a chamfer's bevel ends on a
+	// shifted arc. Without it every line lies on the line it denotes.
+	ShiftedLines bool
 	// RadialProof belongs to this exact profile and resolved axis. A path
 	// replacing either must clear it; placement alone preserves both.
 	RadialProof bool
@@ -291,15 +300,29 @@ type sweptPoint struct {
 }
 
 // ReadingDelta is the section displacement the volume, centroid and mass readings charge over the whole meridian:
-// the larger of SectionDelta and BlendDelta.
-func (rp Payload) ReadingDelta() float64 { return max(rp.SectionDelta, rp.BlendDelta) }
+// the larger of SectionDelta and BlendDelta, plus ArcShift.
+func (rp Payload) ReadingDelta() float64 { return rp.withShift(max(rp.SectionDelta, rp.BlendDelta)) }
 
-// blendCharge is BlendDelta where SectionDelta, whose readings are already charged, does not cover it.
+// MeshDelta is the displacement a mesh of this record charges: SectionDelta, plus ArcShift.
+func (rp Payload) MeshDelta() float64 { return rp.withShift(rp.SectionDelta) }
+
+// blendCharge is what the readings charge beside SectionDelta's own: BlendDelta where SectionDelta does not cover it,
+// plus ArcShift.
 func (rp Payload) blendCharge() float64 {
 	if rp.BlendDelta > rp.SectionDelta {
-		return rp.BlendDelta
+		return rp.withShift(rp.BlendDelta)
 	}
-	return 0
+	return rp.ArcShift
+}
+
+func (rp Payload) withShift(delta float64) float64 {
+	if rp.ArcShift == 0 {
+		return delta
+	}
+	if delta == 0 {
+		return rp.ArcShift
+	}
+	return proofbound.AbsSumUpper(delta, rp.ArcShift)
 }
 
 // withBlend adds what BlendDelta moves a reading to its bound, leaving a bound it moves nothing alone.
