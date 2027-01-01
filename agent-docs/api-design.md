@@ -906,8 +906,8 @@ document and the steps in its argument list. A step reaches decad only through t
 can refuse a call made with the wrong one (`agent-docs/steps-design.md`).
 
 **Container placement calls are neither operations nor queries.**
-`Container.AddBody`, `Container.ChildNamed` and `Container.NewUniqueChild`
-change which container holds a member and build, retire and register no body
+`Container.AddBody`, `Container.ChildNamed`, `Container.NewUniqueChild` and
+`Container.Remove` change the container tree or which container holds a member, and build, retire and register no body
 in the document's model. They are document mutations outside the operation set,
 so they keep the method form and take no `ctx`. The scan
 `TestRf139263fa97a6be6` allows `AddBody` for
