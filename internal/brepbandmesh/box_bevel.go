@@ -21,7 +21,7 @@ func emitBoxBevel(bp breprecord.Payload, mesh *topo.Mesh, faceOfRole func(string
 		if err != nil {
 			return err
 		}
-		var at [6]int
+		at := make([]int, len(patch.Points))
 		for i, p := range patch.Points {
 			at[i] = addVertex(p, proofbound.WalkEndBound{})
 		}

@@ -507,6 +507,14 @@ func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector,
 				return blended{Result: slant, edges: edges, refs: refs}, slantErr
 			}
 		}
+		// Outer edges of a box no route above takes, such as a cap edge with the upright edge it meets
+		// (agent-docs/modify-design.md Part G §4.3e).
+		if errors.Is(err, ErrUnsupported) && asym == nil {
+			bevelled, ok, bevelErr := brepmodify.BoxEdgeChamfer(ctx, env, bodyNode(b), call)
+			if ok || bevelErr != nil {
+				return blended{Result: bevelled, edges: edges, refs: refs}, bevelErr
+			}
+		}
 		return blended{}, err
 	}
 	if err := askMitre(ctx, b, res.Body); err != nil {
