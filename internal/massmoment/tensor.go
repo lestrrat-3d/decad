@@ -91,3 +91,5 @@ func PositiveDefinite(m [3][3]proofbound.RatInterval) bool {
 	)
 	return det.Lo.Sign() > 0
 }
+
+// CI time measurement.
