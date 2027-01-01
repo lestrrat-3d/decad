@@ -147,6 +147,11 @@ func (s *ThroughStops[T]) Finish() (float64, float64, []T, *big.Rat, error) {
 		delta = max(delta, proofarith.RationalFloatError(denoted, stop))
 	}
 	if proofbound.IsNonFinite(stop) || proofbound.IsNonFinite(delta) {
+		// With a start offset the start plane can be in range while the level,
+		// counted from the sketch plane, is not.
+		if s.start != nil {
+			return 0, 0, nil, nil, errStartPlane
+		}
 		return 0, 0, nil, nil, fmt.Errorf("%w: through-all level or bound is not finite", decaderr.ErrUnsupported)
 	}
 	if denoted != nil {
