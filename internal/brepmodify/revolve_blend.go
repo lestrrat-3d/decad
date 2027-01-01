@@ -243,6 +243,7 @@ func meridianRounding(sel string, rp revolveplan.Payload, loops []survey2d.Corne
 		}
 	}
 	base = addRecord(base, extra)
+	clearAxisWalks(base, rp, loops, blendAt)
 	sections := append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...)
 	record, ok := blendRecord(base, sections, loops, blendAt, profile, op.Even, op.SizeDelta, nil)
 	if ok {
@@ -252,6 +253,31 @@ func meridianRounding(sel string, rp revolveplan.Payload, loops []survey2d.Corne
 	}
 	return 0, fmt.Errorf(`%w: no bound is proven for the rounding of this junction %s; selector %s`,
 		decaderr.ErrUnsupported, op.Kind, sel)
+}
+
+// clearAxisWalks zeroes base's entries on each walk of a rewritten loop that merges segments lying exactly on the axis
+// (OnAxisExactly), and on the junctions inside it: a Union leaves such a wall in pieces, and no blend moves it. The
+// walk's end junctions keep their entries (agent-docs/modify-design.md §7.1). blendRecord refuses a merged walk with an
+// entry, so this changes no answer it gave before.
+func clearAxisWalks(base prismrecord.CarrierRecord, rp revolveplan.Payload, loops []survey2d.CornerLoop,
+	blendAt []map[int]*offset2d.Blend) {
+	exact := prismrecord.ZeroCarrierRecord(rp.Profile)
+	for li, loop := range loops {
+		if len(blendAt[li]) == 0 {
+			continue
+		}
+		for _, w := range loop.Walks {
+			if len(w.Segs) < 2 || !rp.OnAxisExactly(exact, li, w.Segs) {
+				continue
+			}
+			for i, s := range w.Segs {
+				base.Segment[li][s] = 0
+				if i < len(w.Segs)-1 {
+					base.Junction[li][s] = 0
+				}
+			}
+		}
+	}
 }
 
 // buildBlendedMeridian turns rp's rewritten meridian over rp's own angles. record is the rewritten meridian's carrier
