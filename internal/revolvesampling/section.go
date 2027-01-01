@@ -28,7 +28,10 @@ func MeridianMin(w survey2d.SegmentWalk) int {
 
 // RequireAxisIncidence checks the recorded junctions before sampling. At each
 // axis point, a manifold pole has exactly one off-axis walk end and one
-// on-axis line end from the same loop. Where corners is true, the sweep is a
+// on-axis line end from the same loop. A junction of two on-axis lines that run
+// the same way is a point inside the axis stretch: no face stands there, so it
+// needs no pole. Two walks stay apart there where their ends round differently,
+// such as the axis lines of two joined Revolves. Where corners is true, the sweep is a
 // solid's partial turn, and the outer loop may also have two off-axis walk ends
 // there. Two junctions at one axis point, or any other pair of walks meeting
 // there, refuse the profile.
@@ -46,14 +49,25 @@ func RequireAxisIncidence(resolved []revolveaxis.ResolvedWalks, junctions [][]re
 				return fmt.Errorf(`%w: two recorded boundary junctions meet the revolve axis at the same point, so the swept solid pinches there`, decaderr.ErrDegenerate)
 			}
 			seen[s.Z] = struct{}{}
-			incoming := resolved[li].Kinds[(k+n-1)%n] == revolveaxis.WallAxis
+			prev := (k + n - 1) % n
+			incoming := resolved[li].Kinds[prev] == revolveaxis.WallAxis
 			outgoing := resolved[li].Kinds[k] == revolveaxis.WallAxis
+			if incoming && outgoing && sameAxisSense(resolved[li].Walks[prev], resolved[li].Walks[k]) {
+				continue
+			}
 			if incoming == outgoing && (incoming || li != 0 || !corners) {
 				return fmt.Errorf(`%w: the recorded boundary meets the revolve axis at a junction with %s, which sweeps no manifold pole`, decaderr.ErrDegenerate, axisIncidenceReason(incoming))
 			}
 		}
 	}
 	return nil
+}
+
+// sameAxisSense reports that two on-axis walks both run up the axis, or both
+// down it.
+func sameAxisSense(a, b survey2d.SideWalk) bool {
+	up, down := a.EndU-a.StartU, b.EndU-b.StartU
+	return up > 0 && down > 0 || up < 0 && down < 0
 }
 
 func axisIncidenceReason(bothAxis bool) string {

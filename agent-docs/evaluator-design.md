@@ -641,6 +641,9 @@ on both sides. Thus a circle kissing the axis remains a rejected self-touching
 horn over a full turn when it is segmented into arcs whose shared tangent point
 is a walk endpoint; segmentation cannot turn the same geometric incidence into
 a pole.
+**A split line on the axis.** Two on-axis `LineSeg` walks may meet at an axis
+point where both run the same way. The point lies inside the axis stretch, no
+wall stands there, and it needs no pole.
 **A corner on the axis.** In a solid's partial turn the outer loop may also have
 two off-axis walk ends at an axis point. The region's sector there keeps off the
 axis line, and over less than a turn it sweeps one disc of directions about the
