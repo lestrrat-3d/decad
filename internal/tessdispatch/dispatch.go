@@ -429,44 +429,56 @@ func joinedPipeMesh(ctx context.Context, b *topo.Body, p pipejoin.Payload, chord
 	return revolveboretess.Join(ctx, b, p, parts, meshes)
 }
 
-// linedPipeMesh meshes the parts of a lined pipe and sews them at the foot. The three parts share the two circles
-// there, so all of them take the greatest count of chords that any of them has on a circle.
+// linedPipeMesh meshes the parts of a lined pipe and sews them at the feet. A bar's two runs and the host share the two
+// circles of its foot, so all of them take the greatest count of chords that any of them has on a circle there. The host
+// has one chord, which the circle that asks for the finest one sets.
 func linedPipeMesh(ctx context.Context, env topo.Env, b *topo.Body, p pipejoin.Payload, chord float64, opts Options) (*topo.Mesh, error) {
 	of, err := p.Lining(ctx, env)
 	if err != nil {
 		return nil, err
 	}
-	parts := [3]*topo.Body{of.Host, of.Runs[0], of.Runs[1]}
-	var meshes [3]*topo.Mesh
-	for i, part := range parts {
-		if meshes[i], err = Body(ctx, part, chord, All, opts); err != nil {
-			return nil, err
-		}
-	}
-	counts, err := revolveboretess.LinedCounts(of, meshes)
+	host, err := Body(ctx, of.Host, chord, All, opts)
 	if err != nil {
 		return nil, err
 	}
-	if count := slices.Max(counts[:]); count != slices.Min(counts[:]) {
-		// The greatest sagitta of count chords on a circle asks for exactly that many of it.
-		if counts[0] != count {
-			fine := min(chord, tessellation.ChordSagitta(of.Radius, 2*math.Pi, count))
-			if meshes[0], err = Body(ctx, of.Host, fine, All, opts); err != nil {
+	runs, fine := make([][2]*topo.Mesh, len(of.Bars)), chord
+	for k, bar := range of.Bars {
+		for i, run := range bar.Runs {
+			if runs[k][i], err = Body(ctx, run, chord, All, opts); err != nil {
 				return nil, err
 			}
 		}
-		for i, radius := range [2]float64{of.Radius, of.Radius - p.Wall} {
-			run, ok := parts[i+1].Payload.(sweeprecord.Payload)
-			if counts[i+1] == count || !ok {
+		counts, err := revolveboretess.LinedCounts(bar, host, runs[k])
+		if err != nil {
+			return nil, err
+		}
+		// The greatest sagitta of count chords on a circle asks for exactly that many of it.
+		if count := slices.Max(counts[:]); counts[0] != count {
+			fine = min(fine, tessellation.ChordSagitta(bar.Radius, 2*math.Pi, count))
+		}
+	}
+	if fine < chord {
+		if host, err = Body(ctx, of.Host, fine, All, opts); err != nil {
+			return nil, err
+		}
+	}
+	for k, bar := range of.Bars {
+		counts, err := revolveboretess.LinedCounts(bar, host, runs[k])
+		if err != nil {
+			return nil, err
+		}
+		for i, radius := range [2]float64{bar.Radius, bar.Radius - p.Wall} {
+			run, ok := bar.Runs[i].Payload.(sweeprecord.Payload)
+			if counts[i+1] == counts[0] || !ok {
 				continue
 			}
-			limits := tessellation.LoopLimits{0: tessellation.ChordSagitta(radius, 2*math.Pi, count)}
-			if meshes[i+1], err = compositeSweepMesh(ctx, parts[i+1], run, chord, limits, All, opts.Alloc, false); err != nil {
+			limits := tessellation.LoopLimits{0: tessellation.ChordSagitta(radius, 2*math.Pi, counts[0])}
+			if runs[k][i], err = compositeSweepMesh(ctx, bar.Runs[i], run, chord, limits, All, opts.Alloc, false); err != nil {
 				return nil, err
 			}
 		}
 	}
-	return revolveboretess.Lined(ctx, b, of, meshes)
+	return revolveboretess.Lined(ctx, b, of, host, runs)
 }
 
 // sweepMesh meshes the body that a sweep's record builds, before the charge of a rounded path.
