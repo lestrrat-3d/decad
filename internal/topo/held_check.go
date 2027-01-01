@@ -514,6 +514,9 @@ func InheritHeldChecks(ctx context.Context, produced *Body, sources []*Body) {
 	// The sources' checks come first, ahead of the produced body's own: Verify reports the first failure, and a
 	// defect a source already holds explains one the operation assumed.
 	var checks []*HeldCheck
+	if produced.RecordSources != nil {
+		sources = produced.RecordSources
+	}
 	// A body whose mesh was built from its own records rests on nothing its sources' meshes hold.
 	rebuilt, _ := produced.Payload.(interface{ BuiltFromRecords() bool })
 	for _, source := range sources {

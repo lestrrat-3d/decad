@@ -219,7 +219,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[facetedPayload]():       {"HeldChecks", "Wide", "WideMesh", "Settled", "LateBoundary", "LateBoundaryMesh", "Tee", "AreaTerms"},
 	reflect.TypeFor[helicalsweep.Payload](): {"held"}, // made from the other fields
 	reflect.TypeFor[sweepmitre.Payload]():   {"Held"},
-	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "PointReading", "MassReading", "KeptMesh", "SweepRadii", "SizePoints", "ExactFaces", "GeometryPending", "HeldChecks",
+	reflect.TypeFor[topo.Body](): {"PlanarConvexity", "PlanarSnapshot", "HeldSnapshot", "PlanarHints", "Tess", "PointReading", "MassReading", "KeptMesh", "SweepRadii", "SizePoints", "ExactFaces", "GeometryPending", "HeldChecks", "RecordSources",
 		// UnionSources only lets a later Boolean build from exact sections. It says nothing about this body.
 		"UnionSources",
 		// HeldCorners only lets a selector find a corner by the point an operand held it at.

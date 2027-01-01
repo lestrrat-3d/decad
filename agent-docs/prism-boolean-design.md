@@ -10157,6 +10157,16 @@ Revolve, in `SourceSideOrigins`. The faces pair up by their order in the two bui
 Where both operands are the same solid a face inherits from both. A face of the prism that holds a flat side of the Revolve inside
 it (§1) inherits the names of that side too, as §11 step 5 has it. No other face is named after the operand that left none.
 
+**A tool put back** (`lyingpair.PutBack`). `(A − B) ∪ B` is `A` where `B` lies in `A`. A `Union` of a `Cut`'s mesh result
+with the solid of its tool, in either order, therefore gives `A`'s record. `putBackUnion` reads `A` and `B` from the
+`Cut`'s operation record and asks it before every other route of the `Union` but the exact grid route, unless
+`MatchingFaces` is set. It takes a mesh result, a prism `A`, a part that is the same solid as `B` (the row above), and a
+containment proven as for any `Union`. An analytic `Cut` result takes the other routes. An inset tube is no such tool or
+part: its record does not hold the thickness it denotes, so two equal records may be two solids. A `Cut` that moved an
+operand to close a gap is admitted: no shape of that `Cut` enters the answer. Each face takes the names that `A ∪ B`
+gives it, and those of every face of the `Cut`'s result that shares one of them. The result rests on the held checks of
+`A` and of the part put back, and on none of the `Cut`'s (`topo.Body.RecordSources`).
+
 **Later operations** read the record. One that refuses it runs once more on the ordinary result (Part G §3, "Operations that
 cannot read the record").
 
@@ -10205,6 +10215,9 @@ Faces that one operation made on its second and later solids carry the solid's n
 - `apitest.TestR526467f6216789f0`: each answer of §2 against the operand's own readings and roles, also after a placement.
 - `apitest.TestR79d97bf5d0d402be`: turned parts with a flat side in a face of a box or an L, also turned together, and rods flush
   at both ends: readings, names, and the empty `Cut`.
+- `apitest.TestR0f6d2832f726b959`: a half ball cut out of a box and put back, in both orders, also turned.
+- `apitest.TestR8efd97abe1a3c93a`: another part put back, and a tool that sticks out, are no box.
+- `apitest.TestRc5ecfcc4643c6b20`: a thinner inset tube put back after a thicker one was cut is no box.
 - `apitest.TestR9d2acf6c9660b1a3`: a cone that sticks out by 1e-10 and 1e-12 mm is not taken for one that lies inside.
 - `revolveseat.TestRb5a09d44d6feeedb`: how an arc may lie against a level.
 - `apitest.TestR57ccb430bad73ac4`: a ball over a box at gaps of 0, 1e-6 and 0.005 mm.

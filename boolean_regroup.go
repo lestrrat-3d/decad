@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booloperand"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
+	"github.com/lestrrat-3d/decad/internal/lyingpair"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/pointquery"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -436,6 +437,33 @@ func pairedCutFailure(ctx context.Context, err error) (*Body, producerID, paired
 // booleandispatch's generic refusal classifier. Root owns the option codec.
 func coarseTargetCut(op meshbool.OperationKind, cfg booleanConfig, cause error) bool {
 	return booleandispatch.CoarseTargetCut(op, cfg.matchingFaces, cause)
+}
+
+// putBackUnion answers a Union that puts a Cut's tool back into its mesh result (lyingpair.PutBack). Root reads the Cut's
+// operands from Document.producers. A Cut that moved an operand to close a gap is admitted too: the answer is built
+// from the operands as recorded, and no moved shape enters it.
+func putBackUnion(ctx context.Context, d *Document, a, b *Body) (*Body, bool, error) {
+	source := historySourceIn(ctx, d)
+	for _, pair := range [2][2]*Body{{a, b}, {b, a}} {
+		cut := bodyNode(pair[0])
+		op, in, ok := source.BooleanProducer(cut)
+		if !ok || op != meshbool.OpCut {
+			continue
+		}
+		ectx, err := d.evalContext(ctx)
+		if err != nil {
+			return nil, false, err
+		}
+		n, ok, err := lyingpair.PutBack(ectx, envOf(documentNode(d), d.producerAt(ctx)), cut, bodyNode(pair[1]), in[0], in[1])
+		if err != nil || !ok {
+			if err != nil {
+				return nil, false, err
+			}
+			continue
+		}
+		return bodyHandle(n), true, nil
+	}
+	return nil, false, nil
 }
 
 // regroupBoolean tries the chain regroup for a refused two-body Boolean

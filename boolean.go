@@ -450,6 +450,13 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 	if body, ok := orthogonalBoolean(ctx, d, op, a, b); ok {
 		return booleanBuild{ctx: ctx, route: routeOrthogonal, body: body}, nil
 	}
+	if op == meshbool.OpUnion && !cfg.matchingFaces {
+		if body, ok, err := putBackUnion(ctx, d, a, b); err != nil {
+			return booleanBuild{}, err
+		} else if ok {
+			return booleanBuild{ctx: ctx, route: routeSpan, body: body, span: 1}, nil
+		}
+	}
 	_, privateHistory := ctx.Value(operationHistorySuppressedKey{}).(*operationHistoryCapture)
 	if op == meshbool.OpCut && !cfg.matchingFaces && !privateHistory && a.public() == a && b.public() == b { // a mesh is no blind Cut
 		evalCtx, err := d.evalContext(ctx)

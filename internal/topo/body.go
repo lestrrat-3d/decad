@@ -105,6 +105,9 @@ type Body struct {
 	// from. The operation that built it assumed they pass; Verify runs them
 	// (HeldCheck). The body's own payload may add one: read UnrunChecks.
 	HeldChecks []*HeldCheck
+	// RecordSources, unless it is nil, are the bodies this body's record was built from where they are not the inputs of
+	// its operation. InheritHeldChecks reads them in place of those inputs: no geometry of another input is in the body.
+	RecordSources []*Body
 	// SharpWall marks a body whose surface keeps a sharp corner where a shell's true wall is rounded. Every body
 	// built from it keeps the mark (InheritHeldChecks), and Verify reports it. No reader refuses over it, and no
 	// stated bound covers the rounding.

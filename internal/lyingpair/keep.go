@@ -64,6 +64,45 @@ func Boolean(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b 
 	return keep(ctx, env, kept, twin, flush)
 }
 
+// PutBack answers the Union of back with cut, the mesh result of target less tool, where back is tool's solid and lies in the
+// prism target: (target − tool) ∪ tool is then target (agent-docs/prism-boolean-design.md Part L §2). Each face takes the
+// names that the Union of target and back gives it, and those of every face of cut that shares one. ok is false where that
+// is not proven.
+func PutBack(ctx context.Context, env topo.Env, cut, back, target, tool *topo.Body) (*topo.Body, bool, error) {
+	_, mesh := cut.Payload.(facetedrecord.Payload)
+	_, straight := target.Payload.(prismrecord.Payload)
+	// An inset tube denotes a thickness its record does not hold, so two of one record may be two solids.
+	inset := prismrecord.HasInset(tool.Payload) || prismrecord.HasInset(back.Payload)
+	if !mesh || !straight || inset || !sameSolid(tool.Payload, back.Payload) {
+		return nil, false, nil
+	}
+	how, err := relate(ctx, meshbool.OpUnion, target, back)
+	var flush map[*topo.Face][]provenance.Ref
+	if err == nil && how == neither {
+		how, flush, err = touching(ctx, meshbool.OpUnion, target, back)
+	}
+	if err != nil || how != secondInside {
+		return nil, false, err
+	}
+	names := make(map[*topo.Face][]provenance.Ref)
+	held := topobuild.Faces(cut)
+	for _, face := range topobuild.Faces(target) {
+		refs := flush[face]
+		for _, h := range held {
+			if slices.ContainsFunc(face.AllOrigins(), h.HasOrigin) {
+				refs = append(refs, h.AllOrigins()...)
+			}
+		}
+		names[face] = refs
+	}
+	out, ok, err := keep(ctx, env, target, nil, names)
+	if ok {
+		// The held mesh of cut, and any check left on it, is no part of the result.
+		out.RecordSources = []*topo.Body{target, back}
+	}
+	return out, ok, err
+}
+
 // keep builds b's record again as the body of env. Each face takes a role of its own and inherits every role of b's face,
 // and of twin's where the two records are the same. flush are further names for faces of b, which must be a prism then.
 func keep(ctx context.Context, env topo.Env, b, twin *topo.Body, flush map[*topo.Face][]provenance.Ref) (*topo.Body, bool, error) {
