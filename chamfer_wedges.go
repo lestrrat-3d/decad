@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
 	"github.com/lestrrat-3d/units"
@@ -179,13 +181,20 @@ func wedgeCorners(wedges []wedge, d float64) ([]wedgeCorner, bool) {
 // turns, and the fourth point is (d−t)/2 along each. The other three faces then lie inside the three wedges, and the
 // whole tool inside what the wedges' fit checks read, since t is at most d/4 and every margin at least d/2. t differs
 // from one corner to the next, so that no two tools share a plane.
+// A vertex that rounds is published with its distance from the exact point as its bound ([cornerVertex]), which the
+// Boolean charges to the result.
 func cornerTool(ctx context.Context, d *Document, c wedgeCorner, dmm float64, k int) (*Body, error) {
 	t := dmm * (0.25 - float64(k)/256)
-	at := func(s0, s1, s2 float64) r3.Vec {
-		return c.at.Add(c.dirs[0].Scale(s0)).Add(c.dirs[1].Scale(s1)).Add(c.dirs[2].Scale(s2))
+	rd, rt := proofarith.FloatRat(dmm), proofarith.FloatRat(t)
+	far := new(big.Rat).Add(rd, rt)
+	near := new(big.Rat).Mul(big.NewRat(-2, 1), rt)
+	apex := new(big.Rat).Mul(big.NewRat(1, 2), new(big.Rat).Sub(rd, rt))
+	verts := make([]r3.Vec, 4)
+	bound := 0.0
+	for i, s := range [][3]*big.Rat{{near, far, far}, {far, near, far}, {far, far, near}, {apex, apex, apex}} {
+		p, off := cornerVertex(c, s)
+		verts[i], bound = p, math.Max(bound, off)
 	}
-	far, near, apex := dmm+t, -2*t, (dmm-t)/2
-	verts := []r3.Vec{at(near, far, far), at(far, near, far), at(far, far, near), at(apex, apex, apex)}
 	tris := [][3]int{{0, 1, 2}, {0, 3, 1}, {1, 3, 2}, {2, 3, 0}}
 	// The faces wind outward where the apex is behind the first one.
 	if verts[1].Sub(verts[0]).Cross(verts[2].Sub(verts[0])).Dot(verts[3].Sub(verts[0])) > 0 {
@@ -197,7 +206,30 @@ func cornerTool(ctx context.Context, d *Document, c wedgeCorner, dmm float64, k 
 	if err != nil {
 		return nil, err
 	}
-	return solidFromMeshBody(ctx, d, mesh)
+	return solidFromMeshSourceBoundary(ctx, d, mesh, d.producerID(ctx), bound, nil)
+}
+
+// cornerVertex is the float point nearest s along the corner's three edges from it, and an upper bound on its distance
+// from the exact point: the sum of the three coordinates' exact errors, rounded up.
+func cornerVertex(c wedgeCorner, s [3]*big.Rat) (r3.Vec, float64) {
+	at := [3]float64{c.at.X, c.at.Y, c.at.Z}
+	var out [3]float64
+	off := new(big.Rat)
+	for axis := range out {
+		exact := proofarith.FloatRat(at[axis])
+		for i, dir := range c.dirs {
+			along := [3]float64{dir.X, dir.Y, dir.Z}[axis]
+			exact.Add(exact, new(big.Rat).Mul(proofarith.FloatRat(along), s[i]))
+		}
+		out[axis], _ = exact.Float64()
+		diff := new(big.Rat).Sub(proofarith.FloatRat(out[axis]), exact)
+		off.Add(off, diff.Abs(diff))
+	}
+	bound, exact := off.Float64()
+	if !exact {
+		bound = math.Nextafter(bound, math.Inf(1))
+	}
+	return r3.NewVec(out[0], out[1], out[2]), bound
 }
 
 // wedgeReceiver returns the axis-square mesh the wedge checks read: the held mesh of a faceted solid, or the mesh of an

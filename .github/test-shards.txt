@@ -868,3 +868,4 @@
 19	0.01	TestRb72e5d0c19a8436f
 19	0.01	TestR64a1f9c3e02b7d85
 19	0.01	TestRae7d1ca9d0efd46d
+19	0.05	TestR3a1497b44dd2b6fb
