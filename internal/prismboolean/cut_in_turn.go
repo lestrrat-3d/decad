@@ -5,7 +5,9 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -58,6 +60,26 @@ func CutInTurn(ctx context.Context, env topo.Env, target *topo.Body, tools []*to
 		return nil, false, err
 	}
 	return body, true, ctx.Err()
+}
+
+// CutApartInTurn is CutInTurn for tools that lie apart on one plane
+// (prismcells.ToolsApart). A Cut that would otherwise unite its tools takes it
+// first, so one cut of several profiles builds what cuts of one profile each
+// build (Part G §3 "Cut by tools in turn"). Any other tool set is a miss.
+func CutApartInTurn(ctx context.Context, env topo.Env, target *topo.Body, tools []*topo.Body) (*topo.Body, bool, error) {
+	prisms := make([]prismrecord.Payload, len(tools))
+	for i, tool := range tools {
+		p, ok := plainPrism(tool)
+		if !ok {
+			return nil, false, nil
+		}
+		prisms[i] = p
+	}
+	apart, err := prismcells.ToolsApart(proofbound.NewWorkBudget(ctx), prisms)
+	if err != nil || !apart {
+		return nil, false, ctx.Err()
+	}
+	return CutInTurn(ctx, env, target, tools)
 }
 
 // cutRecord is the record booleandispatch.Analytic builds for a Cut of section, a prism or a stack, by tool. It tries

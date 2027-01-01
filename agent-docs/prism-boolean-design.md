@@ -3078,6 +3078,20 @@ to the chain of pair cuts, whose result or error the caller gets. Planar
 faces inherit the roles of the target and the tools (§11). The chain also adds
 those of the solids between, which no caller ever holds.
 
+A `CutExtrude` that would unite its tools, and whose tools are plain solid prisms
+with outer boxes strictly apart on one plane (`prismcells.ToolsApart`), takes the
+same cuts first (`prismboolean.CutApartInTurn`), after `CutStackedMany`. A miss
+unites them as before.
+
+##### Refused united tool
+
+`CutExtrude` and `CutRevolve` of several profiles that are `ErrUnsupported` on
+every shape run a second form through `orElse`, which cuts the target by each
+tool in turn. The material removed is the same. Each form records its own held
+checks, so the result rests on none of the refused one. Where the second form
+also refuses, the caller gets the first refusal, and a context that ends
+meanwhile is returned as its own error.
+
 ##### Kept edges
 
 A selector that names a joined body's round edge by its ends must name it on a

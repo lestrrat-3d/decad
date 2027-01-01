@@ -48,6 +48,18 @@ func combineTools(ctx context.Context, d *Document, kind OperationKind, b *Body,
 			ref++
 		}
 	}
+	if merge && kind == OperationCutExtrude && len(tools) > 1 {
+		// Tools that lie apart keep the exact result of one cut each, under the number the united cut gives it.
+		last := ref + producerID(len(tools)-1)
+		cut, ok, err := cutTogether(ctx, d, b, tools, last, prismboolean.CutApartInTurn)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			acc, tools = cut, nil
+			ref = last + 1
+		}
+	}
 	if !merge && op == meshbool.OpCut && len(tools) > 1 {
 		// The numbers of the cuts between stay reserved, so the result has the one the loop below gives it.
 		last := ref + producerID(len(tools)-1)
