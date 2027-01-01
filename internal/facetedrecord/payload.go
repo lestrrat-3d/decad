@@ -83,6 +83,9 @@ type Payload struct {
 	// produced by the generic mesh Boolean after its topology and volume audit.
 	// Rigid placement and positive similarity retain this certificate.
 	BooleanSimilaritySource bool
+	// LoftProof marks a result with an operand whose mesh carries a loft's proof (topo.Mesh.LoftProof).
+	// Body.Tessellate then states BoundaryBound where that is under the held mesh's bound.
+	LoftProof bool
 	// GridBoolean marks a Boolean result built on the grid of its operands'
 	// coordinates (agent-docs/orthogonal-design.md, the Boolean part). Shell reads
 	// it to tell such a body from a mesh a caller made a solid. Placement,

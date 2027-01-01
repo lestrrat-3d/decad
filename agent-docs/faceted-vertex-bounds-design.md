@@ -945,6 +945,11 @@ operand (evaluator-design.md §9), and a static contact query prepares none. So 
 state no bound unless both operands have positive signed volume (`tessellation.OrientationSign`). That reads the total sign
 only: one inward shell of a multi-shell operand is left to `RequireShellWinding`.
 
+A result with a loft among its operands (`topo.Mesh.LoftProof`, carried in the payload) states from
+`Body.Tessellate`, at every tolerance it accepts, the smallest of the held mesh's bound, its boundary bound and its
+eligible late reading. A loft's flat wall cells give such a result vertex and boundary bounds that fit tolerances which
+would otherwise be refused and answered from the late reading.
+
 ### 3.3 A new vertex on an operand facet that is not a rim point
 
 The conforming pass and the artificial split line of `CutTriangle` create

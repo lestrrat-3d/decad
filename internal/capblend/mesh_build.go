@@ -232,6 +232,7 @@ func tessellateMesh(ctx context.Context, b *topo.Body, cbp Payload, chord float6
 	mesh.AreaSlack = proofbound.AbsSumUpper(mesh.AreaSlack,
 		tessellation.StoreAreaAllow(mesh.Vertices, mesh.Triangles, store))
 	if cbp.LoftSource != nil {
+		mesh.LoftProof = true
 		for face, bound := range mesh.FaceBound {
 			topobuild.SetFaceBound(mesh, face, proofbound.AbsSumUpper(bound, cbp.LoftSource.Proof.FacetDeparture))
 		}

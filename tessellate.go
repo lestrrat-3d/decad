@@ -272,7 +272,10 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 	mesh, err := ownMesh(ctx, b, tol, verify)
 	refusal, ok := errors.AsType[*MeshBoundError](err)
 	if !ok {
-		return mesh, err
+		if err != nil {
+			return nil, err
+		}
+		return b.loftSurfaceBound(ctx, mesh)
 	}
 	bound, err := b.lateBound(ctx, refusal, nil)
 	if err != nil {
@@ -288,6 +291,31 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 		return nil, err
 	}
 	out := bornMesh(&Mesh{n: held.n})
+	out.n.Bound = bound
+	return out, nil
+}
+
+// loftSurfaceBound states the surface bound of a Boolean on a loft where it is under the bound of mesh, b's own
+// mesh: the smaller of the payload's BoundaryBound and lateBound's reading. A loft's flat wall cells give a Boolean
+// vertex bounds, and a BoundaryBound, small enough to fit a tolerance that would otherwise be refused and answered
+// from the late reading, so both are read here or the stated figure would widen there. The mesh keeps the figures its
+// vertices and faces have at their own bound. It is in root because it reads b's own node. Its only error is that of
+// ctx.
+func (b *Body) loftSurfaceBound(ctx context.Context, mesh *Mesh) (*Mesh, error) {
+	fp, ok := ownNode(b).ReadPayload().(facetedPayload)
+	if !ok || !fp.LoftProof || b.n.Wide != nil || !slices.Equal(mesh.n.Triangles, fp.Tris) || !slices.Equal(mesh.n.Vertices, fp.Verts) {
+		return mesh, nil
+	}
+	late, err := b.lateBound(ctx, decaderr.NewMeshBoundError(0, fp.BoundaryBound()), mesh)
+	if err != nil {
+		return nil, err
+	}
+	bound := min(fp.BoundaryBound(), late)
+	if !(bound < mesh.n.Bound) {
+		return mesh, nil
+	}
+	// The mesh may be the body's cached one, which internal readers share.
+	out := bornMesh(&Mesh{n: mesh.n})
 	out.n.Bound = bound
 	return out, nil
 }
