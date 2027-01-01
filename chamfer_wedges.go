@@ -39,17 +39,17 @@ func (w wedge) flushEnds() int {
 	return n
 }
 
-// chamferByWedges chamfers edges of the axis-square faceted solid b by d (agent-docs/orthogonal-design.md B17):
+// chamferByWedges chamfers edges of the axis-square solid b by d (agent-docs/orthogonal-design.md B17):
 // the chamfer of a convex edge removes the triangular wedge between the two faces and the plane that cuts d along each,
 // so the result is b less the union of those wedges, which at a corner where two or more selected edges meet is the
 // solid within every chamfer plane, as a CAD chamfer of several edges is. Each wedge is cut by a prism a little longer
 // than the edge and a little taller than the wedge, so that no face of the tool lies in a face of the solid, one Cut
-// after another. handled is false, with no error, when the route does not apply: a receiver that is not an axis-square
-// solid with exact vertices, an edge that is not a convex edge square to the axes between two such faces, or an edge
+// after another. handled is false, with no error, when the route does not apply: a receiver that is neither an axis-square
+// mesh solid nor an exact Boolean result of one, an edge that is not a convex edge square to the axes between two such faces, or an edge
 // whose neighbourhood holds material beyond the wedge, where a longer tool would cut more than the wedge, and the
 // caller keeps its refusal.
 func chamferByWedges(ctx context.Context, d *Document, b *Body, edges []*Edge, dmm float64) (result *Body, handled bool, err error) {
-	payload, ok := orthogonalOperand(b)
+	payload, ok := wedgeReceiver(ctx, b)
 	if !ok || len(edges) == 0 || len(edges) > maxWedgeEdges || !(dmm > 0) || math.IsInf(dmm, 0) {
 		return nil, false, nil
 	}
@@ -89,6 +89,27 @@ func chamferByWedges(ctx context.Context, d *Document, b *Body, edges []*Edge, d
 	return out, true, nil
 }
 
+// wedgeReceiver returns the axis-square mesh the wedge checks read: the held mesh of a faceted solid, or the mesh of an
+// exact Boolean result, a brep or stacked record, where that mesh is the body exactly. A plain prism or sweep keeps the
+// answers of its own routes.
+func wedgeReceiver(ctx context.Context, b *Body) (facetedPayload, bool) {
+	switch bodyNode(b).ReadPayload().(type) {
+	case facetedPayload:
+		return orthogonalOperand(b)
+	case brepPayload, stackedPrismPayload:
+	default:
+		return facetedPayload{}, false
+	}
+	payload, ok := orthogonalMeshOf(ctx, b)
+	if !ok {
+		return facetedPayload{}, false
+	}
+	if _, ok := orthoshell.FacetedPart(payload); !ok {
+		return facetedPayload{}, false
+	}
+	return payload, true
+}
+
 // wedgeFits reports whether the wedge's tool cuts the wedge and no more. The tool's box holds nothing of the solid beyond
 // the two faces or past the ends, so the part of the solid in the box is the part in the box's quadrant behind both faces,
 // and the block d deep behind both faces along the whole edge is solid, so the wedge in it is material to remove.
@@ -121,39 +142,43 @@ func wedgeFits(payload facetedPayload, w *wedge, d float64) bool {
 }
 
 // concaveWedgeFits reports whether the fill of a concave edge's tool adds the wedge and nothing else to the solid. In the
-// tool's box, from m behind both faces to d plus m in front of them, the solid holds exactly what is behind a face (the
-// box less the (d+m)-square of void along the whole edge), and the extensions past the edge's ends are wholly solid, so
-// the tool's end faces lie in material and the fill meets no void outside the wedge.
+// tool's box, from m behind both faces to d plus m in front of them, the solid fills all that is behind a face and none
+// of the (d+m)-square of void in front of both, along the whole edge, and each extension past an end is wholly solid, so
+// the tool's end face lies in material, or wholly air. Each region is read cell by cell on its own: a total over the
+// box would let a hole behind a face hide material in front of it.
 func concaveWedgeFits(payload facetedPayload, w *wedge, d float64) bool {
 	length := w.b.Sub(w.a).Len()
 	dir := w.b.Sub(w.a).Scale(1 / length)
 	corner := func(s, t, u float64) r3.Vec {
 		return w.a.Add(w.n1.Scale(s)).Add(w.n2.Scale(t)).Add(dir.Scale(u))
 	}
-	read := func(lo, hi r3.Vec) (float64, float64, bool) {
+	read := func(lo, hi r3.Vec) (full, empty, ok bool) {
 		l, h := orderedCorners(lo, hi)
 		v, tr := axisBox(l, h)
-		in, bound, err := orthoshell.OverlapVolume(payload.Verts, payload.Tris, v, tr)
-		return in, bound, err == nil
+		full, empty, err := orthoshell.BoxContent(payload.Verts, payload.Tris, v, tr)
+		return full, empty, err == nil
 	}
-	within := func(got, want, bound float64) bool {
-		return math.Abs(got-want) <= bound+1e-9*math.Max(1, want)
+	far := d + w.m
+	// Behind the first face, behind the second, and the void square in front of both.
+	if full, _, ok := read(corner(-w.m, -w.m, 0), corner(0, far, length)); !ok || !full {
+		return false
 	}
-	side := d + 2*w.m
-	in, bound, ok := read(corner(-w.m, -w.m, 0), corner(d+w.m, d+w.m, length))
-	if !ok || !within(in, (side*side-(d+w.m)*(d+w.m))*length, bound) {
+	if full, _, ok := read(corner(0, -w.m, 0), corner(far, 0, length)); !ok || !full {
+		return false
+	}
+	if _, empty, ok := read(corner(0, 0, 0), corner(far, far, length)); !ok || !empty {
 		return false
 	}
 	// Past each end the box is wholly solid, and the tool runs on into it, or it is wholly air, as it is past a pocket's
 	// mouth, and the tool stops flush at the end: the Union of a flush end is the shifted retry's contact
 	// (agent-docs/gap-tolerance-design.md §5.2).
 	for k, ext := range [][2]float64{{-w.e0, 0}, {length, length + w.e1}} {
-		in, bound, ok := read(corner(-w.m, -w.m, ext[0]), corner(d+w.m, d+w.m, ext[1]))
+		full, empty, ok := read(corner(-w.m, -w.m, ext[0]), corner(far, far, ext[1]))
 		switch {
 		case !ok:
 			return false
-		case within(in, side*side*(ext[1]-ext[0]), bound):
-		case within(in, 0, bound):
+		case full:
+		case empty:
 			if k == 0 {
 				w.e0 = 0
 			} else {
