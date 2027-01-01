@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -75,6 +76,7 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 	faceTrim := map[*topo.Face]float64{}
 	faceAxial := map[*topo.Face]float64{}
 	var section []sectionrecord.Point2 // each vertex's point of the section
+	undo := map[int][3]int{}           // each swapped facet as it was clipped
 	addVertex := func(p sectionrecord.Point2, z float64, source proofbound.WalkEndBound) int {
 		v := base.Point(p.U, p.V, z)
 		mesh.Vertices, section = append(mesh.Vertices, v), append(section, p)
@@ -169,11 +171,15 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 		if err != nil {
 			return err
 		}
+		clipped := slices.Clone(patch.Triangles)
 		if err := meshbool.FlipCollapsed(ctx, mesh.Vertices,
 			func(v int) sectionrecord.Point2 { return section[v] }, rot, patch.Triangles); err != nil {
 			return err
 		}
-		for _, tri := range patch.Triangles {
+		for k, tri := range patch.Triangles {
+			if tri != clipped[k] {
+				undo[len(mesh.Triangles)] = clipped[k]
+			}
 			topobuild.AddTriangle(mesh, tri, face)
 		}
 		faceTrim[face] = math.Max(faceTrim[face], patch.Sag)
@@ -223,6 +229,7 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 			}
 		}
 	}
+	tessellation.UndoCostlySwaps(mesh.Vertices, mesh.Triangles, mesh.Source, vertexStore, undo)
 	if base.Reflected() {
 		for i := range mesh.Triangles {
 			mesh.Triangles[i][1], mesh.Triangles[i][2] = mesh.Triangles[i][2], mesh.Triangles[i][1]

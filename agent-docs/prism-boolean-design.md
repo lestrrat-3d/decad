@@ -5288,7 +5288,10 @@ the plane coordinates hold upright. No vertex moves and no boundary edge
 changes, and every facet still spans vertices of the one face, within their
 vertex bounds, so no bound is charged. A prism mesh (`internal/prismtess`) swaps
 each of its two caps the same way, at that end's own stored vertices, and a
-stacked mesh (`internal/stackedrecord`) each cap, floor and ceiling patch. A
+stacked mesh (`internal/stackedrecord`) each cap, floor and ceiling patch. Each mesh then puts
+its swapped facets back where they would raise any sum its area or
+occupied-volume allowance takes over the facets
+(`tessellation.UndoCostlySwaps`); a banded BRep mesh swaps none. A
 mesh vertex's store is the largest bound any use placing it states,
 as §4.2's body vertex is: a swept wall's two end samples charge the distance
 from the held walk end to the point the wall's record denotes there

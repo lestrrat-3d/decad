@@ -365,15 +365,6 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		return nil, capErr
 	}
 	mesh.Triangles, mesh.Source = topology.Triangles, topology.Sources
-	if !sheet && replay == nil {
-		rot, err := massmoment.PrismRotation(pp.Frame, pp.Xform)
-		if err != nil {
-			return nil, err
-		}
-		if err := flipCollapsedCaps(ctx, mesh, topology.Points, rot, capStart, capEnd); err != nil {
-			return nil, err
-		}
-	}
 	if replay != nil {
 		if len(mesh.Triangles) != 12 || len(mesh.Source) != 12 || len(mesh.Vertices) != 8 {
 			return nil, fmt.Errorf("%w: bounded rectangle produced unexpected mesh dimensions", decaderr.ErrUnsupported)
@@ -395,6 +386,15 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	if pp.Reflected() {
 		for i := range mesh.Triangles {
 			mesh.Triangles[i][1], mesh.Triangles[i][2] = mesh.Triangles[i][2], mesh.Triangles[i][1]
+		}
+	}
+	if !sheet && replay == nil {
+		rot, err := massmoment.PrismRotation(pp.Frame, pp.Xform)
+		if err != nil {
+			return nil, err
+		}
+		if err := flipCollapsedCaps(ctx, mesh, topology.Points, vertexStore, rot, capStart, capEnd); err != nil {
+			return nil, err
 		}
 	}
 	// Every vertex sits on the RECORDED boundary at one of the recorded sweep
@@ -555,8 +555,9 @@ func setPlanarFacetBounds(mesh *topo.Mesh, trim, axial map[*topo.Face]float64, s
 }
 
 // flipCollapsedCaps runs meshbool.FlipCollapsed over each cap; every facet keeps its place and source face.
-func flipCollapsedCaps(ctx context.Context, mesh *topo.Mesh, points []sectionrecord.Point2, rot [3][3]*big.Rat, capStart, capEnd *topo.Face) error {
+func flipCollapsedCaps(ctx context.Context, mesh *topo.Mesh, points []sectionrecord.Point2, store []float64, rot [3][3]*big.Rat, capStart, capEnd *topo.Face) error {
 	chart := func(v int) sectionrecord.Point2 { return points[v/2] } // each point holds a vertex at either end
+	undo := map[int][3]int{}
 	for _, end := range []*topo.Face{capStart, capEnd} {
 		at, tris := []int(nil), [][3]int(nil)
 		for i, face := range mesh.Source {
@@ -568,8 +569,11 @@ func flipCollapsedCaps(ctx context.Context, mesh *topo.Mesh, points []sectionrec
 			return err
 		}
 		for k, i := range at {
-			mesh.Triangles[i] = tris[k]
+			if tris[k] != mesh.Triangles[i] {
+				undo[i], mesh.Triangles[i] = mesh.Triangles[i], tris[k]
+			}
 		}
 	}
+	tessellation.UndoCostlySwaps(mesh.Vertices, mesh.Triangles, mesh.Source, store, undo)
 	return nil
 }
