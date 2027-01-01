@@ -2153,6 +2153,13 @@ A `Union` of three or more bodies in one call joins them two at a time, and its 
 (`Document.stagesPipe`). The second shape of such a step is built under private identities once the call has ended
 (`topo.WithRecipeIDs`), or inside the call where a later step reads it.
 
+The record's mesh has a finest chord, past which the audits of a bend refuse it. A reader at a finer chord reads the second
+shape instead (`Body.pipesMesh`), whose refusal states the floor it may retry at. `SectionOutline` slices that shape, because
+its slab bounds are of its facets. A contact or a sweep reads it too where `HeldChord` is zero or too fine for the record
+(`chordNode`), and a contact point names the body's own faces (`ownPipeFaces`). `Verify` finds no check to run on
+the record, so such a reader first runs those of the second shape (`Body.pipesOrdinary`), and keeps the record's own answer
+or refusal where one of them fails.
+
 A tube, a foot on a side wall, a stacked plate, a third prism, or a foot that hangs over an edge or covers part of a hole has
 no such record and takes the route it took before.
 

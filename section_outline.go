@@ -152,6 +152,11 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 		// A faceted body refuses a tolerance below its mesh bound, but the
 		// section may touch only facets that carry less. Read the held
 		// mesh at its floor and judge the tolerance against the slab below.
+		if b.severalPipes() { // the floor and the slab bounds are those of the ordinary mesh
+			if b, err = b.pipesOrdinary(ctx); err != nil {
+				return SectionOutline{}, err
+			}
+		}
 		mesh, err = readerMesh(ctx, b, floorErr.Floor(), VerifyBoundary)
 		if err != nil {
 			return SectionOutline{}, errors.Join(floorErr, err)

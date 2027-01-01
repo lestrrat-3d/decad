@@ -567,6 +567,9 @@ func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, 
 			},
 		})
 	}
+	if err != nil && ctx.Err() == nil && b.cut != nil && b.severalPipes() {
+		return b.pipesMesh(ctx, tol, verify, err)
+	}
 	if err != nil && ctx.Err() == nil && b.cut != nil && b.boxBall() {
 		ordinary, readErr := b.operandIn(ctx)
 		if readErr != nil {

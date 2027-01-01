@@ -763,6 +763,13 @@ func (b *Body) joinedPipe() bool {
 	return ok
 }
 
+// severalPipes reports that b's own shape is the record of several bent bars on one prism. It is in root to read b's own
+// node.
+func (b *Body) severalPipes() bool {
+	p, ok := ownNode(b).ReadPayload().(pipejoin.Payload)
+	return ok && len(p.More) > 0
+}
+
 // stagesPipe reports that op is a step of a Union of several bodies whose pair a bent bar's record may take
 // (agent-docs/coplanar-contact-design.md §29.7). Other records are not kept in such a step. It is in root to read the
 // bodies' own nodes, and pipejoin.Pair reads what they are.

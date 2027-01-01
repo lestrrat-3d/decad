@@ -3,6 +3,7 @@ package decad
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"sync/atomic"
 
@@ -42,6 +43,8 @@ type cutShape struct {
 	room float64
 	// finer reports that the mesh route of a later Boolean reads this shape, because it is finer than the record's mesh.
 	finer bool
+	// refusedChord is the bits of cutShape.unread.
+	refusedChord atomic.Uint64
 	// booleans reports that every later Boolean reads this shape.
 	booleans bool
 	// blendOnMesh prefers this shape for a blend that picks the same edges on both shapes.
@@ -526,6 +529,73 @@ func (b *Body) cutMesh(ctx context.Context, o *Body, tol units.Value, verify Ver
 	}
 	return b.onOwnFaces(o, mesh)
 }
+
+// pipesOrdinary is the ordinary mesh Boolean of b, a record of several bent bars, for a reader that the record's own
+// meshes do not serve. Such a record has no check for Verify to run, so the ordinary result's checks run here. Where that
+// result is refused or one of its checks is, b itself comes back. An error is the context's own.
+func (b *Body) pipesOrdinary(ctx context.Context) (*Body, error) {
+	if b.cut == nil {
+		return b, nil
+	}
+	o, err := b.operandIn(ctx)
+	if err != nil || o == b {
+		return b, err
+	}
+	if err := topo.SettleHeldChecks(topo.WithVerifying(ctx), ownNode(o)); err != nil {
+		return b, ctx.Err()
+	}
+	return o, nil
+}
+
+// pipesMesh is the mesh of b, a record of several bent bars, where refusal is its own mesh's refusal of a chord too fine
+// for its audits. The ordinary mesh answers, or states the floor that readers retry at (MeshBoundError).
+func (b *Body) pipesMesh(ctx context.Context, tol units.Value, verify Verification, refusal error) (*Mesh, error) {
+	o, err := b.operandIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if o == b {
+		return nil, refusal
+	}
+	// The floor does not depend on the checks, so it comes first, whether or not a reader has run them.
+	mesh, err := tessellateContext(ctx, o, tol, VerifyNone)
+	if err == nil && verify != VerifyNone {
+		if o, err = b.pipesOrdinary(ctx); err == nil && o == b {
+			err = refusal
+		}
+		if err == nil {
+			mesh, err = tessellateContext(ctx, o, tol, verify)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return b.onOwnFaces(o, mesh)
+}
+
+// chordNode is the node that a contact or sweep reads of b at chord. It is the ordinary mesh of a record of several bent
+// bars where the record has no mesh at chord, or chord is zero: that mesh needs none. It is b's proven node otherwise.
+func chordNode(ctx context.Context, b *Body, chord units.Value) (*topo.Body, error) {
+	o := b.proven(ctx)
+	if o != b || b.cut == nil || !b.severalPipes() {
+		return ownNode(o), nil
+	}
+	if at := chord.Base(); at > 0 && at > b.cut.unread() {
+		_, err := tessellateContext(ctx, b, chord, VerifyAll)
+		if err == nil || ctx.Err() != nil {
+			return ownNode(b), ctx.Err()
+		}
+		b.cut.refusedChord.Store(math.Float64bits(at))
+	}
+	o, err := b.pipesOrdinary(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return ownNode(o), nil
+}
+
+// unread is the chord that chordNode last found the record to have no mesh at, and zero before.
+func (s *cutShape) unread() float64 { return math.Float64frombits(s.refusedChord.Load()) }
 
 // meshShape is the mesh Boolean result every mesh of b is read from. ok is false where b is meshed itself. A cavity
 // record answers exact readings only, so its meshes and their bounds are the Boolean's, built at the first that asks.
