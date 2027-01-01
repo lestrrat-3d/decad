@@ -1619,7 +1619,8 @@ millimetres rounds, so the record may state a blend slightly off the one asked f
 is bounded as a displaced prism's corner is read (`blendRecord`, with a zero entry for each exact carrier and the
 size's conversion bound), and a later blend starts from the earlier bound in every entry. The result states the
 bound as `Payload.BlendDelta`, which only the revolve's edge length, area, volume, centroid and mass readings
-charge. Its `SectionDelta` stays zero, so sections, Booleans, `QuarterTurn` and later blends read the record as
+and its mesh charge: every face bound, the area slack, the occupied-volume bound and a Boolean's coordinate
+reservation add it. Its `SectionDelta` stays zero, so sections, Booleans, `QuarterTurn` and later blends read the record as
 before. A corner with no proven bound is `ErrUnsupported`.
 
 **Displaced meridian.** A cut ball or another common-axis Boolean may have
