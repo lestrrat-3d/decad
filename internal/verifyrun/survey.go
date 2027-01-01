@@ -299,7 +299,11 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 			reading := radiussurvey.Prism(pl.Profile, pl.SectionDelta)
 			out, ok = radiusOutcome{reading: reading.Reading, bound: reading.Bound, ok: reading.OK}, reading.OK
 		case revolveplan.Payload:
-			reading := radiussurvey.Revolve(pl.Profile, pl.Ax, pl.OutlineDelta())
+			delta, shift := pl.SectionDelta, pl.ArcShift
+			if pl.ShiftedLines {
+				delta, shift = pl.OutlineDelta(), 0
+			}
+			reading := radiussurvey.Revolve(pl.Profile, pl.Ax, delta, shift)
 			out, ok = radiusOutcome{reading: reading.Reading, bound: reading.Bound, ok: reading.OK}, reading.OK
 		case cupwall.Payload:
 			view := pl.View()

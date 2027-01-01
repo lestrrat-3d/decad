@@ -47,8 +47,9 @@ func Prism(profile momentinput.Profile, sectionDelta float64) verifypublish.Scal
 	return Resolve(agg)
 }
 
-// Revolve reads the meridian's bounded curvature after axis resolution.
-func Revolve(profile momentinput.Profile, axis revolveaxis.Frame, sectionDelta float64) verifypublish.ScalarSurvey {
+// Revolve reads the meridian's bounded curvature after axis resolution. shift is how far the meridian's arcs, and every
+// corner on one, may lie from the denoted ones, each line still on its own line.
+func Revolve(profile momentinput.Profile, axis revolveaxis.Frame, sectionDelta, shift float64) verifypublish.ScalarSurvey {
 	if sectionDelta != 0 {
 		return verifypublish.ScalarSurvey{}
 	}
@@ -56,7 +57,8 @@ func Revolve(profile momentinput.Profile, axis revolveaxis.Frame, sectionDelta f
 	if err != nil {
 		return verifypublish.ScalarSurvey{}
 	}
-	return Resolve(revolvesurvey.RadiusAggregate(loops, axis))
+	survey2d.ShiftLoops(loops, shift)
+	return Resolve(revolvesurvey.RadiusAggregate(loops, axis, shift))
 }
 
 // Cup reads the outer region and the reversed cavity region. The cavity's
