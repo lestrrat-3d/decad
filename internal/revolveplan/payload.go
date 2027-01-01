@@ -127,6 +127,10 @@ type Payload struct {
 	// ShiftedLines says that ArcShift also bounds a line of this meridian off the axis: a chamfer's bevel ends on a
 	// shifted arc. Without it every line lies on the line it denotes.
 	ShiftedLines bool
+	// RadialShift says that ArcShift moves only arcs' radii and where walls meet: every arc keeps the recorded centre and
+	// every line lies on the recorded line. Only the common-axis Boolean sets it, so a record that any other producer
+	// rewrote reads false. A reading that charges the shift asks ShiftIsRadial.
+	RadialShift bool
 	// RadialProof belongs to this exact profile and resolved axis. A path
 	// replacing either must clear it; placement alone preserves both.
 	RadialProof bool
@@ -307,6 +311,10 @@ func (rp Payload) ReadingDelta() float64 { return rp.withShift(max(rp.SectionDel
 // charges it, and so does every reading of the recorded meridian. A route that takes the meridian as exact asks for
 // zero.
 func (rp Payload) OutlineDelta() float64 { return rp.withShift(rp.SectionDelta) }
+
+// ShiftIsRadial reports that every arc centre and every line of the meridian is the denoted one: there is no shift, or
+// RadialShift holds.
+func (rp Payload) ShiftIsRadial() bool { return rp.ArcShift == 0 || rp.RadialShift }
 
 // blendCharge is what the readings charge beside SectionDelta's own: BlendDelta where SectionDelta does not cover it,
 // plus ArcShift.

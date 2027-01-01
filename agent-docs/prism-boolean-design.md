@@ -4890,7 +4890,11 @@ record therefore has no `Trim`, `Extend` or `Split`, no exact section, STEP face
 leaves its wall survey undecided: that kernel reads vertices as exact and admits contacts from them. The common-axis reduction itself admits
 it (`revolveplan.CommonAxisPair`) and charges it as above.
 
-Three readings charge a shift themselves, where `ShiftedLines` is false. Each widens every arc walk's end and radius
+Three readings charge a shift themselves, where it is radial (`Payload.ShiftIsRadial`): every arc keeps the recorded
+centre and every line the recorded line. Only the common-axis reduction states that (`Payload.RadialShift`), where both
+operands have it and no shifted vertex joins walls on three or more carriers, where a face no recorded wall stands for
+could open within the charge. A junction blend beside a shifted arc moves a centre, and a chamfer there moves a line, so a blended
+record does not state it. Each widens every arc walk's end and radius
 bounds by `ArcShift` (`survey2d.ShiftedWalk`), and lines stay on their own lines:
 
 - A full-turn `Shell` with no removed face. A wall corner can move by more than the arc did, so the offset's enclosure

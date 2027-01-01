@@ -300,7 +300,7 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 			out, ok = radiusOutcome{reading: reading.Reading, bound: reading.Bound, ok: reading.OK}, reading.OK
 		case revolveplan.Payload:
 			delta, shift := pl.SectionDelta, pl.ArcShift
-			if pl.ShiftedLines {
+			if !pl.ShiftIsRadial() {
 				delta, shift = pl.OutlineDelta(), 0
 			}
 			reading := radiussurvey.Revolve(pl.Profile, pl.Ax, delta, shift)
