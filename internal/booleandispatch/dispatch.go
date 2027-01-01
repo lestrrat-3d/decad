@@ -1015,6 +1015,10 @@ func prismPair(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, 
 	} else if ok {
 		body, err := prismboolean.AnalyticBody(ctx, env, pp)
 		if err != nil {
+			if ctx.Err() == nil && prismcells.LevelsNeedSharedMotion(op, a, b) {
+				// The mesh path takes this pair where the build does not.
+				return nil, false, nil
+			}
 			return nil, false, err
 		}
 		if err := ctx.Err(); err != nil {

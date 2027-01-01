@@ -14,7 +14,7 @@ import (
 // equality, compares these ranges and never the held floats alone.
 //
 // A level one shared motion moved also states its source level and that motion
-// (IntervalRangesShift). The motion is rigid, so two such levels of one motion
+// (sharedIntervalRanges). The motion is rigid, so two such levels of one motion
 // are equal, or in order, exactly as their sources are.
 type LevelRange struct {
 	Lo, Hi *big.Rat
@@ -65,10 +65,6 @@ func (r LevelRange) SameLevel(s LevelRange) bool {
 func zRanges(op Operand, shift *big.Rat) (LevelRange, LevelRange, bool) {
 	r0, ok0 := LevelRangeOf(op.Z0, op.Z0Delta, op.Z0Denoted, shift)
 	r1, ok1 := LevelRangeOf(op.Z1, op.Z1Delta, op.Z1Denoted, shift)
-	if shift.Sign() == 0 {
-		r0.share(op, op.Z0, op.Z0Delta, op.Z0Denoted)
-		r1.share(op, op.Z1, op.Z1Delta, op.Z1Denoted)
-	}
 	return r0, r1, ok0 && ok1
 }
 
@@ -92,4 +88,18 @@ func IntervalRangesShift(pa, pb Operand, shift *big.Rat) (a0, a1, b0, b1 LevelRa
 	a0, a1, okA := zRanges(pa, new(big.Rat))
 	b0, b1, okB := zRanges(pb, shift)
 	return a0, a1, b0, b1, okA && okB
+}
+
+// sharedIntervalRanges is IntervalRanges with each moved level's record read,
+// where B needs no axial shift. Only a caller that leaves the pair to the mesh
+// path on any refusal may use it: every other reader compares the ranges alone.
+func sharedIntervalRanges(pa, pb Operand) (a0, a1, b0, b1 LevelRange, ok bool) {
+	a0, a1, b0, b1, ok = IntervalRanges(pa, pb)
+	if ZShift(pa, pb).Sign() == 0 {
+		a0.share(pa, pa.Z0, pa.Z0Delta, pa.Z0Denoted)
+		a1.share(pa, pa.Z1, pa.Z1Delta, pa.Z1Denoted)
+		b0.share(pb, pb.Z0, pb.Z0Delta, pb.Z0Denoted)
+		b1.share(pb, pb.Z1, pb.Z1Delta, pb.Z1Denoted)
+	}
+	return a0, a1, b0, b1, ok
 }

@@ -88,7 +88,7 @@ func TryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 			result.Carriers = nil
 		}
 	}
-	if err != nil && ctx.Err() == nil && levelsNeedSharedMotion(op, a, b) {
+	if err != nil && ctx.Err() == nil && LevelsNeedSharedMotion(op, a, b) {
 		// Only the shared motion admitted this pair. Without it the mesh path
 		// takes the pair, so no refusal here may replace that answer.
 		return prismrecord.Payload{}, false, nil
@@ -96,22 +96,21 @@ func TryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 	return result, ok, err
 }
 
-// levelsNeedSharedMotion reports that the pair's level gate holds only by the
-// record of a motion both operands share.
-func levelsNeedSharedMotion(op meshbool.OperationKind, a, b topo.Payload) bool {
+// LevelsNeedSharedMotion reports that the pair's level gate does not hold
+// without the record of a motion both operands share. TryAnalytic alone reads
+// that record, so such a pair takes the mesh path wherever its prism route or
+// the build of its result refuses.
+func LevelsNeedSharedMotion(op meshbool.OperationKind, a, b topo.Payload) bool {
 	pa, okA := a.(prismrecord.Payload)
 	pb, okB := b.(prismrecord.Payload)
 	if !okA || !okB {
 		return false
 	}
-	oa, ob := pa.PlacementOperand(), pb.PlacementOperand()
-	oa.Z0Denoted, oa.Z1Denoted = oa.Z0Denoted.Unshared(), oa.Z1Denoted.Unshared()
-	ob.Z0Denoted, ob.Z1Denoted = ob.Z0Denoted.Unshared(), ob.Z1Denoted.Unshared()
 	switch op {
 	case meshbool.OpUnion:
-		return !prismplacement.UnionZIntervalMatches(oa, ob)
+		return !prismplacement.UnionZIntervalMatches(pa.PlacementOperand(), pb.PlacementOperand())
 	case meshbool.OpCut:
-		return !prismplacement.CutZIntervalSpans(oa, ob)
+		return !prismplacement.CutZIntervalSpans(pa.PlacementOperand(), pb.PlacementOperand())
 	}
 	return false
 }
@@ -179,14 +178,14 @@ func tryAnalytic(ctx context.Context, op meshbool.OperationKind, a, b topo.Paylo
 		if len(pa.Profile.Holes) != 0 || len(pb.Profile.Holes) != 0 { // G6: both hole-free
 			return prismrecord.Payload{}, false, nil
 		}
-		if !prismplacement.UnionZIntervalMatches(pa.PlacementOperand(), pb.PlacementOperand()) { // G5
+		if !prismplacement.UnionZIntervalMatchesShared(pa.PlacementOperand(), pb.PlacementOperand()) { // G5
 			return prismrecord.Payload{}, false, nil
 		}
 	case meshbool.OpCut:
 		if len(pb.Profile.Holes) != 0 { // G6: the TOOL must be hole-free; the target's own holes carry through
 			return prismrecord.Payload{}, false, nil
 		}
-		if !prismplacement.CutZIntervalSpans(pa.PlacementOperand(), pb.PlacementOperand()) { // G5, §3.2's Cut row
+		if !prismplacement.CutZIntervalSpansShared(pa.PlacementOperand(), pb.PlacementOperand()) { // G5, §3.2's Cut row
 			return prismrecord.Payload{}, false, nil
 		}
 	default:

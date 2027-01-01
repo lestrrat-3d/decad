@@ -583,16 +583,17 @@ under an in-plane motion of the section:
     placement, the pattern's inputs and the instance
     (`denotation.SharedMotion`). The motion is rigid, so two levels of one
     motion are equal, or in order, exactly as their source rationals are, and
-    `LevelRange.SameLevel` and `AtOrBelow` read them so. The G5 relations
-    (`prismplacement.IntervalRangesShift`) apply this only where both operands
-    still hold the frame and placement the motion started from, with no axial
-    shift. A copy against the receiver, against another instance, or under
+    `LevelRange.SameLevel` and `AtOrBelow` read them so. Only the two-prism
+    route of `prismcells.TryAnalytic` reads the record
+    (`UnionZIntervalMatchesShared`, `CutZIntervalSpansShared`), and only where
+    both operands still hold the frame and placement the motion started from,
+    with no axial shift. Every other route compares the ranges alone. A copy against the receiver, against another instance, or under
     another pattern stays unproven. So do copies transformed after patterning,
     twice-patterned copies, `Patterned` groups and stacked receivers, whose
     record is dropped or never written.
   - Where a Union or Cut is admitted only by such a record and the prism route
-    then refuses, `prismcells.TryAnalytic` declines and the mesh path takes the
-    pair.
+    or the build of its result refuses, that route declines
+    (`prismcells.LevelsNeedSharedMotion`) and the mesh path takes the pair.
 - **A shelled tube.** A tube holds the bound of its cavity's rounded corners
   beside its record, and a moved or grouped record cannot keep it. The frame
   keeping instance and the group add that bound to `sectionDelta`.

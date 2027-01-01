@@ -108,8 +108,8 @@ func fillHoles(ctx context.Context, budget *proofbound.WorkBudget, target, plug 
 		Z1:        target.Z1,
 		Z0Delta:   z0Delta,
 		Z1Delta:   z1Delta,
-		Z0Denoted: prismplacement.RestateLevel(target.Z0Denoted, target.Z0, target.Z0Delta, z0Delta),
-		Z1Denoted: prismplacement.RestateLevel(target.Z1Denoted, target.Z1, target.Z1Delta, z1Delta),
+		Z0Denoted: prismplacement.DenoteLevel(target.DenotedZ0(), target.Z0, z0Delta),
+		Z1Denoted: prismplacement.DenoteLevel(target.DenotedZ1(), target.Z1, z1Delta),
 	}, true, nil
 }
 

@@ -173,8 +173,8 @@ func UnionMany(ctx context.Context, env topo.Env,
 	}
 	// Every operand's levels denote first's (UnionZIntervalMatches above), so
 	// the shared levels keep them.
-	z0Denoted := prismplacement.RestateLevel(first.Z0Denoted, first.Z0, first.Z0Delta, z0Delta)
-	z1Denoted := prismplacement.RestateLevel(first.Z1Denoted, first.Z1, first.Z1Delta, z1Delta)
+	z0Denoted := prismplacement.DenoteLevel(first.DenotedZ0(), first.Z0, z0Delta)
+	z1Denoted := prismplacement.DenoteLevel(first.DenotedZ1(), first.Z1, z1Delta)
 	if len(regions) == 1 {
 		p := prismrecord.Payload{Profile: regions[0], Frame: first.Frame, Xform: first.Xform,
 			Z0: first.Z0, Z1: first.Z1, Z0Delta: z0Delta, Z1Delta: z1Delta,
