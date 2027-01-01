@@ -263,7 +263,8 @@ misses, and a result with a displaced section keeps the mesh path.
 
 **Second operand of a Union on its own plane.** A `Union` restates its second operand
 the same way (`prismboolean.OwnPlaneUnion`), under the same conditions on both
-operands, and then takes the equal-interval route of §3.2 and Part G §3's A1. It
+operands, except that it may have holes, such as a tube: each hole loop is restated
+with the outer loop. The pair then takes the equal-interval route of §3.2 and Part G §3's A1. It
 runs last too. An equal-interval result carries no section displacement. An A1 stacked
 prism or BRep may carry one, as it does for two prisms drawn in one frame: a crossing of
 two round outlines rounds where they meet. `Fillet`, `Chamfer` and `Shell` refuse such
