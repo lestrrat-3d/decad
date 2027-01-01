@@ -25,6 +25,8 @@ type RevolveRecord struct {
 	Full         bool
 	Phi0, Phi1   float64
 	AngularDelta float64
+	// AngleSlack is how far, in radians, the placement may move an angle.
+	AngleSlack float64
 }
 
 // RevolveLoops resolves recorded meridian loops into axis coordinates.
@@ -77,7 +79,7 @@ func RevolveLoopsPlane(budget *proofbound.WorkBudget, profile momentinput.Profil
 // to widen. Only an undecomposable free-form section is an undecided walk;
 // all other survey errors reach the caller.
 func PrismWall(budget *proofbound.WorkBudget, profile momentinput.Profile,
-	height survey2d.PrismHeight, sectionDelta, alpha float64) (verifypublish.ScalarSurvey, error) {
+	height survey2d.PrismHeight, sectionDelta, alpha, slack float64) (verifypublish.ScalarSurvey, error) {
 	if err := survey2d.WallBudgetErr(budget); err != nil {
 		return verifypublish.ScalarSurvey{}, err
 	}
@@ -93,7 +95,7 @@ func PrismWall(budget *proofbound.WorkBudget, profile momentinput.Profile,
 		}
 		return verifypublish.ScalarSurvey{}, err
 	}
-	reading, err := survey2d.PrismWallReading(budget, loops, height, alpha)
+	reading, err := survey2d.PrismWallReading(budget, loops, height, alpha, slack)
 	return verifypublish.ScalarSurvey{Reading: reading.Reading, Bound: reading.Bound, OK: reading.Ok}, err
 }
 
@@ -119,7 +121,7 @@ func RevolveWall(budget *proofbound.WorkBudget, record RevolveRecord,
 		}
 	}
 	reading, err := revolvesurvey.WallReading(budget, loops, carriers, record.Axis,
-		record.Full, record.Phi0, record.Phi1, record.AngularDelta, alpha)
+		record.Full, record.Phi0, record.Phi1, record.AngularDelta, alpha, record.AngleSlack)
 	return verifypublish.ScalarSurvey{Reading: reading.Reading, Bound: reading.Bound, OK: reading.Ok}, err
 }
 

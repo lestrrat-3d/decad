@@ -115,8 +115,8 @@ type Payload struct {
 	// displaced meridian means that only SectionDelta is known, and no operation may rewrite it.
 	Carriers *prismrecord.CarrierRecord
 	// BlendDelta bounds how far this meridian lies from the junction blend it was asked to state, where rounding its
-	// coordinates or converting the size left a difference. Only the measurement readings charge it: the recorded
-	// meridian is what every operation and gate reads, so SectionDelta stays zero.
+	// coordinates or converting the size left a difference. Only the measurement readings and the mesh charge it: the
+	// recorded meridian is what every operation and gate reads, so SectionDelta stays zero.
 	BlendDelta float64
 	// ArcShift bounds how far an arc of this meridian, and every corner on one, lies from the one it denotes, where a
 	// Boolean walked a mirrored operand backwards (prismcells.ArcRadiusShift). It is a displacement beside SectionDelta
@@ -303,13 +303,13 @@ type sweptPoint struct {
 	bound proofbound.WalkEndBound
 }
 
-// ReadingDelta is the section displacement the volume, centroid and mass readings charge over the whole meridian:
-// the larger of SectionDelta and BlendDelta, plus ArcShift.
+// ReadingDelta is the section displacement the volume, centroid and mass readings and the mesh charge over the whole
+// meridian: the larger of SectionDelta and BlendDelta, plus ArcShift.
 func (rp Payload) ReadingDelta() float64 { return rp.withShift(max(rp.SectionDelta, rp.BlendDelta)) }
 
-// OutlineDelta is how far the recorded meridian lies from the one it denotes: SectionDelta, plus ArcShift. A mesh
-// charges it, and so does every reading of the recorded meridian. A route that takes the meridian as exact asks for
-// zero.
+// OutlineDelta is how far the recorded meridian lies from the one it denotes: SectionDelta, plus ArcShift. Every
+// reading of the recorded meridian charges it, and a route that takes the meridian as exact asks for zero. It leaves
+// BlendDelta out; a mesh charges ReadingDelta.
 func (rp Payload) OutlineDelta() float64 { return rp.withShift(rp.SectionDelta) }
 
 // ShiftIsRadial reports that every arc centre and every line of the meridian is the denoted one: there is no shift, or

@@ -21,6 +21,8 @@ type Input struct {
 	Inward, Outward     bool
 	// Merged counts the holes of Outer that Cavity's outer loop took in.
 	Merged int
+	// AngleSlack is how far, in radians, the placement may move an angle.
+	AngleSlack float64
 }
 
 // Operations connects the theorem to the recorded section's offset and audit.
@@ -139,6 +141,8 @@ func Evaluate(budget *proofbound.WorkBudget, cup Input, alpha float64, ops Opera
 		return Outcome{}, nil
 	}
 
+	// unsure records a corner that the placement may take across the allowance.
+	unsure := false
 	hasPinch := func(loops [][]survey2d.SideWalk) (bool, bool, error) {
 		for _, loop := range loops {
 			if err := survey2d.WallBudgetStep(budget); err != nil {
@@ -155,7 +159,9 @@ func Evaluate(budget *proofbound.WorkBudget, cup Input, alpha float64, ops Opera
 					return false, false, err
 				}
 				prev := loop[(i+len(loop)-1)%len(loop)]
-				if survey2d.JunctionPinch(prev.TanOutU, prev.TanOutV, walk.TanInU, walk.TanInV, alpha) {
+				at, near := survey2d.JunctionReading(prev.TanOutU, prev.TanOutV, walk.TanInU, walk.TanInV, alpha, cup.AngleSlack)
+				unsure = unsure || near
+				if at && !near {
 					return true, true, nil
 				}
 			}
@@ -205,5 +211,8 @@ func Evaluate(budget *proofbound.WorkBudget, cup Input, alpha float64, ops Opera
 		return Outcome{Reading: &zero, OK: true}, nil
 	}
 
+	if unsure {
+		return Outcome{}, nil
+	}
 	return Outcome{Reading: &t, Bound: cup.ThicknessDelta, OK: true}, nil
 }

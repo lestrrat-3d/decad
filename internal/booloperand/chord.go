@@ -250,11 +250,11 @@ func coordDisplacement(ctx context.Context, payload topo.Payload) float64 {
 	if err != nil {
 		return 0
 	}
-	if rp.OutlineDelta() > 0 {
+	if rp.ReadingDelta() > 0 {
 		// The revolve tessellator reserves its section displacement beside the
 		// two coordinate stages (planRevolveWithRoles), so all three come out of one
 		// tolerance.
-		return proofbound.AbsSumUpper(res.DeltaCPrior, res.DeltaRPrior, rp.OutlineDelta())
+		return proofbound.AbsSumUpper(res.DeltaCPrior, res.DeltaRPrior, rp.ReadingDelta())
 	}
 	return proofbound.AbsSumUpper(res.DeltaCPrior, res.DeltaRPrior)
 }

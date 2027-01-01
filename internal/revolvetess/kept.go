@@ -254,7 +254,8 @@ func sameSweep(a, b *revolvePayload) bool {
 	x, y := a.Profile.Outer.Segments, b.Profile.Outer.Segments
 	return len(x) == len(y) && len(x) > 0 && &x[0] == &y[0] && a.Frame == b.Frame && a.Ax == b.Ax &&
 		a.Phi0 == b.Phi0 && a.Phi1 == b.Phi1 && a.Full == b.Full && a.SurfaceResult == b.SurfaceResult &&
-		a.SectionDelta == b.SectionDelta && a.SectionWhole == b.SectionWhole && a.ArcShift == b.ArcShift
+		a.SectionDelta == b.SectionDelta && a.SectionWhole == b.SectionWhole &&
+		a.BlendDelta == b.BlendDelta && a.ArcShift == b.ArcShift
 }
 
 // place builds the mesh of p's body from the parts k holds. False with a nil error means that the body has to be meshed
