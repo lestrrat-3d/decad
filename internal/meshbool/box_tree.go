@@ -74,10 +74,7 @@ func (bm *BoolMesh) pairTree() BoxTree {
 	if t == nil {
 		return NewBoxTree(bm.Boxes)
 	}
-	t.once.Do(func() {
-		tree, _ := buildScanBoxTreeShared(bm.Boxes, orderedwork.EachWorkers(len(bm.Boxes), heldBoxHaltSize+1), nil)
-		t.tree = BoxTree{tree: tree}
-	})
+	t.once.Do(func() { t.tree = NewBoxTree(bm.Boxes) })
 	return t.tree
 }
 
