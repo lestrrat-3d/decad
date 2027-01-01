@@ -3,6 +3,7 @@ package revolveloftfaces
 import (
 	"context"
 	"fmt"
+	"math"
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -89,10 +90,11 @@ func CapBounds(ctx context.Context, capMap loftface.Map, section BoundsSection,
 // ruledGap is two bounds on a volume error. unruled is between the true solid and
 // the polygonal ruled one: the occupied-volume bound without the twist, whose
 // volume is known exactly. wide is between the true solid and the held mesh with
-// the source region counted whole. caps is each section's CapBounds.
+// the source region counted whole. area bounds how far the area of the whole
+// true body is from that of its mesh, and of no part of it. caps is each section's CapBounds.
 type ruledGap struct {
-	unruled, wide float64
-	caps          []facetedrecord.LoftFaceCapBounds
+	unruled, wide, area float64
+	caps                []facetedrecord.LoftFaceCapBounds
 }
 
 // ProveBounds composes source-region, projective parameter, ruled
@@ -193,10 +195,14 @@ func ProveBounds(ctx context.Context, sections []BoundsSection,
 		mesh.VertexBound[i] = meshBound
 	}
 	mesh.VolSymDiff = volumeGap
+	whole := math.Inf(1)
 	if byCell {
 		chargeCells(&mesh, sections, gaps, proofbound.AbsSumUpper(gaps.rest, wallLeg, roundSweep), meshBound)
-		if own := ownAreaGap(mesh, gaps, len(sections), n, maxRound); own < areaSlack {
-			areaSlack, mesh.BordersInSlack = own, true
+		// A Boolean keeps parts of these facets, so the mesh states what holds for a part.
+		var part float64
+		whole, part = ownAreaGap(mesh, gaps, len(sections), n, maxRound)
+		if part < areaSlack {
+			areaSlack, mesh.BordersInSlack = part, true
 		}
 		meshBound = facetproof.FacetBoundMax(mesh.Tris, mesh.VertexBound)
 	}
@@ -204,7 +210,7 @@ func ProveBounds(ctx context.Context, sections []BoundsSection,
 	mesh.AreaSlack = areaSlack
 	mesh.DPair = facetedrecord.SourceDiameterUpper(mesh.Verts, meshBound)
 	mesh.ContactAudited = true
-	return mesh, ruledGap{unruled: proofbound.AbsSumUpper(sourceRegion, wallLeg, roundSweep), wide: wide, caps: proofs}, nil
+	return mesh, ruledGap{unruled: proofbound.AbsSumUpper(sourceRegion, wallLeg, roundSweep), wide: wide, area: whole, caps: proofs}, nil
 }
 
 // chargeCells gives each vertex the largest bound of the cells it is a corner
@@ -230,15 +236,19 @@ func chargeCells(mesh *facetedrecord.Payload, sections []BoundsSection, gaps cel
 }
 
 // ownAreaGap bounds how far the area of the true body is from that of its held
-// mesh: each wall cell and each end cap is compared whole with its own two
-// triangles or its own fill. It is +Inf where a cell has no such figure.
-func ownAreaGap(mesh facetedrecord.Payload, gaps cellGaps, sections, n int, round float64) float64 {
-	out := gaps.caps
-	for _, c := range gaps.cells {
-		out = proofbound.AbsSumUpper(out, c.wall)
-	}
+// mesh: each wall cell and each end cap is compared with its own two triangles or
+// its own fill. whole is for the whole body, and part for any part of its
+// boundary (wallCell.areaGap). Each is +Inf where a cell has no such figure. An
+// end cap is flat and differs by the area between two outlines, which bounds a
+// part too.
+func ownAreaGap(mesh facetedrecord.Payload, gaps cellGaps, sections, n int, round float64) (whole, part float64) {
+	caps := gaps.caps
 	for _, t := range mesh.Tris[2*n*(sections-1):] {
-		out = proofbound.AbsSumUpper(out, proofbound.PerturbedTriangleAreaAllow(mesh.Verts[t[0]], mesh.Verts[t[1]], mesh.Verts[t[2]], round))
+		caps = proofbound.AbsSumUpper(caps, proofbound.PerturbedTriangleAreaAllow(mesh.Verts[t[0]], mesh.Verts[t[1]], mesh.Verts[t[2]], round))
 	}
-	return out
+	whole, part = caps, caps
+	for _, c := range gaps.cells {
+		whole, part = proofbound.AbsSumUpper(whole, c.wall), proofbound.AbsSumUpper(part, c.part)
+	}
+	return whole, part
 }

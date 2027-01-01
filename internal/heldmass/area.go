@@ -138,6 +138,18 @@ func both(a, b topo.Box) topo.Box {
 	}
 }
 
+// HeldArea reads the area of a true body from its whole held mesh, which it is within gap of. ok is false when no finite
+// reading follows.
+func HeldArea(m Held, gap float64) (_ measurement.Measurement, ok bool) {
+	area, slop := meshArea(m)
+	bound := proofbound.AbsSumUpper(gap, slop)
+	if proofbound.IsNonFinite(area) || proofbound.IsNonFinite(bound) || !(area-bound > 0) {
+		return measurement.Measurement{}, false
+	}
+	return measurement.Measurement{Value: units.SquareMillimeters(area), Exactness: measurement.ExactnessOf(bound),
+		Bound: units.SquareMillimeters(bound)}, true
+}
+
 // meshArea is the float sum of m's facet areas and a bound on its rounding.
 func meshArea(m Held) (float64, float64) {
 	total, slop := 0.0, 0.0

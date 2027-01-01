@@ -21,8 +21,9 @@ type (
 // triangles (agent-docs/loft-face-sections-design.md "Cell bounds").
 type cellGap struct {
 	// region bounds the volume between the fitted and the polygonal solid at the cell, and wall how far the area
-	// of the true wall is from that of the two held triangles.
-	region, wall float64
+	// of the true wall is from that of the two held triangles. part bounds the same of any part of the wall and the
+	// part of the triangles at equal parameters, which wall does not.
+	region, wall, part float64
 	// leave bounds how far the true end curves leave the cell's held ring chords.
 	leave float64
 }
@@ -132,7 +133,8 @@ type wallCell struct {
 }
 
 // areaGap bounds how far the area of the true wall is from that of the two held
-// triangles (vLo, wHi, wLo) and (vLo, vHi, wHi). ok is false where the wall may
+// triangles (vLo, wHi, wLo) and (vLo, vHi, wHi): whole for all of it, and part
+// for any part of it against the triangles at equal parameters. ok is false where the wall may
 // turn too far from the cell's mean normal.
 //
 // Write Y(s,t) for the bilinear patch on the corners and X for the true wall,
@@ -154,9 +156,15 @@ type wallCell struct {
 // differ along n by at most sliver·sup|(lo.normal − hi.normal)·n|. The corners
 // are off the curves' ends by at most round, which moves a diagonal by twice
 // that; the same charge holds the strip where two segments meet.
-func (c *wallCell) areaGap(lo, hi *capCell) (float64, bool) {
+//
+// On a part the integral of Xs × Xt − N no longer depends on the cell's border
+// alone. There the two area densities are compared at each (s,t). Along n they
+// differ by at most |Xs × Xt − N| plus what N differs from its triangle's own
+// value, and N runs between its four corner values. The cell has unit area in
+// (s,t), so the greatest difference bounds every part.
+func (c *wallCell) areaGap(lo, hi *capCell) (whole, part float64, ok bool) {
 	if proofbound.IsNonFinite(c.turn) {
-		return 0, false
+		return 0, 0, false
 	}
 	e, f := subIv(vecIv(c.vHi), vecIv(c.vLo)), subIv(vecIv(c.wLo), vecIv(c.vLo))
 	eTop, fEnd := subIv(vecIv(c.wHi), vecIv(c.wLo)), subIv(vecIv(c.wHi), vecIv(c.vHi))
@@ -164,15 +172,20 @@ func (c *wallCell) areaGap(lo, hi *capCell) (float64, bool) {
 	mean := addIv(corner[0], corner[1]) // twice N(½,½)
 	length, ok := intervaljet.Dot3V(mean, mean).Sqrt()
 	if !ok || !(length.Lo > 0) {
-		return 0, false
+		return 0, 0, false
 	}
 	along := math.Inf(1)
 	var side [4]float64
+	var height iv // N·n over the corners
 	for k, n := range corner {
 		a, ok := intervaljet.Dot3V(n, mean).Div(length)
 		if !ok {
-			return 0, false
+			return 0, 0, false
 		}
+		if k == 0 {
+			height = a
+		}
+		height = iv{Lo: min(height.Lo, a.Lo), Hi: max(height.Hi, a.Hi)}
 		along = min(along, a.Lo)
 		side[k] = intervaljet.Up(normIv(intervaljet.Cross3V(n, mean)) / length.Lo)
 	}
@@ -195,7 +208,7 @@ func (c *wallCell) areaGap(lo, hi *capCell) (float64, bool) {
 	}
 	rest := proofbound.AbsSumUpper(proofbound.ProductUpper(turned, proofbound.AbsSumUpper(rule, leave)), proofbound.ProductUpper(edge, leave))
 	if along = intervaljet.Down(along - rest); !(along > 0) {
-		return 0, false
+		return 0, 0, false
 	}
 	excess := func(side float64) float64 {
 		return intervaljet.Up(proofbound.ProductUpper(side, side) / intervaljet.Down(2*along))
@@ -203,10 +216,11 @@ func (c *wallCell) areaGap(lo, hi *capCell) (float64, bool) {
 	gap := max(excess(max(side[0], side[1])), excess(proofbound.AbsSumUpper(max(side[0], side[1], side[2], side[3]), rest)))
 	shift, ok := intervaljet.Dot3V(subIv(lo.normal, hi.normal), mean).Div(length)
 	if !ok {
-		return 0, false
+		return 0, 0, false
 	}
-	return proofbound.AbsSumUpper(gap, proofbound.ProductUpper(c.sliver, shift.Abs()),
-		proofbound.ProductUpper(8*c.round, proofbound.AbsSumUpper(edge, rule, c.round))), true
+	corners := proofbound.ProductUpper(8*c.round, proofbound.AbsSumUpper(edge, rule, c.round))
+	whole = proofbound.AbsSumUpper(gap, proofbound.ProductUpper(c.sliver, shift.Abs()), corners)
+	return whole, proofbound.AbsSumUpper(gap, intervaljet.Up(height.Hi-height.Lo), rest, corners), true
 }
 
 // cellGaps is every wall cell's gap, band by band, with what parts the two end caps and what has no place.
@@ -255,10 +269,10 @@ func readCellGaps(sections []BoundsSection, tris [][3]int, source *facetedrecord
 				step: [2]iv{intervaljet.Point(b.U).Sub(intervaljet.Point(a.U)), intervaljet.Point(b.V).Sub(intervaljet.Point(a.V))},
 				turn: g.Turn[j], sliver: g.Sliver[j],
 				round: proofbound.AbsSumUpper(max(proofs[i].StationRound, proofs[i+1].StationRound), proofbound.ProductUpper(max(lo.lip, hi.lip), g.Round))}
-			cell := cellGap{region: regionVolume(lo, hi, c.sliver), wall: math.Inf(1),
+			cell := cellGap{region: regionVolume(lo, hi, c.sliver), wall: math.Inf(1), part: math.Inf(1),
 				leave: max(capLeave(&proofs[i], lo, j, g.Sag[j]), capLeave(&proofs[i+1], hi, j, g.Sag[j]))}
-			if wall, ok := c.areaGap(lo, hi); ok {
-				cell.wall = wall
+			if wall, part, ok := c.areaGap(lo, hi); ok {
+				cell.wall, cell.part = wall, part
 			}
 			out.cells[i*n+j] = cell
 		}

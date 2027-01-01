@@ -111,8 +111,8 @@ func BuildLoftFaces(ctx context.Context, env topo.Env, sections []LoftFacesSecti
 // readRuled gives body the volume and centroid of the solid with the bilinear
 // patch on each wall cell in place of its two triangles. The change is exact
 // (proofbound.CellTwistVolume), and ruled.unruled bounds what that solid and the true
-// one disagree on. The reading is taken only where it lies inside the one body
-// states already, and a work limit leaves that one. Only cancellation is an error.
+// one disagree on. It also gives body the area of its whole mesh within ruled.area. Each reading is taken only where it is inside or tighter than the one
+// body states already, and a work limit leaves that one. Only cancellation is an error.
 func readRuled(ctx context.Context, body *topo.Body, sections []BoundsSection, mesh facetedrecord.Payload, ruled ruledGap) error {
 	n := len(sections[0].Ring)
 	volume, moment := new(big.Rat), proofbound.RatV3{new(big.Rat), new(big.Rat), new(big.Rat)}
@@ -138,6 +138,11 @@ func readRuled(ctx context.Context, body *topo.Body, sections []BoundsSection, m
 		m.Mul(m, big.NewRat(1, 24))
 	}
 	held := heldmass.Held{Verts: mesh.Verts, Tris: mesh.Tris}
+	// The whole body's area has a tighter bound than the mesh may state for its parts. Where the two do not meet, the body
+	// keeps what the mesh gives.
+	if area, ok := heldmass.HeldArea(held, ruled.area); ok {
+		_ = heldmass.TighterArea(body, area)
+	}
 	r, ok, err := heldmass.Changed(ctx, held, volume, moment, new(big.Rat).SetFloat64(ruled.unruled), topo.BoxOf(mesh.Verts...).Grown(mesh.MeshBound))
 	if cerr := ctx.Err(); cerr != nil {
 		return cerr

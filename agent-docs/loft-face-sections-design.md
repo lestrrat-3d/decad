@@ -115,8 +115,15 @@ without these figures keeps the ones above.
   two areas differ only through the patch's border, by at most the sliver times
   the change of the cap map's normal from one cap to the other. Across it they
   differ by a term quadratic in the normal's tilt. An end cap differs by its
-  slivers times the cap map's normal. Walls and caps are compared whole, so the
-  payload sets `BordersInSlack`.
+  slivers times the cap map's normal. This holds for whole cells only: inside a
+  cell the first part has a term of first order that cancels over the cell, and a
+  Boolean may keep one side of it. So the body alone states this figure
+  (`heldmass.HeldArea`).
+- **Area of a part.** The mesh's `AreaSlack` is what a Boolean reads for the facets
+  it keeps, so it compares the two area densities at each parameter pair. Along the
+  mean normal they differ by at most the change of the cross product plus what the
+  patch's normal varies over its four corners. That bounds every part of every
+  cell, borders included, and the payload sets `BordersInSlack`.
 
 `Volume` and `Centroid` read the solid with the bilinear patch on each cell in
 place of its two triangles. That change is exact (`proofbound.CellTwistVolume`,
