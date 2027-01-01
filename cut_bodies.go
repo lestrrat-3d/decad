@@ -174,7 +174,7 @@ func cutBodies(ctx context.Context, kind OperationKind, targets []*Body, s *sket
 		inputs = append(inputs, cut.inputs...)
 		consumed = append(consumed, cut.consumed...)
 	}
-	if err := d.publishCutBodies(ctx, kind, inputs, results, consumed, taken); err != nil {
+	if err := d.publishStage(ctx, kind, inputs, results, consumed, nil, taken); err != nil {
 		return nil, err
 	}
 	return results, nil
@@ -196,44 +196,4 @@ func cutOneOfBodies(ctx context.Context, d *Document, kind OperationKind, target
 	publicOperands(ctx, built.inputs, built.consumed, built.result)
 	inheritHeldChecks(ctx, built.inputs, built.result)
 	return cutTargetResult{combinedResult: built, taken: built.prefix + built.span}, nil
-}
-
-// publishCutBodies publishes one operation that replaces each of consumed by the result at the same place in produced,
-// each result in its own target's container. It is in root because it writes the document's live set and history.
-func (d *Document) publishCutBodies(ctx context.Context, kind OperationKind, inputs []OperationInput,
-	produced, consumed []*Body, span producerID) error {
-	operation := d.operation(kind, inputs, produced...)
-	if err := d.validateOperation(operation, consumed); err != nil {
-		return err
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	st, err := d.stepGate(ctx, inputs, consumed)
-	if err != nil {
-		return err
-	}
-	if st != nil {
-		if err := st.BeginMutation(); err != nil {
-			return err
-		}
-		defer st.EndMutation()
-	}
-	if err := d.advanceProducer(ctx, span); err != nil {
-		return err
-	}
-	operation.step = stepIndex(st)
-	d.n.LiveMu.Lock()
-	defer d.n.LiveMu.Unlock()
-	for i, gone := range consumed {
-		body := bodyIdentityNode(produced[i])
-		d.n.TagLocked(st, body)
-		dest := d.destinationLocked(ctx, nil, []*Body{gone})
-		d.retire(gone)
-		d.n.LiveSet = append(d.n.LiveSet, body)
-		d.placeLocked(body, dest)
-		stampOperationWarningKind(produced[i], kind)
-	}
-	d.appendOperationLocked(operation)
-	return nil
 }
