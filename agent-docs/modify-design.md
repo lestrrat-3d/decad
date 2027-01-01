@@ -2965,6 +2965,11 @@ every other route refuses. Its faces are named under two producers, one for each
 
 The wedge is read by `edgewedge.Of`, not by `Edge.IsConvex`, whose walk convention calls a pocket's mouth rim concave.
 A pocket's mouth corner keeps its refusal: the chain ends at the mouth's other corners, where the face is reflex.
+Between the two steps an edge is taken only on proof that it is what is left of a selected one: the selected edge runs
+exactly along a world axis between exact vertices, and the survivor is held on that line bit for bit, within its ends,
+between planar faces with the same outward normals. Two selected edges never take one survivor, and the joining arc
+shares a vertex with each of its two edges. Anything else, a rotated part among them, is refused.
+
 `Chamfer` of a mixed corner is refused.
 
 ### 9. Shell reach

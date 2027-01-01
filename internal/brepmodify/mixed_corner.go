@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
+	"github.com/lestrrat-3d/r3"
 )
 
 // This file fillets a selection that holds a mixed corner: three selected straight edges square to one another at one
@@ -157,15 +158,19 @@ func square(es []*topo.Edge) bool {
 }
 
 // chainAfter finds on the body of the first step what is left of the other edges, and at each mixed corner the arc that
-// joins its two. ok is false where one of them is not there exactly once.
+// joins its two. An edge is taken only on proof that it is what is left of a selected one: that one runs exactly along
+// an axis between exact vertices, and the edge is held on the same line bit for bit, between its ends, between faces
+// that look the same two ways. ok is
+// false where an edge or an arc is not there exactly once, or where two selected edges would take the same one.
 func chainAfter(b *topo.Body, corners []mixedCorner, rest []*topo.Edge) ([]*topo.Edge, bool) {
 	all := topobuild.Edges(b)
 	left := make(map[*topo.Edge]*topo.Edge, len(rest))
+	taken := make(map[*topo.Edge]bool, len(rest))
 	chain := make([]*topo.Edge, 0, len(rest)+len(corners))
 	for _, e := range rest {
 		var found *topo.Edge
 		for _, o := range all {
-			if !within(o, e) {
+			if !remains(o, e) {
 				continue
 			}
 			if found != nil {
@@ -173,17 +178,22 @@ func chainAfter(b *topo.Body, corners []mixedCorner, rest []*topo.Edge) ([]*topo
 			}
 			found = o
 		}
-		if found == nil {
+		if found == nil || taken[found] {
 			return nil, false
 		}
+		taken[found] = true
 		left[e] = found
 		chain = append(chain, found)
 	}
 	for _, c := range corners {
 		a, o := left[c.like[0]], left[c.like[1]]
+		shared, ok := sharedNormal(c.like[0], c.like[1])
+		if !ok {
+			return nil, false
+		}
 		var arc *topo.Edge
 		for _, candidate := range all {
-			if _, ok := candidate.Curve.(surfacegeom.Arc3); !ok || !joins(candidate, a, o) {
+			if _, ok := candidate.Curve.(surfacegeom.Arc3); !ok || !joins(candidate, a, o) || !faces(candidate, shared) {
 				continue
 			}
 			if arc != nil {
@@ -191,52 +201,100 @@ func chainAfter(b *topo.Body, corners []mixedCorner, rest []*topo.Edge) ([]*topo
 			}
 			arc = candidate
 		}
-		if arc == nil {
+		if arc == nil || taken[arc] {
 			return nil, false
 		}
-		if !slices.Contains(chain, arc) {
-			chain = append(chain, arc)
-		}
+		taken[arc] = true
+		chain = append(chain, arc)
 	}
 	return chain, true
 }
 
-// vertexSlack is how far apart two readings of one vertex may lie.
-func vertexSlack(a, b *topo.Vertex) float64 {
-	return 0x1p-40*(1+a.Position.Len()) + a.Bound.Base() + b.Bound.Base()
-}
-
-// within reports whether the straight edge o lies along the straight edge e, between its ends.
-func within(o, e *topo.Edge) bool {
-	if _, line := o.Curve.(surfacegeom.Line3); !line || o.Start == nil || o.End == nil {
+// remains reports whether o is what is left of the straight edge e.
+func remains(o, e *topo.Edge) bool {
+	axis, ok := axisOf(e)
+	if !ok || e.Start.Bound.Base() != 0 || e.End.Bound.Base() != 0 {
 		return false
 	}
-	from, along := e.Start.Position, e.End.Position.Sub(e.Start.Position)
-	unit, ok := along.Normalize()
-	if !ok {
+	if along, ok := axisOf(o); !ok || along != axis {
 		return false
 	}
+	from, to := components(e.Start.Position), components(e.End.Position)
 	for _, v := range []*topo.Vertex{o.Start, o.End} {
-		slack := vertexSlack(v, e.Start) + e.End.Bound.Base()
-		d := v.Position.Sub(from)
-		t := d.Dot(unit)
-		if off := d.Sub(unit.Scale(t)); off.Len() > slack || t < -slack || t > along.Len()+slack {
-			return false
+		at := components(v.Position)
+		for i := range at {
+			if i == axis && (at[i] < min(from[i], to[i]) || at[i] > max(from[i], to[i])) {
+				return false
+			}
+			if i != axis && at[i] != from[i] {
+				return false
+			}
 		}
 	}
-	return true
+	a, b, ok := normals(e)
+	c, d, okLeft := normals(o)
+	return ok && okLeft && (a == c && b == d || a == d && b == c)
 }
 
-// joins reports whether arc runs from an end of a to an end of b.
-func joins(arc, a, b *topo.Edge) bool {
-	if arc.Start == nil || arc.End == nil {
-		return false
+// axisOf is the world axis the held straight edge e runs along exactly.
+func axisOf(e *topo.Edge) (int, bool) {
+	if _, line := e.Curve.(surfacegeom.Line3); !line || e.Start == nil || e.End == nil {
+		return 0, false
 	}
-	touches := func(v *topo.Vertex, e *topo.Edge) bool {
-		near := func(w *topo.Vertex) bool {
-			return v.Position.Sub(w.Position).Len() <= vertexSlack(v, w)
+	from, to := components(e.Start.Position), components(e.End.Position)
+	axis, n := 0, 0
+	for i := range from {
+		if from[i] != to[i] {
+			axis, n = i, n+1
 		}
-		return near(e.Start) || near(e.End)
 	}
+	return axis, n == 1
+}
+
+func components(v r3.Vec) [3]float64 { return [3]float64{v.X, v.Y, v.Z} }
+
+// outward is the outward normal of a planar face.
+func outward(f *topo.Face) (r3.Vec, bool) {
+	plane, ok := f.Surface.(surfacegeom.Plane)
+	if !ok {
+		return r3.Vec{}, false
+	}
+	if f.Reversed {
+		return plane.Frame.N().Scale(-1), true
+	}
+	return plane.Frame.N(), true
+}
+
+// normals are the outward normals of the two planar faces beside e.
+func normals(e *topo.Edge) (a, b r3.Vec, ok bool) {
+	if len(e.Faces) != 2 {
+		return a, b, false
+	}
+	a, first := outward(e.Faces[0])
+	b, second := outward(e.Faces[1])
+	return a, b, first && second
+}
+
+// sharedNormal is the outward normal of the one face two edges of a corner share.
+func sharedNormal(a, b *topo.Edge) (r3.Vec, bool) {
+	for _, f := range a.Faces {
+		if slices.Contains(b.Faces, f) {
+			return outward(f)
+		}
+	}
+	return r3.Vec{}, false
+}
+
+// faces reports whether one of the faces beside e is planar and looks the way n does.
+func faces(e *topo.Edge, n r3.Vec) bool {
+	return slices.ContainsFunc(e.Faces, func(f *topo.Face) bool {
+		got, ok := outward(f)
+		return ok && got == n
+	})
+}
+
+// joins reports whether arc runs from a vertex of a to a vertex of b.
+func joins(arc, a, b *topo.Edge) bool {
+	touches := func(v *topo.Vertex, e *topo.Edge) bool { return v != nil && (v == e.Start || v == e.End) }
 	return touches(arc.Start, a) && touches(arc.End, b) || touches(arc.Start, b) && touches(arc.End, a)
 }
