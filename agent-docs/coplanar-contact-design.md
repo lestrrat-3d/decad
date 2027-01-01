@@ -2108,9 +2108,13 @@ Where one of these is not shown, the cap stays in the pair check, which alone re
 
 **Parts checked once** (`revolveboretess.unchecked`). Where a part's cap corners move onto the shared plane, the part's own
 closed mesh is checked for its displacement and that move together, first by one point that sees every facet from inside
-(`revolvemesh.RevolveFacetAudit.SurroundsPoint`) and else in pairs. The check of the finished mesh then leaves out a facet
-of that part if the sum is at least the finished mesh's `δ` and the facet's box is more than `2δ` away from the box of
-every other part and of the caps' unproved facets. Such a facet meets no other part, and its own part has been checked.
+(`revolvemesh.RevolveFacetAudit.SurroundsPoint`) and else in pairs. A turned part of an inset that stays in place has the
+proof of its own mesh, for its own displacement. The check of the finished mesh then leaves out a facet of either kind of
+part if the part's displacement is at least the finished mesh's `δ` and the facet's box is more than `2δ` away from the box
+of every unproved facet of the other parts and the caps. Such a facet meets no other part, and its own part has been
+checked. Only a facet near the common box of the other facets near its part is read against them one by one. That reading
+has a limit for each mesh (`maxFacetBoxTests`). Past it one box stands for all facets of a part, and a part in place stays
+in the check.
 
 **Work** (`revolveboretess.auditFacets`). Where the pairs ask for more work than one check may do, the facets are cut into two
 halves across their longest axis, each checked by itself, three times at most. The halves overlap by more than `2δ`, so every

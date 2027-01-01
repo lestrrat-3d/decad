@@ -170,7 +170,7 @@ func AssemblePocket(ctx context.Context, body *topo.Body, p revolvebore.Payload,
 		topobuild.AddTriangle(mesh, [3]int{tri[0] + offset, tri[2] + offset, tri[1] + offset}, result)
 		topobuild.SetFaceBound(mesh, result, proofbound.AbsSumUpper(src.Tool.FaceBound[face], move))
 	}
-	parts := []movedPart{{src.Host, 0, hostCount}, {src.Tool, 0, len(mesh.Triangles)}}
+	parts := []movedPart{{mesh: src.Host, end: hostCount}, {mesh: src.Tool, end: len(mesh.Triangles)}}
 	hostBound := proofbound.AbsSumUpper(src.Host.Bound, move)
 	toolBound := proofbound.AbsSumUpper(src.Tool.Bound, move)
 	mesh.CoordBound = proofbound.AbsSumUpper(math.Max(src.Host.CoordBound, src.Tool.CoordBound), move)

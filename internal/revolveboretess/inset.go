@@ -41,13 +41,15 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 	if err != nil {
 		return nil, err
 	}
-	parts, turned := []sewnPart{{body: base, mesh: pm}}, p.Parts()
+	parts, turned := []sewnPart{{body: base, mesh: pm, proved: proofs && p.Host != nil}}, p.Parts()
 	for i, h := range holes {
 		tm, err := revolvetess.TessellateRevolve(ctx, h.Body, turned[i].Turned, chord, sourceLevel(proofs))
 		if err != nil {
 			return nil, err
 		}
-		parts = append(parts, attach(h, tm))
+		part := attach(h, tm)
+		part.proved = proofs
+		parts = append(parts, part)
 	}
 	on, roles := hostOf(0, p.Prism, p.Caps(base)), topobuild.FacesByRole(base)
 	ends := len(on.seats)
@@ -107,6 +109,7 @@ type sewnPart struct {
 	mesh   *topo.Mesh
 	turned bool
 	discs  []seatedDisc
+	proved bool // movedPart.proved of its mesh
 }
 
 // attach is a hole or a boss beside its mesh, sewn to the seats of the first host. Hole.At numbers them.
@@ -287,7 +290,7 @@ func sewnFaces(body *topo.Body, from []sewnPart, hosts []host) (image, islands m
 func seatedMoves(from []sewnPart, hosts []host, drop map[*topo.Face]bool) ([]movedPart, error) {
 	parts, ends := make([]movedPart, len(from)), make([]map[int]*topo.Face, len(from))
 	for i, part := range from {
-		parts[i].mesh, ends[i] = part.mesh, make(map[int]*topo.Face)
+		parts[i].mesh, parts[i].proved, ends[i] = part.mesh, part.proved, make(map[int]*topo.Face)
 	}
 	bounded := func(at int, on seat, face *topo.Face) (float64, int, error) {
 		move, along, ok := capProjectionBound(on.record, on.level, capPoints(parts[at].mesh, face))
