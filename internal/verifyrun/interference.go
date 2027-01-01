@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/orthoshell"
+	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
@@ -51,6 +52,10 @@ func analyticBodiesEqual(budget *proofbound.WorkBudget, a, b *topo.Body) (bool, 
 		}
 	case revolveplan.Payload:
 		if pb, ok := b.Payload.(revolveplan.Payload); ok {
+			return pa.SameSet(budget, pb)
+		}
+	case pipejoin.Payload:
+		if pb, ok := b.Payload.(pipejoin.Payload); ok {
 			return pa.SameSet(budget, pb)
 		}
 	}
