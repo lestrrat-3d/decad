@@ -10251,10 +10251,12 @@ instead.
 A `Cut` of one solid by another that lies strictly inside it keeps both records (`internal/cavityrecord`): the outer
 solid's faces, and the inner solid's faces turned inward as a void shell. Volume and centroid are the outer solid's
 less the inner's, and the area is the sum of both. The pairs are a ring torus or a ball holding a prism, and a cylinder
-(a prism whose section is one whole circle) holding a ring torus. The turned solid is a Revolve
+(a prism whose section is one whole circle) or a turned solid with straight walls holding a ring torus. The turned solid is a Revolve
 through exactly one turn about an axis along a plane axis; a sweep that does not denote one turn is not admitted. A
 ring torus turns one whole circle. A ball turns a half disc: one whole arc and one whole line, with the arc's centre
-and ends on the axis.
+and ends on the axis. A turned solid with straight walls is one whose meridian `revolvebore.LinearMeridian` reads: one
+run on the axis, two end radii and a wall of lines that never turns back along the axis. A `Loft` of two coaxial
+circles is recorded as such a solid.
 
 **Admission.** Neither record holds a displacement. A tool these do not prove inside takes the mesh, and a placement
 proves it again. All coordinates are read as exact rationals through both placed frames.
@@ -10274,17 +10276,21 @@ proves it again. All coordinates are read as exact rationals through both placed
   torus is within d + major + minor of that centre and within the minor radius of the centre's level. The clearance is
   the least of the circle's radius less that reach and the two level distances less the minor radius, less a charge for
   both frames' stretch. A tilted torus takes the mesh.
+- A turned solid with straight walls admits a ring torus whose axis is exactly parallel to its own. With d the distance
+  between the axes, the disc of the minor radius about radius d + major and the torus centre's level, in the meridian's
+  half plane, is no farther from any of the meridian's lines than the torus is, since each faces away from the axis or
+  along it. The clearance is the centre's least distance to those lines, the axis left out, less the minor radius and
+  less a charge for both frames' stretch. Each line is taken whole and on its inner side; a disc inside all of them is
+  inside the meridian, convex or not. A snapped sweep on either operand takes the mesh.
 
 A move composes each operand's placement with its own rounding, so operands placed differently can lose exact
 parallelism under it. The record then refuses the placement, and the command runs again on the kept mesh Boolean.
 
-A moved record's volume is the unmoved one's, charged for the placement's determinant, where that states a tighter bound.
-
-The centroid of a cylinder's cavity is read in rationals and bounded by a distance, which is no wider than the mesh
+The centroid of a solid with a torus cavity is read in rationals and bounded by a distance, which is no wider than the mesh
 Boolean's bound.
 
-The clearance must also exceed 64 times the chord the mesh Boolean of the pair asks of the turned solid, and that of
-the cylinder where it is the outer solid. Under a thinner wall that mesh can open the cavity to the outside and drop a
+The clearance must also exceed 64 times the chord the mesh Boolean of the pair asks of the outer solid, and that of a
+torus cavity. Under a thinner wall that mesh can open the cavity to the outside and drop a
 face, so the record's faces could not be read from it. Such a pair takes the mesh route.
 
 **Mesh.** The record has no mesh of its own. Every tessellation, export and mesh-based point reading builds the kept

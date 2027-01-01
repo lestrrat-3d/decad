@@ -1,6 +1,6 @@
 // Package cavityrecord cuts a solid that lies strictly inside another and keeps both records: the body is the outer
 // solid with a closed cavity. The pairs are a straight-walled prism inside a turned solid, a ring torus or a ball, and a
-// ring torus inside a cylinder (agent-docs/prism-boolean-design.md Part N).
+// ring torus inside a cylinder or a turned solid with straight walls (agent-docs/prism-boolean-design.md Part N).
 package cavityrecord
 
 import (
@@ -13,10 +13,10 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
-	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -57,7 +57,7 @@ func (p Payload) Bodies(ctx context.Context, env topo.Env, shown bool) ([]*topo.
 const wallChords = 64
 
 // Cut takes b from a where b is proven inside a, clear of its wall: a prism inside a ring torus or ball, or a ring torus
-// inside a cylinder. ok is false for any other pair.
+// inside a cylinder or a turned solid with straight walls. ok is false for any other pair.
 // chordOf gives the chord the mesh Boolean of the two asks of a, or of b.
 func Cut(ctx context.Context, env topo.Env, a, b *topo.Body,
 	chordOf func(ofB bool) (float64, error)) (*topo.Body, bool, error) {
@@ -71,10 +71,10 @@ func Cut(ctx context.Context, env topo.Env, a, b *topo.Body,
 	if !ok {
 		return nil, false, ctx.Err()
 	}
-	// The clearance must span the turned operand's chords, and the cylinder's too where that is the outer solid.
-	_, cylinder := a.Payload.(prismrecord.Payload)
+	// The clearance must span the outer solid's chords, and a torus cavity's too.
+	_, torus := b.Payload.(revolveplan.Payload)
 	for _, ofB := range []bool{false, true} {
-		if ofB && !cylinder {
+		if ofB && !torus {
 			break
 		}
 		chord, err := chordOf(ofB)
@@ -130,7 +130,7 @@ func build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	if err := revolvebore.Subtract(body, void); err != nil {
 		return nil, err
 	}
-	if _, cylinder := outer.Payload.(prismrecord.Payload); cylinder {
+	if _, torus := void.Payload.(revolveplan.Payload); torus {
 		at, err := restCentroid(volume, centroid, void)
 		if err != nil {
 			return nil, err

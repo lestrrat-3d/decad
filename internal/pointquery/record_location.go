@@ -144,12 +144,15 @@ func readCavity(budget *proofbound.WorkBudget, p cavityrecord.Payload) (reading,
 	var err, holeErr error
 	switch solid := outer.Record.(type) {
 	case revolveplan.Payload:
-		tool, ok := void.Record.(prismrecord.Payload)
-		if !ok {
+		base, err = readRevolve(budget, solid)
+		switch tool := void.Record.(type) {
+		case prismrecord.Payload:
+			hole, holeErr = readPrism(budget, tool)
+		case revolveplan.Payload:
+			hole, holeErr = readRevolve(budget, tool)
+		default:
 			return unread{}, nil
 		}
-		base, err = readRevolve(budget, solid)
-		hole, holeErr = readPrism(budget, tool)
 	case prismrecord.Payload:
 		tool, ok := void.Record.(revolveplan.Payload)
 		if !ok {
