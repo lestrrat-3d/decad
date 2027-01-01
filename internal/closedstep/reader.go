@@ -1,4 +1,5 @@
-// Package closedstep bridges authenticated complete surfaces to the STEP writer.
+// Package closedstep bridges authenticated private source data to the STEP writer: complete surfaces, and the
+// exact body that a mesh stands for.
 package closedstep
 
 import (
@@ -31,4 +32,19 @@ func Read(ctx context.Context, body, face any) (Coverage, bool, error) {
 		return Coverage{}, false, nil
 	}
 	return Reader(ctx, body, face)
+}
+
+// StandInReader is installed by the root package. It gives the exact body that the writer writes in place of one
+// whose own shape is a mesh, both as *decad.Body.
+var StandInReader func(context.Context, any) (any, bool, error)
+
+// StandIn gives the body to write in place of body, or declines.
+func StandIn(ctx context.Context, body any) (any, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	if StandInReader == nil {
+		return nil, false, nil
+	}
+	return StandInReader(ctx, body)
 }

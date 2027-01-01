@@ -768,6 +768,9 @@ type Body struct {
 	cutOf     *Body     // on that cut's private handle: the thread
 	// spare is the recipe of the ordinary Boolean result of a body with an exact record (mesh_retry.go).
 	spare *cutShape
+	// written is the recipe of the exact record that the STEP writer writes of this mesh (keepWritten). Nothing else
+	// reads it, and no image or later result takes it.
+	written *cutShape
 	// onFaces is the last mesh of a cut and the same mesh on this body's faces (onOwnFaces).
 	onFaces atomic.Pointer[[2]*Mesh]
 	// faces is a second recipe of a turned bore's mesh, of its moved faces, for a run on meshes that spare refused.
