@@ -208,7 +208,7 @@ jobs:
         timeout-minutes: 12
         with:
           version: v2.15.0
-          args: --timeout=10m
+          args: --timeout=10m -v
 
       - name: Run go vet
         run: go vet ./...
