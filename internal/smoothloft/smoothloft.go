@@ -36,6 +36,9 @@ type Build struct {
 	CircularFitPrimitive bool
 	// BordersInSlack says that AreaSlack compares whole walls, so it contains what a face gains or loses along its border.
 	BordersInSlack bool
+	// Readings are the denoted solid's measures where the route reads them
+	// from its own patches; nil elsewhere.
+	Readings *Readings
 	// Held is the crossing audit of the mesh where the route leaves one
 	// unrun; it is nil on a route whose shell is embedded by its own proof.
 	Held *topo.HeldCheck

@@ -265,7 +265,12 @@ func BuildTwistedFits(ctx context.Context, profiles []momentinput.Profile,
 	if err != nil {
 		return Build{}, err
 	}
-	return buildTwistedMesh(ctx, patches, edgeOf, len(sections[0].edges), planes, zs)
+	built, err := buildTwistedMesh(ctx, patches, edgeOf, len(sections[0].edges), planes, zs)
+	if err != nil {
+		return Build{}, err
+	}
+	built.Readings = twistReadings(ctx, patches, zs, planes[0].Origin)
+	return built, nil
 }
 
 // twistParallel runs fn(0..n-1) on all CPUs and returns the error of the

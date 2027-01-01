@@ -492,6 +492,8 @@ func (d *Document) buildSmoothSectionBody(ctx context.Context, built smoothloft.
 	if err != nil {
 		return nil, err
 	}
+	node := bodyNode(body)
+	built.Readings.Narrow(&node.Volume, &node.Area, &node.Centroid)
 	if built.Held != nil {
 		bodyNode(body).HeldChecks = []*topo.HeldCheck{built.Held}
 	}
