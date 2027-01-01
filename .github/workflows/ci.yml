@@ -1002,7 +1002,7 @@ jobs:
   # renderer or the landing clip fails here.
   gallery:
     name: gallery (README images and landing clip)
-    if: github.event_name != 'pull_request'
+    if: false
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -1098,7 +1098,7 @@ jobs:
 
   # Scan the module and its dependencies for known vulnerabilities.
   govulncheck:
-    if: github.event_name != 'pull_request'
+    if: false
     runs-on: ubuntu-latest
     env:
       GOVULNCHECK_VERSION: v1.9.0

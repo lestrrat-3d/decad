@@ -104,3 +104,5 @@ func objIndex(element []byte, defined int) (int, error) {
 	}
 	return n - 1, nil
 }
+
+// CI time measurement.

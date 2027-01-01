@@ -3346,3 +3346,5 @@ func SnapToZeroAllow(bound, discarded float64) float64 {
 	}
 	return UpRound(bound + discarded)
 }
+
+// CI time measurement.
