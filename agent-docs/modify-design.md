@@ -2951,6 +2951,22 @@ stated ratio of the one intended.
 The result carries no band record, so a further modify op on it is the refusal of any Boolean result, and `Verify` reads
 it as a faceted body.
 
+#### 8.6 Mixed convex and concave corners
+
+`Fillet` of a corner where three selected straight edges run square to one another, two of one material wedge and one
+of the other, as at a notch's shoulder or a boss root with its upright edge, rounds the odd edges first and then the
+other two as one chain through the arc the odd fillet leaves on the face they share
+(`internal/brepmodify/mixed_corner.go`). The corner is a cylinder, a quarter torus of major radius `2r` and tube
+radius `r`, and a cylinder, tangent all the way, the shape OpenCASCADE builds. A selection may hold further edges and
+corners; every mixed corner must have the same odd wedge. The chain runs on the exact routes where they take it, else
+on the faceted view of the first step, so the result may be a faceted body with a bound. On a mesh receiver a
+selection whose remaining edges form more than one tangent chain, such as every edge of the solid, keeps its refusal. The route runs only after
+every other route refuses. Its faces are named under two producers, one for each step.
+
+The wedge is read by `edgewedge.Of`, not by `Edge.IsConvex`, whose walk convention calls a pocket's mouth rim concave.
+A pocket's mouth corner keeps its refusal: the chain ends at the mouth's other corners, where the face is reflex.
+`Chamfer` of a mixed corner is refused.
+
 ### 9. Shell reach
 
 #### 9.1 `stackedPrismPayload`
