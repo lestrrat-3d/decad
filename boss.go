@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/toolsite"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
 	"github.com/lestrrat-3d/units"
@@ -433,6 +434,8 @@ type bossRequest struct {
 	tap  *HoleThread
 	// boreSubject names the bore's method in a refusal of the bore's own values.
 	boreSubject string
+	// own, when set, is the face read in the coordinates of the target's record, and u and v are then in its frame.
+	own *toolsite.Site
 }
 
 // resolveBossSite resolves the spec's face to the plane the boss stands on: a planar
@@ -562,6 +565,9 @@ func bossInput(ctx context.Context, b *Body, spec bossSpec) (bossRequest, error)
 				ErrDegenerate, in.tilt.angle*180/math.Pi)
 		}
 	}
+	if !spec.shaped && spec.bore == nil && spec.ribs == nil && !spec.tiltSet && !spec.draftSet && !spec.rootSet && in.curved == nil {
+		bossOwnSite(b, spec.at, &in)
+	}
 	if spec.bore == nil {
 		return in, nil
 	}
@@ -639,16 +645,14 @@ func buildBossPillar(ctx context.Context, d *Document, in bossRequest) (*Body, e
 	if in.tilt != nil {
 		return buildTiltedPillar(ctx, d, in)
 	}
+	if in.own != nil {
+		return buildOwnPillar(ctx, d, in)
+	}
 	footing, err := r3.NewFrame(in.frame.Origin().Sub(in.outward.Scale(in.embed)), in.frame.U(), in.frame.V())
 	if err != nil {
 		return nil, fmt.Errorf(`%w: the face frame is degenerate: %s`, ErrDegenerate, err)
 	}
-	w := sketch.NewWorld()
-	pl, err := w.CreatePlaneFromFrame(footing)
-	if err != nil {
-		return nil, err
-	}
-	s, err := w.CreateSketch(pl)
+	s, err := sketchOnFrame(footing)
 	if err != nil {
 		return nil, err
 	}
@@ -674,6 +678,54 @@ func buildBossPillar(ctx context.Context, d *Document, in bossRequest) (*Body, e
 	if in.draft != 0 {
 		st = withTaper(units.Radians(in.draft), "")
 	}
+	return extrudeTool(ctx, d, s, s.Profiles()[0], Distance{D: units.Millimeters(in.height + in.embed), Dir: dir}, st)
+}
+
+func sketchOnFrame(frame r3.Frame) (*sketch.Sketch, error) {
+	w := sketch.NewWorld()
+	pl, err := w.CreatePlaneFromFrame(frame)
+	if err != nil {
+		return nil, err
+	}
+	return w.CreateSketch(pl)
+}
+
+// bossOwnSite sets in.own where a round boss stands on an end face of a prism whose world reading is not the prism's
+// own. It stays in root for b's node.
+func bossOwnSite(b *Body, at r3.Vec, in *bossRequest) {
+	own, ok := toolsite.Cap(ownNode(b), in.outward)
+	if !ok {
+		return
+	}
+	back, err := own.Xform.Inverse()
+	if err != nil {
+		return
+	}
+	local := own.Frame.ToLocal(back.Apply(at))
+	in.own, in.u, in.v = &own, local.X, local.Y
+}
+
+// buildOwnPillar builds the boss's pillar in the coordinates of the target's record and places it as the target is
+// placed. It stays in root for the document's private tool bodies.
+func buildOwnPillar(ctx context.Context, d *Document, in bossRequest) (*Body, error) {
+	own := in.own
+	s, err := sketchOnFrame(own.Frame)
+	if err != nil {
+		return nil, err
+	}
+	centre := s.CreatePoint(in.u, in.v)
+	s.Fix(centre)
+	s.CreateCircle(centre, in.diameter/2)
+	if _, err := s.Solve(ctx); err != nil {
+		return nil, err
+	}
+	along, dir := 1.0, Along
+	if own.Outward.Dot(own.Frame.N()) < 0 {
+		along, dir = -1, Against
+	}
+	var st extrudeSettings
+	st.start.Set(units.Millimeters(own.Level-along*in.embed), nil)
+	st.placement = &own.Xform
 	return extrudeTool(ctx, d, s, s.Profiles()[0], Distance{D: units.Millimeters(in.height + in.embed), Dir: dir}, st)
 }
 

@@ -8,6 +8,7 @@ Internal packages of Loft, prism and Shell, body placement and the trim graph. T
 
 | Path | Responsibility |
 |---|---|
+| `internal/toolsite/` | Reads an end face of a straight prism in the prism's own coordinates, for a round boss built there and placed as the prism is. See boss-design §2.1. |
 | `internal/displacedface/` | Identifies displaced walls. See prism-boolean Part K §8.7. |
 | `internal/surfacegroup/` | Groups connected surface elements by topology. |
 | `internal/subd/` | Subdivides polygon cages into Catmull-Clark surfaces. See subd. |

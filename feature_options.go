@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/extent"
 	"github.com/lestrrat-3d/decad/internal/featureoption"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
 	"github.com/lestrrat-3d/units"
 )
@@ -100,6 +101,9 @@ type extrudeSettings struct {
 	taperSubject string
 	surface      bool
 	start        opcommand.Slot[units.Value] // set by StartOffset
+	// placement, when set, places a straight prism's record. A composite that builds a private tool in another record's
+	// coordinates sets it.
+	placement *r3.Transform
 }
 
 // startsOnSketchPlane reports that no start offset moves the sweep off the

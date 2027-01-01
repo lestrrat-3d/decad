@@ -327,6 +327,7 @@ Internal packages:
 - `subd/`: Subdivides polygon cages into Catmull-Clark surfaces
 - `surfacegroup/`: Groups connected surface elements by topology.
 - `tessdispatch/`: Routes a body to the tessellator of its payload
+- `toolsite/`: Reads an end face of a straight prism in the prism's own coordinates
 - `trimgraph/`: Lifts a retained faceted body into faces
 - `trimrebuild/`: Splices new faces into a receiver's held mesh
 - `trimshell/`: Shell over a trim graph

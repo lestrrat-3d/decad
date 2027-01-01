@@ -51,6 +51,19 @@ The union of a round boss with a planar face and the cut of the pilot are the pr
 already run, so the result carries their exactness: a round boss is `Approximate` because pi is never exact, and its
 faces are planes and cylinders where the Booleans admit them.
 
+### 2.1 The pillar in the prism's own coordinates
+
+A face of a placed body, or of a prism drawn on a slanted plane, reads in the world with rounded axes and a rounded
+level. A pillar drawn from that reading differs from the prism's record by that rounding, and the analytic Booleans
+decline the pair. So a round boss on an end face of a straight prism is built in the prism's own coordinates.
+
+| Decision | Rule |
+|---|---|
+| O1 | The accepted input is a straight prism record that has a placement, or whose frame is off the coordinate axes, and an end face of it. A prism in place on a coordinate plane keeps the world reading, which is already its own. |
+| O2 | The pillar takes the prism's frame origin and the end face's axes (`prismrecord.Payload.CapFrame` under no placement), starts `embed` behind the recorded level of that end (`StartOffset`), and then takes the prism's placement bit for bit. |
+| O3 | `At` is mapped into those coordinates by the inverse placement, with the same rounding as the in-plane reading of `At` on any face. The face states the contact: only the centre's place in the face is read from `At`. |
+| O4 | `BossShaped`, and a boss with a `Bore`, `Draft`, `RootFillet`, `Ribs` or `Tilt`, keep the world reading. So does a face that is no end of a straight prism. |
+
 ## 3. Not covered
 
 - Ribs other than the triangular gussets of §9, and gussets on a drafted, filleted or cylinder boss. Add others with `WebPath`.

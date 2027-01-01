@@ -344,6 +344,9 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 			return nil, fmt.Errorf(`%w: an inset Section needs exact sweep levels`, ErrUnsupported)
 		}
 	}
+	if st.placement != nil {
+		payload.Xform = *st.placement
+	}
 	body, err := bodyResult(prismrecord.Build(ctx, envOf(documentNode(d), ref), payload, work))
 	if err != nil {
 		return nil, err
