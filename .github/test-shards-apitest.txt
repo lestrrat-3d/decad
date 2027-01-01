@@ -12,27 +12,27 @@
 # refuses a weight of zero. Rebalance only from measured costs.
 #
 # Shard totals at the last measurement:
-#   shard 0:  694.84s over 20 tests
-#   shard 1:  681.40s over 302 tests
-#   shard 2:  499.38s over 261 tests
+#   shard 0:  691.88s over 23 tests
+#   shard 1:  739.67s over 306 tests
+#   shard 2:  568.08s over 262 tests
 #   shard 3:  456.28s over 305 tests
-#   shard 4:  616.92s over 350 tests
-#   shard 5:  664.74s over 271 tests
-#   shard 6:  605.21s over 265 tests
+#   shard 4:  622.86s over 353 tests
+#   shard 5:  596.04s over 270 tests
+#   shard 6:  579.91s over 264 tests
 #   shard 7:  493.11s over 275 tests
 #   shard 8:  465.64s over 270 tests
-#   shard 9:  701.16s over 277 tests
-#   shard 10:  467.63s over 274 tests
-#   shard 11:  462.64s over 269 tests
-#   shard 12:  778.64s over 315 tests
-#   shard 13:  514.78s over 248 tests
+#   shard 9:  726.46s over 278 tests
+#   shard 10:  439.12s over 271 tests
+#   shard 11:  442.24s over 268 tests
+#   shard 12:  778.71s over 315 tests
+#   shard 13:  514.88s over 249 tests
 #   shard 14:  501.07s over 258 tests
-#   shard 15:  454.26s over 518 tests
+#   shard 15:  441.75s over 511 tests
 #
 0	180.00	TestRb444afeb02ef6ccb
 0	91.90	TestR0418ac4c8a31f045
 0	70.20	TestR85f04faf26cca239
-0	38.00	TestRae0e9c8deca5e56a
+10	38.00	TestRae0e9c8deca5e56a
 0	34.00	TestR1b04654f348da869
 0	33.00	TestRdbe2b618001d1956
 0	30.00	TestRba11a61b4e2bc51f
@@ -2445,7 +2445,7 @@
 10	0.01	TestRbbadd5a57fa9d764
 10	0.01	TestR2b06265d72f44182
 10	0.01	TestR81fab9a54c99bcf6
-10	18.10	TestRa8c084dc604808bb
+1	18.10	TestRa8c084dc604808bb
 10	0.01	TestR3120d199dc1cb719
 10	0.40	TestR9d0f25cc5e0d8d4f
 10	0.01	TestR8964c795ce111cef
@@ -2623,9 +2623,9 @@
 10	0.01	TestRf5caac9e548eba12
 10	0.01	TestReb28a6c7f3d31980
 10	9.50	TestR042fa1106ea7dde4
-10	27.50	TestRd14240d154875572
+1	27.50	TestRd14240d154875572
 10	18.70	TestR2baf71773b4c8dc1
-10	11.10	TestRa5adc225059cddcc
+1	11.10	TestRa5adc225059cddcc
 10	0.01	TestR706a760a404f9468
 10	0.10	TestRd70ec15ca68dc57e
 10	0.01	TestRcf92bd38ec35a359
@@ -2786,7 +2786,7 @@
 11	0.01	TestR2b72c4d8c9c626d6
 11	0.01	TestRc80a87f0618f76c3
 11	8.40	TestRc8d929331f5b12b9
-6	25.30	TestR397f788826db5e97
+9	25.30	TestR397f788826db5e97
 11	8.90	TestR5b00d4801147da78
 11	0.10	TestRb419c56fe3352c35
 11	0.01	TestRa314f1174e832149
@@ -2890,7 +2890,7 @@
 11	0.01	TestR3a9a566161283330
 11	1.20	TestR2b0113b263c6332a
 11	0.01	TestRbac5caa72f568ded
-11	20.40	TestRbdc38e96fa882dae
+12	20.40	TestRbdc38e96fa882dae
 11	0.20	TestR1e1db169a24100fb
 11	0.01	TestR72ec13f2413be536
 11	0.10	TestR692ba4352c5311b6
@@ -4061,7 +4061,7 @@
 15	3.00	TestR99782fd5a81c6209
 1	6.00	TestR8bc1b7d6fc4776ca
 15	3.00	TestRc1d38ad2b09715f3
-15	2.90	TestRebd346541ac25dac
+4	2.90	TestRebd346541ac25dac
 15	0.31	TestRc1d5b3abf895ea1e
 15	4.30	TestRd7c85a5c33646cf1
 15	0.65	TestRc60e1d82e0e39c9e
@@ -4239,7 +4239,7 @@
 3	0.20	TestR8d141d73303dc4fc
 4	4	TestR39c4f7d4a30d2244
 5	3	TestR89ee4c2510965ac4
-5	68.70	TestRa7deac55c5be1018
+2	68.70	TestRa7deac55c5be1018
 10	0.50	TestRa38c7d62afe40526
 10	0.50	TestR05cb94c1c233e17c
 4	1.5	TestR4645559f9de65ca9
@@ -4388,7 +4388,7 @@
 15	0.01	TestR38109297217baab5
 15	0.01	TestR5b3329870e07c892
 15	0.01	TestRe645dd54756c8af7
-15	0.10	TestR75a9dff70e8908bd
+13	0.10	TestR75a9dff70e8908bd
 15	0.05	TestR0371379d1753ec40
 15	0.01	TestR0407ac22cc5fe2ed
 15	1.00	TestRd4d71166769e2a70
@@ -4464,7 +4464,7 @@
 15	0.16	TestRdf49a97be381bde4
 15	0.02	TestRc0173c87e0040f04
 15	0.09	TestR2388c16c613d453b
-15	1.57	TestR1305ee8cb6f1e324
+1	1.57	TestR1305ee8cb6f1e324
 12	6.50	TestR415acdb97cf6be2f
 15	0.10	TestRb52d3421a4356f56
 15	0.10	TestR5bc3bd4d0b996316
@@ -4563,7 +4563,7 @@
 15	0.50	TestR5241ad0dc6935093
 15	1.30	TestReb767997c63e271c
 15	0.10	TestR85ecab1931e15c3d
-10	9.81	TestRb9c82dddbdbb670b
+0	9.81	TestRb9c82dddbdbb670b
 15	0.40	TestR40ca5bad875f141a
 15	1.10	TestRe6b607a07046dbf3
 15	22.00	TestRd06f4574fd22f4be
@@ -4616,17 +4616,17 @@
 15	0.05	TestRc4f19a2e7d063b85
 15	0.05	TestR955c0b7e1d4a9f21
 15	0.31	TestR955a43f0c9e2b817
-15	0.90	TestR955e4c81a90d2f63
+0	0.90	TestR955e4c81a90d2f63
 15	0.01	TestRc461ff52287ee760
 15	0.01	TestR41b00707ddd8eb56
 15	0.29	TestRdbd8d6081f2f1e95
 15	0.56	TestR628116ad81a657e8
-15	0.10	TestR4999889376d45463
+4	0.10	TestR4999889376d45463
 15	0.13	TestRfd44a15f25f95365
 15	0.05	TestRfb42932ea85048d8
 15	4.32	TestRcb2a67b673a2d822
 15	0.35	TestR8c2f0895701caeb6
-15	2.94	TestRbf20ac3e67fc9426
+4	2.94	TestRbf20ac3e67fc9426
 15	0.20	TestRfa0e547ba14772b2
 15	0.10	TestR1d0c7b52a9e4f836
 15	0.10	TestR7a3e9c04d15b62f8
@@ -4641,7 +4641,7 @@
 10	2.75	TestR6d2ed2a550e0693a
 10	5.14	TestR4ce4f18fe7b3fb65
 15	17.50	TestRc120bb46c1be1d0f
-12	20.33	TestR1d1c2e2afa343ea2
+0	20.33	TestR1d1c2e2afa343ea2
 10	6.98	TestRf0ccd942914c3e9e
 15	0.05	TestR94a2b0cef9246698
-15	4.00	TestRc154827604962405
+0	4.00	TestRc154827604962405
