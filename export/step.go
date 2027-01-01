@@ -224,7 +224,8 @@ func planSTEPBodyMode(ctx context.Context, body *decad.Body, tol units.Value, fo
 			stated = analytic && allKeepStated(body)
 		}
 	}
-	// A closed single face has no vertex and no edge to check.
+	// A closed single face is not checked: the body holds no vertex or edge there. The seam vertex and circles that
+	// addClosedRing writes for it are unchecked too, their rounding being of the order of 1e-17 mm.
 	if analytic && closed == nil {
 		if err := writtenWithin(body, tol); err != nil {
 			return stepPlan{}, err
