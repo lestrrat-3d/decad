@@ -92,7 +92,15 @@ func PoleCandidate(w survey2d.SideWalk, r float64) bool {
 // A loop takes A9's window where every candidate passes it. A rounded polygon
 // (§5.10.4) that does not takes the whole-loop reading instead, whose window
 // and spread are the loop's length bound.
-func PoleRead(walks []survey2d.SideWalk, i int, r float64) (terms PoleTerms, ok bool, why string) {
+func PoleRead(walks []survey2d.SideWalk, i int, r float64) (PoleTerms, bool, string) {
+	if memo := walks[i].Memo; memo != nil && walks[i].IsCircular() {
+		return keptPoleRead(memo, walks, i, r)
+	}
+	return poleRead(walks, i, r)
+}
+
+// poleRead is PoleRead computed afresh.
+func poleRead(walks []survey2d.SideWalk, i int, r float64) (terms PoleTerms, ok bool, why string) {
 	read, ok, why := readPoleCorner(walks, i, r)
 	if !ok || why != "" {
 		return PoleTerms{}, ok, why

@@ -7698,6 +7698,10 @@ segment and bounds its cap stations against `C`
 reach above. Partial bands (SL2), loop networks (LB7) and the shell bore's
 pocket floor keep the exact LF9 test. `filletband.roundedPolygon` reads §5.10.3.8's class.
 
+One loop fillet asks `PoleRead` for the same arc many times, so `brepmodify.Fillet` carries a memo for its own run
+(`proofbound.WithMemo`). `PoleRead` keeps each circular walk's answer there and returns it only where every field of
+every walk of the loop, the walk index and the radius are the same.
+
 #### 5.11 Displaced outlines — a joined body's rim
 
 A `prismPayload` with a section displacement and a valid carrier record
