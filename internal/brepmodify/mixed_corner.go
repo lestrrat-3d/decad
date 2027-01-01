@@ -47,7 +47,7 @@ func MixedCornerFillet(ctx context.Context, env topo.Env, b *topo.Body, call Fil
 	if !ok {
 		return Result{}, false, ctx.Err()
 	}
-	chain, ok := chainAfter(one, env.Ref, corners, rest)
+	chain, ok := chainAfter(one, firstStepFaces(one, b, env.Ref), corners, rest)
 	if !ok {
 		return Result{}, false, nil
 	}
@@ -161,12 +161,11 @@ func square(es []*topo.Edge) bool {
 }
 
 // chainAfter finds on the body of the first step what is left of the other edges, and at each mixed corner the arc that
-// joins its two. The arc is one that borders a face the first step, whose producer is ref, records as its own fillet,
-// and shares a vertex with each of the two. An edge is taken only on proof that it is what is left of a selected one: that one runs exactly along
+// joins its two. The arc is one that borders a face made reports as the first step's own fillet, and shares a vertex with each of the two. An edge is taken only on proof that it is what is left of a selected one: that one runs exactly along
 // an axis between exact vertices, and the edge is held on the same line bit for bit, between its ends, between faces
 // that look the same two ways. ok is
 // false where an edge or an arc is not there exactly once, or where two selected edges would take the same one.
-func chainAfter(b *topo.Body, ref provenance.Producer, corners []mixedCorner, rest []*topo.Edge) ([]*topo.Edge, bool) {
+func chainAfter(b *topo.Body, made func(*topo.Face) bool, corners []mixedCorner, rest []*topo.Edge) ([]*topo.Edge, bool) {
 	all := topobuild.Edges(b)
 	left := make(map[*topo.Edge]*topo.Edge, len(rest))
 	taken := make(map[*topo.Edge]bool, len(rest))
@@ -193,7 +192,7 @@ func chainAfter(b *topo.Body, ref provenance.Producer, corners []mixedCorner, re
 		a, o := left[c.like[0]], left[c.like[1]]
 		var arc *topo.Edge
 		for _, candidate := range all {
-			if _, ok := candidate.Curve.(surfacegeom.Arc3); !ok || !joins(candidate, a, o) || !filletedBy(candidate, ref) {
+			if _, ok := candidate.Curve.(surfacegeom.Arc3); !ok || !joins(candidate, a, o) || !slices.ContainsFunc(candidate.Faces, made) {
 				continue
 			}
 			if arc != nil {
@@ -275,13 +274,20 @@ func normals(e *topo.Edge) (a, b r3.Vec, ok bool) {
 	return a, b, first && second
 }
 
-// filletedBy reports whether a face beside e records the fillet of the step whose producer is ref.
-func filletedBy(e *topo.Edge, ref provenance.Producer) bool {
-	return slices.ContainsFunc(e.Faces, func(f *topo.Face) bool {
-		return slices.ContainsFunc(f.Origins, func(o provenance.Ref) bool {
+// firstStepFaces tells the faces of one that the fillet of source under the producer ref made itself. The producer and
+// the role alone do not tell: a rewritten brep record reissues the roles of the fillets it carries under the new
+// producer, which boolupstream.MadeByBlend tells apart by the source face's number. A faceted result keeps carried
+// faces under their own producers, so the producer tells there.
+func firstStepFaces(one, source *topo.Body, ref provenance.Producer) func(*topo.Face) bool {
+	made := boolupstream.MadeByBlend(one, source)
+	if _, faceted := one.Payload.(facetedrecord.Payload); faceted {
+		made = func(*topo.Face) bool { return true }
+	}
+	return func(f *topo.Face) bool {
+		return made(f) && slices.ContainsFunc(f.Origins, func(o provenance.Ref) bool {
 			return o.Producer == ref && strings.HasPrefix(o.Role, "fillet(")
 		})
-	})
+	}
 }
 
 // joins reports whether arc runs from a vertex of a to a vertex of b.
