@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/lestrrat-3d/decad/internal/orderedwork"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -49,7 +50,8 @@ func (t *BoxTree) filled(boxes [][2]r3.Vec) *BoxTree {
 
 // newBoxTreeContext is NewBoxTree that stops when ctx ends, with ctx's error and no tree.
 func newBoxTreeContext(ctx context.Context, boxes [][2]r3.Vec) (BoxTree, error) {
-	tree, ok := buildBoxTreeHalting(boxes, true, true, func() bool { return ctx.Err() != nil })
+	workers := orderedwork.Workers(ctx, orderedwork.EachWorkers(len(boxes), heldBoxHaltSize+1))
+	tree, ok := buildScanBoxTreeShared(boxes, workers, func() bool { return ctx.Err() != nil })
 	if !ok {
 		return BoxTree{}, cmp.Or(ctx.Err(), context.Canceled)
 	}

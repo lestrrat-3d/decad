@@ -7,9 +7,11 @@ import (
 	"math/bits"
 	"slices"
 	"sort"
+	"sync"
 	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/orderedwork"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/r3"
 )
@@ -235,6 +237,33 @@ func buildBoxTreeSplit(boxes [][2]r3.Vec, keepSlotBoxes, byArea bool) heldBoxTre
 
 // buildBoxTreeHalting is buildBoxTreeSplit that stops once halt reports true, and then reports false with no tree.
 func buildBoxTreeHalting(boxes [][2]r3.Vec, keepSlotBoxes, byArea bool, halt func() bool) (heldBoxTree, bool) {
+	return buildBoxTreeForked(boxes, keepSlotBoxes, byArea, halt, 1)
+}
+
+// buildScanBoxTreeShared is an area-split buildBoxTreeHalting, with slot boxes, on up to workers goroutines, of which
+// orderedwork.ReserveWorkers grants the extra ones. The tree is the same on any count, and so is the number of times
+// halt is asked while it reports false. halt is never asked by two goroutines at once, nor again once it reports true.
+func buildScanBoxTreeShared(boxes [][2]r3.Vec, workers int, halt func() bool) (heldBoxTree, bool) {
+	if len(boxes) <= heldBoxHaltSize || workers < 2 {
+		return buildBoxTreeForked(boxes, true, true, halt, 1)
+	}
+	workers, reserved := orderedwork.ReserveWorkers(workers)
+	defer orderedwork.ReleaseWorkers(reserved)
+	if workers > 1 && halt != nil {
+		var mu sync.Mutex
+		stopped, ask := false, halt
+		halt = func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			stopped = stopped || ask()
+			return stopped
+		}
+	}
+	return buildBoxTreeForked(boxes, true, true, halt, workers)
+}
+
+// buildBoxTreeForked builds buildBoxTreeHalting's tree on up to workers goroutines (forkIn).
+func buildBoxTreeForked(boxes [][2]r3.Vec, keepSlotBoxes, byArea bool, halt func() bool, workers int) (heldBoxTree, bool) {
 	facets := make([]int, 0, len(boxes))
 	for i, box := range boxes {
 		// BoxesOverlap is false for a box with a NaN coordinate.
@@ -253,7 +282,7 @@ func buildBoxTreeHalting(boxes [][2]r3.Vec, keepSlotBoxes, byArea bool, halt fun
 		if byArea {
 			keys = newHeldBoxKeys(boxes, facets)
 		}
-		if tree.buildIn(boxes, facets, keys, heldBoxUnion(boxes, facets), halt) < 0 {
+		if tree.forkIn(boxes, facets, keys, heldBoxUnion(boxes, facets), halt, workers) < 0 {
 			return heldBoxTree{}, false
 		}
 	}
@@ -403,7 +432,22 @@ func (tree *heldBoxTree) buildIn(boxes [][2]r3.Vec, facets []int, keys *heldBoxK
 		return index
 	}
 	middle := len(facets) / 2
-	var halves [2][2]r3.Vec
+	halves := splitHeldBox(boxes, facets, keys, box)
+	left := tree.buildIn(boxes, facets[:middle], keys, halves[0], halt)
+	if left < 0 {
+		return -1
+	}
+	right := tree.buildIn(boxes, facets[middle:], keys, halves[1], halt)
+	if right < 0 {
+		return -1
+	}
+	tree.nodes[index].left, tree.nodes[index].right = left, right
+	return index
+}
+
+// splitHeldBox partitions facets about their median for a node of box, and returns the boxes of the two halves.
+func splitHeldBox(boxes [][2]r3.Vec, facets []int, keys *heldBoxKeys, box [2]r3.Vec) [2][2]r3.Vec {
+	middle := len(facets) / 2
 	if keys == nil {
 		axis := 0
 		extent := [3]float64{box[1].X - box[0].X, box[1].Y - box[0].Y, box[1].Z - box[0].Z}
@@ -414,22 +458,53 @@ func (tree *heldBoxTree) buildIn(boxes [][2]r3.Vec, facets []int, keys *heldBoxK
 			axis = 2
 		}
 		selectHeldBoxMedian(facets, boxes, axis, middle)
-		halves = [2][2]r3.Vec{heldBoxUnion(boxes, facets[:middle]), heldBoxUnion(boxes, facets[middle:])}
-	} else {
-		var axis int
-		axis, halves = bestAreaSplitAxis(facets, boxes, keys, middle)
-		// The order is total, so this gives each half the facets that its box was read from.
-		selectHeldBoxKeyMedian(facets, keys[axis], middle)
+		return [2][2]r3.Vec{heldBoxUnion(boxes, facets[:middle]), heldBoxUnion(boxes, facets[middle:])}
 	}
-	left := tree.buildIn(boxes, facets[:middle], keys, halves[0], halt)
-	if left < 0 {
+	axis, halves := bestAreaSplitAxis(facets, boxes, keys, middle)
+	// The order is total, so this gives each half the facets that its box was read from.
+	selectHeldBoxKeyMedian(facets, keys[axis], middle)
+	return halves
+}
+
+// forkIn is buildIn with the two halves of a large node built on up to workers goroutines. The halves partition
+// disjoint parts of facets and only read boxes and keys. The second half builds its own tree, which is then appended
+// after the first, so the nodes and facets lie as buildIn lays them.
+func (tree *heldBoxTree) forkIn(boxes [][2]r3.Vec, facets []int, keys *heldBoxKeys, box [2]r3.Vec, halt func() bool,
+	workers int) int {
+	if workers < 2 || len(facets) <= heldBoxHaltSize {
+		return tree.buildIn(boxes, facets, keys, box, halt)
+	}
+	if halt != nil && halt() {
 		return -1
 	}
-	right := tree.buildIn(boxes, facets[middle:], keys, halves[1], halt)
-	if right < 0 {
+	index := len(tree.nodes)
+	tree.nodes = append(tree.nodes, heldBoxNode{box: box, leafStart: -1})
+	middle := len(facets) / 2
+	halves := splitHeldBox(boxes, facets, keys, box)
+	var second heldBoxTree
+	var root int
+	var done sync.WaitGroup
+	done.Go(func() {
+		second.nodes = make([]heldBoxNode, 0, heldBoxNodeCount(len(facets)-middle))
+		second.facets = make([]int, 0, len(facets)-middle)
+		root = second.forkIn(boxes, facets[middle:], keys, halves[1], halt, workers/2)
+	})
+	left := tree.forkIn(boxes, facets[:middle], keys, halves[0], halt, workers-workers/2)
+	done.Wait()
+	if left < 0 || root < 0 {
 		return -1
 	}
-	tree.nodes[index].left, tree.nodes[index].right = left, right
+	at, from := len(tree.nodes), len(tree.facets)
+	for _, node := range second.nodes {
+		if node.leafStart < 0 {
+			node.left, node.right = node.left+at, node.right+at
+		} else {
+			node.leafStart += from
+		}
+		tree.nodes = append(tree.nodes, node)
+	}
+	tree.facets = append(tree.facets, second.facets...)
+	tree.nodes[index].left, tree.nodes[index].right = left, at+root
 	return index
 }
 
