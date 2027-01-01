@@ -660,13 +660,13 @@ func (l *chamferLoop) squareAndTurning() bool {
 	if len(l.edges) != len(l.segs) || l.face == nil {
 		return false
 	}
-	cap, ok := l.face.Surface.(surfacegeom.Plane)
+	capPlane, ok := l.face.Surface.(surfacegeom.Plane)
 	if !ok {
 		return false
 	}
 	// Frame.N is a rounded cross product, so each normal is formed exactly from the stored axes.
 	normal := func(f r3.Frame) proof.DyV3 { return proof.DvCross(proof.DyVec(f.U()), proof.DyVec(f.V())) }
-	up := normal(cap.Frame)
+	up := normal(capPlane.Frame)
 	for i, s := range l.segs {
 		next := l.segs[(i+1)%len(l.segs)]
 		if s.wall.held != nil || !(math.Abs(s.p1.sub(s.p0).unit().cross(next.p1.sub(next.p0).unit())) >= minStraightTurn) {
