@@ -2213,7 +2213,8 @@ selection is a set of whole runs, on a straight prism or on a faceted body (a me
 retained plane. A run is a maximal chain of selected edges, lines and circular arcs, that continue one
 another tangentially. Every junction between a selected edge and an unselected one is a sharp corner, so no run stops
 inside a tangent chain. `TangentChain` makes such a set from one seed edge. A loop selected whole stays with the loop
-routes. A prism's cap edge always meets its wall at a right angle, so this route does not read `Edge.Convex`, which on a
+routes. A straight prism whose moved corners §8.3.5 admits is built as exact faces, with this route kept for its mesh.
+A prism's cap edge always meets its wall at a right angle, so this route does not read `Edge.Convex`, which on a
 prism is only the rim's two-dimensional turn: a loop with clockwise (concave) arc walls outside the selection is read
 like any other.
 
@@ -2565,6 +2566,71 @@ end up with one setback, the faces, names and readings are that one call's. A ca
 setback, so the two caps may end with different equal setbacks, which no single `Chamfer` call states: a later chamfer
 takes its own distance, and each band is the one its own setback builds. A draft, fillet, loft or rounded-inset view, a displaced
 receiver, an `Asymmetric` call, part of a loop, a loop already chamfered on that cap and any other edge keep SX10.
+
+##### 8.3.5 Whole runs of a prism's cap loop as exact faces
+
+§8.3.2's chamfer of a straight prism is built as exact faces where every corner it moves is in the table below. Line
+walls carry plane bevels and arc walls cone bevels, all at 45 degrees with height `d`. The section at amount `t` below
+the level `z_d = z_c ± d` is the receiver's with each selected wall moved into the material by `t` and every other wall
+where it is; `z_c` is the chamfered cap. `internal/cornerfamily/` resolves the corners of that family, which the taper
+of Part D §15 reads with every wall moving, and `internal/runchamfer/` owns the record,
+the gates, the body and the mesh.
+
+| Corner | Locus over `t` | Built |
+|---|---|---|
+| line and line, any rates | straight | yes |
+| tangent join, both selected | straight | yes |
+| selected line and selected arc | a parabola, `s² = k − m·t` | yes |
+| unselected line and selected arc | a hyperbola, `s² = (R − σt)² − a₀²`, or straight where `a₀ = 0` | yes |
+| selected line and unselected arc | an ellipse | no |
+| arc and arc that are not tangent, or a tangent join with one side selected | — | no |
+
+A hyperbola is read in `x = (R − σt + |s|) / |a₀|`, in which the corner is a Laurent polynomial; its one logarithm is
+enclosed by `asinh`. Its edge length is enclosed between chords and tangents.
+
+The gates are, in order:
+
+1. The receiver is a prism record with exact levels and an exact section (`SectionDelta` zero), carrying no blend,
+   carrier or rounding record, and its body holds no kept mesh of its own.
+2. The setback is symmetric and exact, every selected edge is an edge of one cap, no loop is selected whole, and
+   §8.3.2's route reads the selection as whole runs.
+3. Every corner is built by the table, and every corner where a selected wall meets an unselected one turns away from
+   the material.
+4. Every wall keeps a positive length, and every arc a sweep short of a full turn, at every `t` in `[0, d]`. An arc
+   whose recorded ends lie exactly opposite through its centre has no enclosed start sweep and declines.
+5. The section at `d` passes the offset audit (§4).
+6. No two walls that do not meet at a corner touch at any `t` in `[0, d]`: boxes of pieces of the two walls are halved
+   until they part, and a pair undecided at the depth limit declines.
+
+A selection any gate declines takes §8.3.2's cutter route unchanged.
+
+The walls and caps keep the receiver's origins, and a bevel takes `chamferCap(start|end, loop, wall)` under the
+chamfer's last producer identity. The exact route reserves the identities §8.3.2's route takes, two per run, and keeps
+that route as the recipe of the body's mesh result (`Body.spare`). Volume, area, centroid and box are integrals of the
+family's readings over `[0, d]`, enclosed in rational intervals; a tangent join's distance from the moved circle is
+charged to them.
+
+The body is meshed by its own rings: one per level of the bevel and one at the other cap. The mesh proves the volume it
+and the body differ by: over the straight part, each arc's circular segments; over the bevel, each arc's departure over
+the arc it sweeps. Arcs that hold a large share of that difference are chorded finer than the chord asked, so that a
+Boolean of the body states no wider bound than one of §8.3.2's result. Every Boolean reads this mesh.
+
+A mesh vertex's bound is its station's displacement plus the largest chord term of the faces whose facets touch it, so
+every facet's true piece lies within the largest of its corners' bounds (`faceted-vertex-bounds-design.md` §2).
+
+A reader with no arm for this record reads one of two faceted bodies:
+
+- `LocatePoint`, `DistanceToPoint`, `ClosestPoint`, `Section`, `SectionOutline` and the intersection volume read a view
+  of the body's own certified mesh (`booleaneval.View`) chorded at no more than 0.001 mm, with the body's mass readings
+  where they are the tighter ones. The view is built once and kept on the body; where it is refused they read the
+  recipe's mesh result.
+- Mass properties, the pair queries, motion checks and the `Verify` surveys that no reader of this record runs read the
+  recipe's mesh result, and answer as they do for §8.3.2's body. `Verify` itself reads the exact faces, with the
+  distance between the body's corners as its size reference, and marks the recipe's result to run its checks when it is
+  first built.
+
+A later operation that the exact record refuses as `ErrUnsupported` is run again on the recipe's mesh result. Where that
+run refuses too, its refusal is the one reported.
 
 #### 8.4 Measurements + tessellation
 

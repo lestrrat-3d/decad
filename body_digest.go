@@ -25,6 +25,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveangle"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
+	"github.com/lestrrat-3d/decad/internal/runchamfer"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/statedigest"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
@@ -199,6 +200,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[twistsweep.Payload]():          {"Check"},
 	reflect.TypeFor[twistsweep.CompositePayload](): {"Check"},
 	reflect.TypeFor[coilshell.Payload]():           {"Held", "Walls", "arcAreas"},
+	reflect.TypeFor[runchamfer.Payload]():          {"read"}, // integrals of the other fields
 	reflect.TypeFor[boredshaft.Payload]():          {"proven", "inner"},
 	reflect.TypeFor[boredshaft.Holes]():            {"faces"},
 	reflect.TypeFor[boredshaft.Slant]():            {"faces"},
@@ -232,7 +234,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	// the digest holds, and no payload keeps a mesh that has it set.
 	reflect.TypeFor[topo.Mesh]():         {"Surface", "Refused", "Kept", "DirectOnly", "Admit"},
 	reflect.TypeFor[topo.LocatedError](): {"late", "once"}, // makes Cells
-	reflect.TypeFor[Body]():              {"pairReports", "digest", "placement", "cut", "cutOf", "spare", "written", "onFaces", "faces", "facesRun"},
+	reflect.TypeFor[Body]():              {"pairReports", "digest", "placement", "cut", "cutOf", "spare", "written", "onFaces", "faces", "facesRun", "readView"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},
 	// LengthLater reads a length from cuts the payload holds, and only Edge.Length calls it.

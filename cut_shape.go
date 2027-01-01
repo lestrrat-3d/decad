@@ -18,6 +18,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
+	"github.com/lestrrat-3d/decad/internal/runchamfer"
 	"github.com/lestrrat-3d/decad/internal/threadpart"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/verifyrun"
@@ -472,10 +473,12 @@ func verifiedOperands(ctx context.Context, live []*topo.Body) ([]*topo.Body, err
 	if err != nil {
 		return nil, err
 	}
-	// The motion engine reads no record of a cavity cut, so it takes the mesh of the pair.
+	// The motion engine reads no record of a cavity cut or of an exact run chamfer, so it takes the mesh of the pair.
 	for i, n := range live {
 		b := bodyHandle(n)
-		if _, cavity := n.ReadPayload().(cavityrecord.Payload); !cavity || b.spare == nil {
+		_, cavity := n.ReadPayload().(cavityrecord.Payload)
+		_, chamfer := n.ReadPayload().(runchamfer.Payload)
+		if !cavity && !chamfer || b.spare == nil {
 			continue
 		}
 		o, err := b.shapeOf(ctx, b.spare)
@@ -675,7 +678,7 @@ func (b *Body) verifyCut() *cutShape {
 		return b.cut
 	}
 	switch p := ownNode(b).ReadPayload().(type) {
-	case draftrecord.Payload:
+	case draftrecord.Payload, runchamfer.Payload: // no survey reads either record
 		return b.spare
 	case revolvebore.Payload:
 		// The wall and clearance surveys do not read a post on a bored Revolve, a bore off the axis or a blind pocket.
@@ -725,7 +728,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			}
 			continue
 		}
-		if b.spare != nil && n == bodyIdentityNode(b) && meshReadCavity(b) {
+		if b.spare != nil && n == bodyIdentityNode(b) && (meshReadCavity(b) || b.exactRunChamfer()) {
 			unbuilt = append(unbuilt, b.spare) // a reader of this record's mesh states what the mesh's own checks prove
 		}
 		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxCarved() && !b.meshRead() {
@@ -772,7 +775,8 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			if p, ok := n.ReadPayload().(boxball.Payload); ok && p.Carved() { // no survey reads a carved box and ball
 				return true
 			}
-			if _, cavity := n.ReadPayload().(cavityrecord.Payload); cavity {
+			switch n.ReadPayload().(type) {
+			case cavityrecord.Payload, runchamfer.Payload:
 				return true
 			}
 			p, ok := ownNode(bodyHandle(n)).ReadPayload().(revolvebore.Payload)

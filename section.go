@@ -91,6 +91,10 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 	if b.Kind() != BodySolid || !b.IsSolid() {
 		return nil, nil, fmt.Errorf(`%w: a section needs a sound solid`, ErrNotSolid)
 	}
+	b, err := b.chamferMesh(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
 	node := ownNode(b) // a section of a thread reads no mesh, so neither shape is preferred
 	payload := node.ReadPayload()
 	if pl, ok := payload.(loftPayload); ok {

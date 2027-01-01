@@ -41,6 +41,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/revolvetess"
+	"github.com/lestrrat-3d/decad/internal/runchamfer"
 	"github.com/lestrrat-3d/decad/internal/slantprism"
 	"github.com/lestrrat-3d/decad/internal/slanttess"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
@@ -237,6 +238,11 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 	if dp, ok := b.Payload.(draftrecord.Payload); ok {
 		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
 			return draftrecord.Tessellate(ctx, b, dp, chord, verify >= All)
+		})
+	}
+	if rp, ok := b.Payload.(runchamfer.Payload); ok {
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return runchamfer.Tessellate(ctx, b, rp, chord)
 		})
 	}
 	if cp, ok := b.Payload.(draftrecord.ConicPayload); ok {

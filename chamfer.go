@@ -508,6 +508,16 @@ func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector,
 		// A chamfer of whole runs of a cap loop's edges, each ending at a sharp corner (agent-docs/modify-design.md Part R
 		// §8.3.2), is cut by one cutter per run.
 		if errors.Is(err, ErrUnsupported) && asym == nil {
+			// The same chamfer of a prism is built as exact faces where its corners are admitted (Part R §8.3.5), and the
+			// cutter route is then kept as the recipe of its mesh.
+			if !recipe && dDelta == 0 && b.cut == nil && b.spare == nil {
+				if res, ok, xerr := exactRunChamfer(ctx, b, edgeNodes(edges), dmm); xerr != nil {
+					return blended{}, xerr
+				} else if ok {
+					res.edges, res.refs = edges, refs
+					return res, nil
+				}
+			}
 			if res, matched, perr := brepmodify.PartialLoopChamfer(ctx, envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx)), modifyHooks(),
 				bodyNode(b), edgeNodes(edges), dmm, dDelta, nil); matched {
 				if perr != nil {

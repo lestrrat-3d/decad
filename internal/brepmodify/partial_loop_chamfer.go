@@ -1659,3 +1659,10 @@ func (l *chamferLoop) endClipMesh(ctx context.Context, e runEnd, width, d, over 
 	m.lie(leanOuter, len(m.tris))
 	return m, nil
 }
+
+// PartialPrismRuns is the number of runs PartialLoopChamfer reads the edges of a
+// straight prism as. It is false where that route does not recognise them.
+func PartialPrismRuns(body *topo.Body, edges []*topo.Edge) (int, bool) {
+	runs, ok := readChamferRuns(body, edges, true)
+	return len(runs), ok && len(runs) > 0
+}

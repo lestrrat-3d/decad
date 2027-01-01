@@ -8,10 +8,10 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/capband"
 	"github.com/lestrrat-3d/decad/internal/capblend"
+	"github.com/lestrrat-3d/decad/internal/cornerfamily"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/measurement"
-	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -62,22 +62,25 @@ func (cp ConicPayload) CapPrisms() ([]prismrecord.Payload, float64) { return cp.
 
 // ExtentAlong is the through-all stop's reading of the body.
 func (cp ConicPayload) ExtentAlong(g r3.Vec) (float64, float64, float64, error) {
-	loops, d, t, err := cp.analysis(context.Background())
+	family, d, t, err := cp.analysis(context.Background())
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	return conicExtent(context.Background(), cp.draft, loops, d, t, g)
+	return conicExtent(context.Background(), cp.draft, family, d, t, g)
 }
 
 // analysis re-derives the corners, the offset amount's enclosure d and the
 // taper's tangent t from the record.
-func (cp ConicPayload) analysis(ctx context.Context) ([]conicLoop, iv, iv, error) {
-	loops, err := analyzeConic(proofbound.NewWorkBudget(ctx), cp.draft.Profile, freeform.NewFreeformWork())
+func (cp ConicPayload) analysis(ctx context.Context) (*cornerfamily.Family, iv, iv, error) {
+	family, ok, err := analyzeConic(proofbound.NewWorkBudget(ctx), cp.draft.Profile, freeform.NewFreeformWork())
+	if err == nil && !ok {
+		err = errConicUnbounded
+	}
 	if err != nil {
 		return nil, iv{}, iv{}, err
 	}
 	d, t, err := conicAmount(cp.draft)
-	return loops, d, t, err
+	return family, d, t, err
 }
 
 // conicAmount encloses the offset amount d and the taper's tangent.
@@ -87,12 +90,12 @@ func conicAmount(dp Payload) (iv, iv, error) {
 	if !ok || (!above(t) && !below(t)) {
 		return iv{}, iv{}, errOffsetUnbounded
 	}
-	return d, trim(t), nil
+	return d, cornerfamily.Trim(t), nil
 }
 
 // conicExtent is the body's extent along g: the two end sections, and the
 // vertex of each parabolic edge where it lies inside the edge.
-func conicExtent(ctx context.Context, dp Payload, loops []conicLoop, d, t iv, g r3.Vec) (float64, float64, float64, error) {
+func conicExtent(ctx context.Context, dp Payload, family *cornerfamily.Family, d, t iv, g r3.Vec) (float64, float64, float64, error) {
 	nearZ, _, farZ, _ := dp.Levels()
 	ends, _ := dp.CapPrisms()
 	ends[1].SectionDelta = dp.FarDelta
@@ -113,31 +116,19 @@ func conicExtent(ctx context.Context, dp Payload, loops []conicLoop, d, t iv, g 
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	for li := range loops {
-		for i := range loops[li].corners {
-			c := &loops[li].corners[i]
-			if !c.parabolic {
-				continue
-			}
-			q := c.u.scale(ivF(gu)).add(c.v.scale(ivF(gv))).add(c.t.scale(mul(ivF(gz), rise)))
-			if len(q) < 3 || (!above(q[2]) && !below(q[2])) {
-				continue
-			}
-			x, err := quo(neg(q[1]), mul(q[2], ivQ(2, 1)))
+	for li := range family.Loops {
+		for i := range family.Loops[li].Corners {
+			turns, err := family.Loops[li].Corners[i].Turns(ivF(gu), ivF(gv), mul(ivF(gz), rise), d)
 			if err != nil {
-				return 0, 0, 0, err
+				return 0, 0, 0, conicError(err)
 			}
-			x1, err := c.param(d)
-			if err != nil {
-				return 0, 0, 0, err
-			}
-			span := hull(c.x0, x1)
-			if x.Hi.Cmp(span.Lo) < 0 || x.Lo.Cmp(span.Hi) > 0 {
+			if len(turns) == 0 {
 				continue
 			}
-			u := proofbound.MeasuredScalar(floatOf(c.u.eval(x)), errorOf(c.u.eval(x)))
-			v := proofbound.MeasuredScalar(floatOf(c.v.eval(x)), errorOf(c.v.eval(x)))
-			zl := mul(c.t.eval(x), rise)
+			at := turns[0]
+			u := proofbound.MeasuredScalar(floatOf(at[0]), errorOf(at[0]))
+			v := proofbound.MeasuredScalar(floatOf(at[1]), errorOf(at[1]))
+			zl := mul(at[2], rise)
 			z := proofbound.BoundedAdd(proofbound.MeasuredScalar(nearZ, dp.AxialDelta()),
 				proofbound.MeasuredScalar(floatOf(zl), errorOf(zl)))
 			p := pl.Point(u.Value, v.Value, z.Value).Dot(g)
@@ -148,71 +139,9 @@ func conicExtent(ctx context.Context, dp Payload, loops []conicLoop, d, t iv, g 
 	return lo, hi, bound, nil
 }
 
-// farSection is the section offset by amount at, each corner rounded from its
-// enclosure, with the largest distance any rounded corner stands from it.
-func farSection(loops []conicLoop, at iv) (momentinput.Profile, float64, error) {
-	records := make([]sectionrecord.LoopRecord, len(loops))
-	worst := 0.0
-	for li := range loops {
-		cl := &loops[li]
-		points := make([]offset2d.Point, len(cl.corners))
-		for i := range cl.corners {
-			p, err := cl.corners[i].at(at)
-			if err != nil {
-				return momentinput.Profile{}, 0, err
-			}
-			points[i] = offset2d.Point{U: floatOf(p[0]), V: floatOf(p[1])}
-			worst = math.Max(worst, math.Hypot(errorOf(p[0]), errorOf(p[1])))
-		}
-		t := floatOf(at)
-		for i := range cl.walks {
-			w := &cl.walks[i]
-			if w.from < 0 {
-				radius, ok := offset2d.OffsetRadius(w.SideWalk, 1, t, offset2d.ShellTol)
-				if !ok {
-					return momentinput.Profile{}, 0, errConicRange
-				}
-				records[li].Segments = append(records[li].Segments, offset2d.CircleSegment(w.CU, w.CV, radius, w.Th1 > w.Th0))
-				continue
-			}
-			seg, err := offset2d.WalkSegment(w.SideWalk, 1, t, points[w.from], points[w.to], offset2d.ShellTol)
-			if err != nil {
-				return momentinput.Profile{}, 0, offset2d.DraftOffsetError(err)
-			}
-			records[li].Segments = append(records[li].Segments, seg)
-		}
-	}
-	return momentinput.Profile{Outer: records[0], Holes: records[1:]}, proofbound.UpRound(worst), nil
-}
-
-// junctionGap is how far the denoted corners at t = 0 stand from the recorded
-// junctions, and the section's perimeter there.
-func junctionGap(loops []conicLoop) (float64, float64, int, error) {
-	gap, perimeter, n := 0.0, 0.0, 0
-	for li := range loops {
-		cl := &loops[li]
-		for i := range cl.walks {
-			w := &cl.walks[i]
-			perimeter = proofbound.AbsSumUpper(perimeter, w.Length, w.LengthBound)
-			n++
-			if w.from < 0 {
-				continue
-			}
-			p, err := cl.corners[w.from].at(ivQ(0, 1))
-			if err != nil {
-				return 0, 0, 0, err
-			}
-			gap = math.Max(gap, math.Hypot(
-				proofbound.AbsSumUpper(math.Abs(floatOf(p[0])-w.StartU), errorOf(p[0])),
-				proofbound.AbsSumUpper(math.Abs(floatOf(p[1])-w.StartV), errorOf(p[1]))))
-		}
-	}
-	return proofbound.UpRound(gap), perimeter, n, nil
-}
-
 // buildConic runs the gates and builds the body (agent-docs/modify-design.md
 // Part D §15). dp already carries D and DDelta.
-func buildConic(ctx context.Context, env topo.Env, dp Payload, loops []conicLoop) (*topo.Body, error) {
+func buildConic(ctx context.Context, env topo.Env, dp Payload, family *cornerfamily.Family) (*topo.Body, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	d, tan, err := conicAmount(dp)
 	if err != nil {
@@ -222,16 +151,16 @@ func buildConic(ctx context.Context, env topo.Env, dp Payload, loops []conicLoop
 	if d.Lo.Sign() < 0 {
 		lo, hi = d.Lo, new(big.Rat)
 	}
-	if err := requireWalls(budget, loops, lo, hi, 24); err != nil {
-		return nil, err
+	if err := family.RequireWalls(budget, lo, hi, 24); err != nil {
+		return nil, conicError(err)
 	}
 	// The audit runs at the held amount and at the far end of its span, as
 	// stages 5 and 6 do for a straight-ruled draft.
 	top := proofbound.AbsSumUpper(math.Abs(dp.D), dp.DDelta)
 	for _, at := range []float64{math.Copysign(top, dp.D), dp.D} {
-		far, delta, err := farSection(loops, ivF(at))
+		far, delta, err := family.Section(ivF(at))
 		if err != nil {
-			return nil, err
+			return nil, conicError(err)
 		}
 		if err := offset2d.AuditOffsetSectionBudget(budget, dp.Profile, far); err != nil {
 			return nil, offset2d.DraftAuditError(err)
@@ -239,19 +168,19 @@ func buildConic(ctx context.Context, env topo.Env, dp Payload, loops []conicLoop
 		dp.Far, dp.FarDelta = far, delta
 	}
 	// The rounded far corners stand within FarDelta of the amounts d spans.
-	for li := range loops {
-		for i := range loops[li].corners {
-			p, err := loops[li].corners[i].at(d)
+	for li := range family.Loops {
+		for i := range family.Loops[li].Corners {
+			p, err := family.Loops[li].Corners[i].At(d)
 			if err != nil {
-				return nil, err
+				return nil, conicError(err)
 			}
 			dp.FarDelta = math.Max(dp.FarDelta, proofbound.UpRound(math.Hypot(errorOf(p[0]), errorOf(p[1]))))
 		}
 	}
-	return assembleConic(ctx, env, dp, loops, d, tan)
+	return assembleConic(ctx, env, dp, family, d, tan)
 }
 
-func assembleConic(ctx context.Context, env topo.Env, dp Payload, loops []conicLoop, d, tan iv) (*topo.Body, error) {
+func assembleConic(ctx context.Context, env topo.Env, dp Payload, family *cornerfamily.Family, d, tan iv) (*topo.Body, error) {
 	height := dp.height()
 	nearZ, nearDelta, farZ, _ := dp.Levels()
 	farDelta := dp.Z1Delta
@@ -266,17 +195,18 @@ func assembleConic(ctx context.Context, env topo.Env, dp Payload, loops []conicL
 	if err != nil {
 		return nil, err
 	}
-	reading, err := readConic(proofbound.NewWorkBudget(ctx), loops, d, false)
+	reading, err := readConic(proofbound.NewWorkBudget(ctx), family, d, false)
 	if err != nil {
 		return nil, err
 	}
-	a0, err := nearArea(proofbound.NewWorkBudget(ctx), loops)
+	near, err := readConic(proofbound.NewWorkBudget(ctx), family, ivQ(0, 1), true)
 	if err != nil {
 		return nil, err
 	}
-	gap, perimeter, walkCount, err := junctionGap(loops)
+	a0 := near.FarArea
+	gap, perimeter, walkCount, err := family.JunctionGap()
 	if err != nil {
-		return nil, err
+		return nil, conicError(err)
 	}
 	gapArea := proofbound.SectionDisplacementArea(gap, walkCount, perimeter)
 
@@ -291,42 +221,42 @@ func assembleConic(ctx context.Context, env topo.Env, dp Payload, loops []conicL
 
 	var faces []*topo.Face
 	var nearLoops, farLoops []*topo.Loop
-	for li := range loops {
-		cl := &loops[li]
-		nearCo, err := nearRim(ctx, env.Alloc, pl, li, cl.loop, nearZ, nearDelta, work)
+	for li := range family.Loops {
+		cl := &family.Loops[li]
+		nearCo, err := prismrecord.RimLoop(ctx, env.Alloc, pl, li, cl.Record, nearZ, nearDelta, work)
 		if err != nil {
 			return nil, err
 		}
-		farCo, err := nearRim(ctx, env.Alloc, pl, li, farRecords[li], farZ, farDelta, work)
+		farCo, err := prismrecord.RimLoop(ctx, env.Alloc, pl, li, farRecords[li], farZ, farDelta, work)
 		if err != nil {
 			return nil, err
 		}
-		n := len(cl.walks)
+		n := len(cl.Walks)
 		if len(nearCo) != n || len(farCo) != n {
 			return nil, fmt.Errorf(`%w: the far section of loop %d does not keep one wall per wall`, decaderr.ErrUnsupported, li)
 		}
 		for _, co := range farCo {
 			co.Edge.LengthBound = proofbound.AbsSumUpper(co.Edge.LengthBound, proofbound.ProductUpper(8, dp.FarDelta))
 		}
-		ups := make([]*topo.Edge, len(cl.corners))
-		for i := range cl.corners {
+		ups := make([]*topo.Edge, len(cl.Corners))
+		for i := range cl.Corners {
 			bottom, topV := nearCo[i].Edge.Start, farCo[i].Edge.Start
 			bottom.Bound = units.Millimeters(proofbound.AbsSumUpper(bottom.Bound.Base(), gap))
 			topV.Bound = units.Millimeters(proofbound.AbsSumUpper(topV.Bound.Base(), dp.FarDelta, gap))
-			edge, err := cornerEdge(env.Alloc, &cl.corners[i], bottom, topV, height, d, tan)
+			edge, err := cornerEdge(env.Alloc, &cl.Corners[i], bottom, topV, height, d, tan)
 			if err != nil {
 				return nil, err
 			}
-			prev := cl.walks[(i+n-1)%n]
-			turn := float64(prev.TanOutU*cl.walks[i].TanInV) - float64(prev.TanOutV*cl.walks[i].TanInU)
+			prev := cl.Walks[(i+n-1)%n]
+			turn := float64(prev.TanOutU*cl.Walks[i].TanInV) - float64(prev.TanOutV*cl.Walks[i].TanInU)
 			edge.Convex = turn > 0
-			if g1Corner(prev.SideWalk, cl.walks[i].SideWalk) {
+			if cornerfamily.G1(prev.SideWalk, cl.Walks[i].SideWalk) {
 				edge.Convex, edge.Tangent = false, true
 			}
 			ups[i] = edge
 		}
-		for i := range cl.walks {
-			w := &cl.walks[i]
+		for i := range cl.Walks {
+			w := &cl.Walks[i]
 			origins, err := prismrecord.SideOrigins(ctx, ref, li, w.Segs)
 			if err != nil {
 				return nil, err
@@ -335,7 +265,7 @@ func assembleConic(ctx context.Context, env topo.Env, dp Payload, loops []conicL
 			if err != nil {
 				return nil, err
 			}
-			area, err := quo(reading.lengths[li][i], sine)
+			area, err := quo(reading.Lengths[li][i], sine)
 			if err != nil {
 				return nil, err
 			}
@@ -349,7 +279,7 @@ func assembleConic(ctx context.Context, env topo.Env, dp Payload, loops []conicL
 	}
 
 	nearArea := proofbound.MeasuredScalar(floatOf(a0), proofbound.AbsSumUpper(errorOf(a0), gapArea))
-	farArea := proofbound.MeasuredScalar(floatOf(reading.farArea), proofbound.AbsSumUpper(errorOf(reading.farArea), gapArea))
+	farArea := proofbound.MeasuredScalar(floatOf(reading.FarArea), proofbound.AbsSumUpper(errorOf(reading.FarArea), gapArea))
 	startLoops, endLoops := farLoops, nearLoops
 	startArea, endArea := farArea, nearArea
 	if dp.NearStart {
@@ -392,7 +322,7 @@ func assembleConic(ctx context.Context, env topo.Env, dp Payload, loops []conicL
 	body.Lumps = []*topo.Lump{lump}
 
 	// Volume and moments: z = t/tan α, so dz = dt/tan α.
-	volume, err := quo(reading.area, tan)
+	volume, err := quo(reading.Area, tan)
 	if err != nil {
 		return nil, err
 	}
@@ -404,7 +334,7 @@ func assembleConic(ctx context.Context, env topo.Env, dp Payload, loops []conicL
 	body.Volume = measurement.Measurement{
 		Value: units.CubicMillimeters(v.Value), Exactness: measurement.ExactnessOf(v.Bound), Bound: units.CubicMillimeters(v.Bound),
 	}
-	lateral, err := quo(sub(a0, reading.farArea), sine)
+	lateral, err := quo(sub(a0, reading.FarArea), sine)
 	if err != nil {
 		return nil, err
 	}
@@ -419,7 +349,7 @@ func assembleConic(ctx context.Context, env topo.Env, dp Payload, loops []conicL
 	var minC, maxC [3]float64
 	bound := 0.0
 	for i, axis := range []r3.Vec{r3.NewVec(1, 0, 0), r3.NewVec(0, 1, 0), r3.NewVec(0, 0, 1)} {
-		lo, hi, b, err := conicExtent(ctx, dp, loops, d, tan, axis)
+		lo, hi, b, err := conicExtent(ctx, dp, family, d, tan, axis)
 		if err != nil {
 			return nil, err
 		}
@@ -432,7 +362,7 @@ func assembleConic(ctx context.Context, env topo.Env, dp Payload, loops []conicL
 	body.Bounds = box
 
 	coordinate := func(moment iv, scale iv) (proofbound.BoundedScalar, error) {
-		den := mul(reading.area, scale)
+		den := mul(reading.Area, scale)
 		c, err := quo(moment, den)
 		if err != nil {
 			return proofbound.BoundedScalar{}, err
@@ -440,15 +370,15 @@ func assembleConic(ctx context.Context, env topo.Env, dp Payload, loops []conicL
 		charge := proofbound.ProductUpper(volumeCharge, proofbound.DivUpper(proofbound.AbsSumUpper(perimeter, height.Value), v.Value-v.Bound))
 		return proofbound.MeasuredScalar(floatOf(c), proofbound.AbsSumUpper(errorOf(c), charge)), nil
 	}
-	cu, err := coordinate(reading.mu, ivQ(1, 1))
+	cu, err := coordinate(reading.Mu, ivQ(1, 1))
 	if err != nil {
 		return nil, err
 	}
-	cv, err := coordinate(reading.mv, ivQ(1, 1))
+	cv, err := coordinate(reading.Mv, ivQ(1, 1))
 	if err != nil {
 		return nil, err
 	}
-	rise, err := coordinate(reading.areaT, tan)
+	rise, err := coordinate(reading.AreaT, tan)
 	if err != nil {
 		return nil, err
 	}
@@ -473,21 +403,21 @@ func assembleConic(ctx context.Context, env topo.Env, dp Payload, loops []conicL
 
 // wallFace is one wall: a plane above a line, a cone above an arc, between
 // its near edge, its far edge and the two corner edges.
-func wallFace(alloc topo.Alloc, pl prismrecord.Payload, body *topo.Body, origins []provenance.Ref, w *conicWalk,
+func wallFace(alloc topo.Alloc, pl prismrecord.Payload, body *topo.Body, origins []provenance.Ref, w *cornerfamily.Walk,
 	nearEdge, farEdge *topo.Edge, ups []*topo.Edge, nearZ, farZ, d float64) (*topo.Face, error) {
 	var loops []*topo.Loop
 	edges := []*topo.Edge{nearEdge, farEdge}
-	if w.from < 0 {
+	if w.From < 0 {
 		loops = []*topo.Loop{
 			topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{{Edge: nearEdge, Forward: true}}}),
 			topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{{Edge: farEdge, Forward: false}}}),
 		}
 	} else {
 		loops = []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
-			{Edge: nearEdge, Forward: true}, {Edge: ups[w.to], Forward: true},
-			{Edge: farEdge, Forward: false}, {Edge: ups[w.from], Forward: false},
+			{Edge: nearEdge, Forward: true}, {Edge: ups[w.To], Forward: true},
+			{Edge: farEdge, Forward: false}, {Edge: ups[w.From], Forward: false},
 		}})}
-		edges = append(edges, ups[w.to], ups[w.from])
+		edges = append(edges, ups[w.To], ups[w.From])
 	}
 	face := topobuild.NewFace(alloc, topo.Face{Origins: origins, Body: body, Loops: loops})
 	var sample r3.Vec
@@ -499,11 +429,11 @@ func wallFace(alloc topo.Alloc, pl prismrecord.Payload, body *topo.Body, origins
 		}
 		face.Surface = capblend.ConeSurface(pl, w.CU, w.CV, w.Radius, far, nearZ, farZ)
 		u, v := w.StartU, w.StartV
-		if w.from < 0 {
+		if w.From < 0 {
 			u, v = w.CU+w.Radius, w.CV
 		}
 		sample = pl.Point(u, v, nearZ)
-		refU, refV = (u-w.CU)*float64(w.sigma), (v-w.CV)*float64(w.sigma)
+		refU, refV = (u-w.CU)*float64(w.Sigma), (v-w.CV)*float64(w.Sigma)
 	} else {
 		plane, err := capblend.PlaneFromThree(nearEdge.Start.Position, nearEdge.End.Position, farEdge.Start.Position)
 		if err != nil {
@@ -511,7 +441,7 @@ func wallFace(alloc topo.Alloc, pl prismrecord.Payload, body *topo.Body, origins
 		}
 		face.Surface = plane
 		sample = nearEdge.Start.Position
-		refU, refV = -floatOf(w.n[0]), -floatOf(w.n[1])
+		refU, refV = -floatOf(w.N[0]), -floatOf(w.N[1])
 	}
 	if err := capblend.FixPatchOrientation(face, pl, sample, refU, refV, 0); err != nil {
 		return nil, err
@@ -524,85 +454,23 @@ func wallFace(alloc topo.Alloc, pl prismrecord.Payload, body *topo.Body, origins
 
 // cornerEdge is the edge above one corner: a straight segment, or a parabola
 // with its arc length enclosed in closed form.
-func cornerEdge(alloc topo.Alloc, c *conicCorner, bottom, top *topo.Vertex, height proofbound.BoundedScalar, d, tan iv) (*topo.Edge, error) {
+func cornerEdge(alloc topo.Alloc, c *cornerfamily.Corner, bottom, top *topo.Vertex, height proofbound.BoundedScalar, d, tan iv) (*topo.Edge, error) {
 	edge := topobuild.NewEdge(alloc, topo.Edge{Curve: surfacegeom.Line3{}, Start: bottom, End: top})
-	if !c.parabolic {
+	if !c.Curved() {
 		edge.Length = top.Position.Sub(bottom.Position).Len()
 		edge.LengthBound = proofbound.AbsSumUpper(bottom.Bound.Base(), top.Bound.Base(), height.Bound, proofbound.ProductUpper(4e-15, edge.Length))
 		return edge, nil
-	}
-	x1, err := c.param(d)
-	if err != nil {
-		return nil, err
 	}
 	rise, err := quo(ivQ(1, 1), tan)
 	if err != nil {
 		return nil, err
 	}
-	length, err := parabolaLength([]poly{c.u, c.v, c.t.scale(rise)}, c.x0, x1)
+	length, err := c.Length(d, rise)
 	if err != nil {
-		return nil, err
+		return nil, conicError(err)
 	}
 	edge.Curve = surfacegeom.NURBSCurve{}
 	edge.Length = floatOf(length)
 	edge.LengthBound = proofbound.AbsSumUpper(errorOf(length), bottom.Bound.Base(), top.Bound.Base())
 	return edge, nil
-}
-
-// parabolaLength is the arc length of the quadratic curve p between x0 and x1:
-// its speed squared is α·x² + β·x + γ, whose root integrates to a square root
-// and an inverse hyperbolic sine.
-func parabolaLength(p []poly, x0, x1 iv) (iv, error) {
-	alpha, beta, gamma := ivQ(0, 1), ivQ(0, 1), ivQ(0, 1)
-	for _, q := range p {
-		b, c := q[1], q[2]
-		alpha = add(alpha, mul(ivQ(4, 1), sq(c)))
-		beta = add(beta, mul(ivQ(4, 1), mul(b, c)))
-		gamma = add(gamma, sq(b))
-	}
-	disc := sub(mul(ivQ(4, 1), mul(alpha, gamma)), sq(beta))
-	if !above(alpha) || !above(disc) {
-		return iv{}, errConicUnbounded
-	}
-	rootAlpha, err := root(alpha)
-	if err != nil {
-		return iv{}, err
-	}
-	rootDisc, err := root(disc)
-	if err != nil {
-		return iv{}, err
-	}
-	primitive := func(x iv) (iv, error) {
-		slope := add(mul(ivQ(2, 1), mul(alpha, x)), beta)
-		speed, err := root(add(add(mul(alpha, sq(x)), mul(beta, x)), gamma))
-		if err != nil {
-			return iv{}, err
-		}
-		first, err := quo(mul(slope, speed), mul(ivQ(4, 1), alpha))
-		if err != nil {
-			return iv{}, err
-		}
-		arg, err := quo(slope, rootDisc)
-		if err != nil {
-			return iv{}, err
-		}
-		second, err := quo(mul(disc, trim(proofbound.AsinhInterval(arg))), mul(ivQ(8, 1), mul(alpha, rootAlpha)))
-		if err != nil {
-			return iv{}, err
-		}
-		return add(first, second), nil
-	}
-	a, err := primitive(x0)
-	if err != nil {
-		return iv{}, err
-	}
-	b, err := primitive(x1)
-	if err != nil {
-		return iv{}, err
-	}
-	out := sub(b, a)
-	if below(out) {
-		out = neg(out)
-	}
-	return out, nil
 }

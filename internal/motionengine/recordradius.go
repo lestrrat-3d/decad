@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/runchamfer"
 	"github.com/lestrrat-3d/decad/internal/topo"
 
 	"github.com/lestrrat-3d/decad/internal/freeform"
@@ -36,13 +37,9 @@ func moverRecordRadius(ctx context.Context, b *topo.Body) float64 {
 	}
 	switch pl := b.Payload.(type) {
 	case prismrecord.Payload:
-		coordUpper, err := momentinput.CoordinateEnvelope(pl.Profile, freeform.NewFreeformWork(), pl.Walks)
-		if err != nil {
-			return math.Inf(1)
-		}
-		coordUpper = proofbound.AbsSumUpper(coordUpper, pl.SectionDelta)
-		zUpper := proofbound.AbsSumUpper(math.Max(math.Abs(pl.Z0), math.Abs(pl.Z1)), pl.AxialDelta())
-		return motionbound.LinearRecordRadius(pl.Frame, coordUpper, zUpper)
+		return prismRecordRadius(pl)
+	case runchamfer.Payload:
+		return prismRecordRadius(pl.Prism) // the chamfer only removes material
 	case draftrecord.Payload:
 		return pl.MoverRecordRadius()
 	case draftrecord.ConicPayload:
@@ -59,4 +56,14 @@ func moverRecordRadius(ctx context.Context, b *topo.Body) float64 {
 	default:
 		return math.Inf(1)
 	}
+}
+
+func prismRecordRadius(pl prismrecord.Payload) float64 {
+	coordUpper, err := momentinput.CoordinateEnvelope(pl.Profile, freeform.NewFreeformWork(), pl.Walks)
+	if err != nil {
+		return math.Inf(1)
+	}
+	coordUpper = proofbound.AbsSumUpper(coordUpper, pl.SectionDelta)
+	zUpper := proofbound.AbsSumUpper(math.Max(math.Abs(pl.Z0), math.Abs(pl.Z1)), pl.AxialDelta())
+	return motionbound.LinearRecordRadius(pl.Frame, coordUpper, zUpper)
 }

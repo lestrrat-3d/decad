@@ -143,6 +143,10 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	if b.Kind() != BodySolid || !b.IsSolid() {
 		return SectionOutline{}, fmt.Errorf(`%w: a section outline needs a sound solid`, ErrNotSolid)
 	}
+	b, err := b.chamferMesh(ctx)
+	if err != nil {
+		return SectionOutline{}, err
+	}
 	if b.boxCarved() {
 		b = b.proven(ctx) // its mesh floor and slab bounds are read off the shape that is sliced
 	}
