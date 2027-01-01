@@ -153,7 +153,7 @@ func (span SpanPayload) disc(end int) (func(u, v float64) (r3.Vec, float64), boo
 	if end == 1 {
 		phi, den = rp.Phi1, rp.Den.Phi1
 	}
-	if !den.Valid() || rp.Full || rp.SectionDelta != 0 {
+	if !den.Valid() || rp.Full || rp.OutlineDelta() != 0 {
 		return nil, false
 	}
 	sin, cos, ok := den.SinCosFor(phi)

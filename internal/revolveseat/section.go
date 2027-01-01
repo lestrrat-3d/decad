@@ -419,7 +419,7 @@ func ringHole(holes []sectionrecord.LoopRecord, centre point, outer float64) (fl
 // cardinal frame, a signed-axis placement and an exact axis along one plane axis.
 func exactRecord(rp revolveplan.Payload) bool {
 	ax := rp.Ax
-	return rp.Full && rp.Den.OneTurn() && rp.SectionDelta == 0 && rp.OriginRest == (r3.Vec{}) &&
+	return rp.Full && rp.Den.OneTurn() && rp.OutlineDelta() == 0 && rp.OriginRest == (r3.Vec{}) &&
 		box.CardinalBasis(rp.Frame.U(), rp.Frame.V(), rp.Frame.N()) && box.SignedAxisTransform(rp.Xform) &&
 		ax.AUBound == 0 && ax.AVBound == 0 && ax.DUBound == 0 && ax.DVBound == 0 && ax.RadialAdmitAllow == 0 &&
 		ax.Snap == (revolveaxis.SnapAllow{}) && (math.Abs(ax.DU) == 1 && ax.DV == 0 || ax.DU == 0 && math.Abs(ax.DV) == 1)

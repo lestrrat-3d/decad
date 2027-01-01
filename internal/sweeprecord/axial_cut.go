@@ -104,7 +104,7 @@ func roundSection(sp Payload) (float64, bool) {
 // loop of whole lines.
 func axialTool(tp revolveplan.Payload) bool {
 	ax := tp.Ax
-	if !tp.Full || tp.SurfaceResult || tp.Xform != r3.Identity() || tp.SectionDelta != 0 || tp.SectionWhole ||
+	if !tp.Full || tp.SurfaceResult || tp.Xform != r3.Identity() || tp.OutlineDelta() != 0 || tp.SectionWhole ||
 		len(tp.Profile.Holes) != 0 || len(tp.BlendSegs) != 0 || tp.DraftCircleCaps || tp.DraftCircleShellRoles ||
 		ax.AU != 0 || ax.AV != 0 || ax.DU != 0 || ax.DV != 1 && ax.DV != -1 ||
 		ax.AUBound != 0 || ax.AVBound != 0 || ax.DUBound != 0 || ax.DVBound != 0 || len(tp.Profile.Outer.Segments) < 3 {

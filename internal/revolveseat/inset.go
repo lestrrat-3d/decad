@@ -185,7 +185,8 @@ func (in Inset) part(ctx context.Context, op meshbool.OperationKind, tool *topo.
 		// The circle's parameter starts within the part, which would leave two walls there.
 		got, ok, empty, err = section(ctx, op, tool, prism, quarters, origins, l)
 	}
-	if err != nil || !ok || empty || !got.inside || len(got.part.Profile.Holes) != 0 {
+	// A turned part of a prism has no reading of a shifted arc.
+	if err != nil || !ok || empty || !got.inside || got.part.ArcShift != 0 || len(got.part.Profile.Holes) != 0 {
 		return Part{}, false, err
 	}
 	charge, err := got.part.TrimEndCharge()

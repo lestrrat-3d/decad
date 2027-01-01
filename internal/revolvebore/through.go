@@ -111,7 +111,7 @@ func throughOperands(rp revolveplan.Payload, target, tool *topo.Body) (prismreco
 		return none, false
 	}
 	loops := append([]sectionrecord.LoopRecord{rp.Profile.Outer}, rp.Profile.Holes...)
-	if rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole || rp.BlendDelta != 0 || len(rp.BlendSegs) != 0 ||
+	if rp.Full || rp.SurfaceResult || rp.OutlineDelta() != 0 || rp.SectionWhole || rp.BlendDelta != 0 || len(rp.BlendSegs) != 0 ||
 		rp.BlendKind != "" || rp.DraftCircleCaps || rp.DraftCircleShellRoles || rp.OriginRest.X != 0 ||
 		rp.OriginRest.Y != 0 || rp.OriginRest.Z != 0 || rp.Ax.AUBound != 0 || rp.Ax.AVBound != 0 ||
 		rp.Ax.DUBound != 0 || rp.Ax.DVBound != 0 || rp.Ax.Snap != (revolveaxis.SnapAllow{}) ||

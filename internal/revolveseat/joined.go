@@ -42,7 +42,7 @@ func (in Inset) JoinVoid(ctx context.Context, tool *topo.Body, origins func(role
 func (in Inset) JoinHole(ctx context.Context, tool *topo.Body, origins func(role string) []provenance.Ref) (Inset, int, bool, error) {
 	rp, pp, ok := operandsHoled(tool, &topo.Body{Kind: topo.BodySolid, Solid: true, Payload: in.Prism}, true)
 	// The holes of a turned host's ring are not the body's.
-	if !ok || in.Host != nil || len(pp.Profile.Holes) == 0 {
+	if !ok || rp.ArcShift != 0 || in.Host != nil || len(pp.Profile.Holes) == 0 {
 		return Inset{}, 0, false, nil
 	}
 	m, span, ok := axialSpan(rp, pp)

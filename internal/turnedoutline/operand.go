@@ -176,7 +176,7 @@ func faceNames(body *topo.Body, role string) ([]provenance.Ref, bool) {
 // readTurned reads a full turn whose meridian holds only whole lines along and across its axis.
 func readTurned(body *topo.Body, p revolveplan.Payload) (part, bool) {
 	ax := p.Ax
-	if !p.Full || p.SurfaceResult || p.SectionDelta != 0 || p.SectionWhole || p.OriginRest != (r3.Vec{}) ||
+	if !p.Full || p.SurfaceResult || p.OutlineDelta() != 0 || p.SectionWhole || p.OriginRest != (r3.Vec{}) ||
 		len(p.Profile.Holes) != 0 || ax.AUBound != 0 || ax.AVBound != 0 || ax.DUBound != 0 || ax.DVBound != 0 {
 		return part{}, false
 	}

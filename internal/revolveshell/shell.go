@@ -51,6 +51,12 @@ import (
 func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Payload,
 	startCap, endCap *topo.Face, removed []*topo.Face, s float64, t units.Value, tmm, tDelta, tol float64) (*topo.Body, error) {
 	budget := proofbound.NewWorkBudget(ctx)
+	// The offset of a meridian with a shifted arc has no proven bound: a corner of the wall can move by more than the
+	// arc did.
+	if rp.ArcShift != 0 {
+		return nil, fmt.Errorf(`%w: this evaluator's revolve shell has no bound for a meridian whose arcs lie up to %v mm off their own`,
+			decaderr.ErrUnsupported, rp.ArcShift)
+	}
 	// A displaced meridian is offset only where its record says how far each corner is from the exact one.
 	carriers, err := exactCurveCarriers(budget, rp)
 	if err != nil {

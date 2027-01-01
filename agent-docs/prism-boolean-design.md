@@ -4858,8 +4858,9 @@ meridian then takes the same path as a pair with equal placements.
 
 A record reads an arc's radius from its Start, so an arc walked backwards takes the distance of its old End from the
 centre, and the two ends of a drawn arc rarely lie exactly equally far from it. `prismcells.ArcRadiusShift` bounds that
-difference. The arc is admitted, and the result states the bound in `Payload.ArcShift`. Only the measurement readings
-charge it, on top of `SectionDelta` or `BlendDelta`, the box and the Revolve's own mesh included.
+difference. The arc is admitted, and the result states the bound in `Payload.ArcShift`. The measurement readings charge
+it on top of `SectionDelta` or `BlendDelta`, the box and the Revolve's own mesh included. Every other reader of the
+meridian takes `Payload.OutlineDelta`, which is `SectionDelta` plus `ArcShift`.
 
 An operand can also carry an `ArcShift` from an earlier Boolean. `prismcells.SceneDelta.MovedWalls` therefore reads both
 operands' shifts in every common-axis reduction, whatever their placements, an empty result included. It takes each pair
@@ -4880,8 +4881,15 @@ Every line of the record lies on the line it denotes, and only its ends slide on
 arc leaves a bevel that does not, which `Payload.ShiftedLines` states, and a later reduction then reads the operand's
 lines as shifted too. A junction blend whose corner has a shifted wall raises `ArcShift` to the blend's whole
 displacement, which the blend's own record proves with the shift added to its entries; it refuses where that has no
-bound. A prism read as a stand-in must clear the Revolve by `ArcShift` as well. `ScaledAt` scales it. No other operation
-or gate reads it.
+bound. A prism read as a stand-in must clear the Revolve by `ArcShift` as well. `ScaledAt` scales it.
+
+Outside those, a route or survey that takes the recorded meridian as exact asks `OutlineDelta` for zero, and a reading
+that has room for a displacement charges it: the clearance carriers, a mesh, a point set or a radius bound. A shifted
+record therefore has no revolve `Shell`, no `Trim`, `Extend` or `Split`, no exact section, STEP face or turned part of a
+prism, and `Verify` leaves its wall, concave-radius and pull surveys undecided. The common-axis reduction itself admits
+it (`revolveplan.CommonAxisPair`) and charges it as above. `Shell` needs its own refusal because a wall corner can move
+by more than the arc did. A cut of a Revolve by a prism along its axis keeps a Revolve and carries the shift, while the
+seat, ring, bored and side-opening routes over the same reader miss.
 
 **A corner tangent to an arc.** A ball on the end of a bar of its own radius puts the bar's corner inside the ball's arc,
 with the wall tangent to the arc there. Sketch marks every cell beside such a corner invalid, but not beside a point

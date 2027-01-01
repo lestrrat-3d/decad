@@ -100,7 +100,7 @@ func turnedHalfDisc(b *topo.Body) (revolveplan.Payload, sectionrecord.ArcSeg, bo
 	rp, ok := b.Payload.(revolveplan.Payload)
 	if !ok || !b.Solid || b.Kind != topo.BodySolid || rp.SurfaceResult || !rp.Full ||
 		!rp.Den.OneTurn() ||
-		rp.SectionDelta != 0 || len(rp.Profile.Holes) != 0 ||
+		rp.OutlineDelta() != 0 || len(rp.Profile.Holes) != 0 ||
 		len(rp.Profile.Outer.Segments) != 2 ||
 		!proofbound.FiniteVec(rp.Frame.Origin()) ||
 		!pairbox.CardinalBasis(rp.Frame.U(), rp.Frame.V(), rp.Frame.N()) ||

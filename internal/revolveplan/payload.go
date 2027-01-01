@@ -121,8 +121,8 @@ type Payload struct {
 	// ArcShift bounds how far an arc of this meridian, and every corner on one, lies from the one it denotes, where a
 	// Boolean walked a mirrored operand backwards (prismcells.ArcRadiusShift). It is a displacement beside SectionDelta
 	// and BlendDelta, so the measurement readings add it to the larger of the two. A later Boolean about the axis and a
-	// junction blend carry it on with what their own cuts and feet make of it. No other operation or gate reads it: the
-	// recorded meridian is what they read.
+	// junction blend carry it on with what their own cuts and feet make of it. Every other reading of the meridian takes
+	// it through OutlineDelta, and an operation that cannot charge it refuses.
 	ArcShift float64
 	// ShiftedLines says that ArcShift also bounds a line of this meridian off the axis: a chamfer's bevel ends on a
 	// shifted arc. Without it every line lies on the line it denotes.
@@ -303,8 +303,10 @@ type sweptPoint struct {
 // the larger of SectionDelta and BlendDelta, plus ArcShift.
 func (rp Payload) ReadingDelta() float64 { return rp.withShift(max(rp.SectionDelta, rp.BlendDelta)) }
 
-// MeshDelta is the displacement a mesh of this record charges: SectionDelta, plus ArcShift.
-func (rp Payload) MeshDelta() float64 { return rp.withShift(rp.SectionDelta) }
+// OutlineDelta is how far the recorded meridian lies from the one it denotes: SectionDelta, plus ArcShift. A mesh
+// charges it, and so does every reading of the recorded meridian. A route that takes the meridian as exact asks for
+// zero.
+func (rp Payload) OutlineDelta() float64 { return rp.withShift(rp.SectionDelta) }
 
 // blendCharge is what the readings charge beside SectionDelta's own: BlendDelta where SectionDelta does not cover it,
 // plus ArcShift.

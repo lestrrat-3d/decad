@@ -20,7 +20,7 @@ func Within(ctx context.Context, tool, prism *topo.Body) (map[string][]provenanc
 		tool, prism = t, p
 	}
 	rp, pp, ok := operandsHoled(tool, prism, true)
-	if !ok || rp.SectionDelta != 0 {
+	if !ok || rp.OutlineDelta() != 0 {
 		return nil, false, ctx.Err()
 	}
 	caps := [2]string{provenance.RoleCapStart, provenance.RoleCapEnd}

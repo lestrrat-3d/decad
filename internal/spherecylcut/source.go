@@ -130,7 +130,7 @@ func cardinal(v r3.Vec) bool {
 func sphereSource(body *topo.Body) ([3]*big.Rat, *big.Rat, bool) {
 	p, ok := body.Payload.(revolveplan.Payload)
 	if !ok || !body.Solid || body.Kind != topo.BodySolid || !p.Full || p.SurfaceResult ||
-		p.SectionDelta != 0 || len(p.Profile.Holes) != 0 || len(p.Profile.Outer.Segments) != 2 {
+		p.OutlineDelta() != 0 || len(p.Profile.Holes) != 0 || len(p.Profile.Outer.Segments) != 2 {
 		return [3]*big.Rat{}, nil, false
 	}
 	faces := topobuild.Faces(body)

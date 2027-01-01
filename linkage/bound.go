@@ -276,7 +276,7 @@ func bodySymmetryAxis(b *topo.Body) (point, dir motionbound.RatVec, ok bool) {
 		return motionbound.RatVec{v[0].Rat(), v[1].Rat(), v[2].Rat()}
 	}
 	if rp, isRevolve := b.Payload.(revolveplan.Payload); isRevolve {
-		if !b.Solid || b.Kind != topo.BodySolid || rp.SurfaceResult || !rp.Full || rp.SectionDelta != 0 ||
+		if !b.Solid || b.Kind != topo.BodySolid || rp.SurfaceResult || !rp.Full || rp.OutlineDelta() != 0 ||
 			!pairbox.CardinalBasis(rp.Frame.U(), rp.Frame.V(), rp.Frame.N()) || !pairbox.SignedAxisTransform(rp.Xform) ||
 			!proofbound.FiniteVec(rp.Frame.Origin()) || !measurement.FiniteValues(rp.Ax.AU, rp.Ax.AV, rp.Ax.DU, rp.Ax.DV) ||
 			rp.Ax.AUBound != 0 || rp.Ax.AVBound != 0 || rp.Ax.DUBound != 0 || rp.Ax.DVBound != 0 ||

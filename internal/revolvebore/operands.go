@@ -17,7 +17,7 @@ func Operands(target, tool *topo.Body) (revolveplan.Payload, prismrecord.Payload
 		return revolveplan.Payload{}, prismrecord.Payload{}, false
 	}
 	rp, ok := target.Payload.(revolveplan.Payload)
-	if !ok || !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole || len(rp.Profile.Holes) != 0 ||
+	if !ok || !rp.Full || rp.SurfaceResult || rp.OutlineDelta() != 0 || rp.SectionWhole || len(rp.Profile.Holes) != 0 ||
 		len(rp.BlendSegs) != 0 || rp.BlendKind != "" || rp.DraftCircleCaps || rp.DraftCircleShellRoles ||
 		rp.Ax.AUBound != 0 || rp.Ax.AVBound != 0 || rp.Ax.DUBound != 0 || rp.Ax.DVBound != 0 ||
 		rp.Ax.Snap != (revolveaxis.SnapAllow{}) || rp.Ax.RadialAdmitAllow != 0 {

@@ -14,7 +14,7 @@ func (rp Payload) SameSet(budget *proofbound.WorkBudget, other Payload) (bool, e
 		rp.Phi1 != other.Phi1 || rp.Full != other.Full || rp.Xform != other.Xform {
 		return false, nil
 	}
-	if rp.SectionDelta != 0 || other.SectionDelta != 0 {
+	if rp.OutlineDelta() != 0 || other.OutlineDelta() != 0 {
 		return false, nil
 	}
 	return momentinput.ExactProfileEqual(budget, rp.Profile, other.Profile)

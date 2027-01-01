@@ -242,7 +242,7 @@ type sideReading struct {
 func (in Inset) readSide(tool *topo.Body, turn int, l *lean) (sideReading, bool) {
 	prism := in.Prism
 	rp, _, ok := operandsHoled(tool, &topo.Body{Kind: topo.BodySolid, Solid: true, Payload: prism}, true)
-	if !ok {
+	if !ok || rp.ArcShift != 0 {
 		return sideReading{}, false
 	}
 	axes := [3]r3.Vec{prism.Frame.U(), prism.Frame.V(), prism.Frame.N()}

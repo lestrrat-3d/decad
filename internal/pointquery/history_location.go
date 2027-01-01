@@ -60,7 +60,7 @@ func (w historyWalk) locate(ctx context.Context, n *topo.Body) (Location, error)
 	}
 	if !ok {
 		if rp, ok := n.Payload.(revolveplan.Payload); ok && rp.Full && !rp.SurfaceResult &&
-			(rp.SectionDelta > 0 || rp.ArcCapSides) && len(rp.SourceSideOrigins) > 0 && n.PrivateShift == nil &&
+			(rp.OutlineDelta() > 0 || rp.ArcCapSides) && len(rp.SourceSideOrigins) > 0 && n.PrivateShift == nil &&
 			len(n.OperationWarnings) == 0 {
 			kind, inputs, ok, err := w.src.RecordedProducer(w.budget, n)
 			if err != nil {

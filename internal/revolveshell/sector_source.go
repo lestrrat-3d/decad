@@ -53,7 +53,7 @@ func recordedSection(blank *topo.Body) (recordedSectionReading, bool) {
 		return empty, false
 	}
 	rp, ok := blank.Payload.(revolveplan.Payload)
-	if !ok || !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 ||
+	if !ok || !rp.Full || rp.SurfaceResult || rp.OutlineDelta() != 0 ||
 		rp.Xform != r3.Identity() || len(rp.Profile.Holes) != 0 {
 		return empty, false
 	}

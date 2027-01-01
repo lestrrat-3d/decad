@@ -324,7 +324,7 @@ func revolveLeaf(p revolveplan.Payload, delta float64) (occupancy.Leaf, bool) {
 	o := p.Xform.Apply(b.A3.Add(b.W.Scale(zc)))
 	w, we0, we1 := p.Xform.ApplyDir(b.W), p.Xform.ApplyDir(e0), p.Xform.ApplyDir(e1)
 	reach := math.Abs(zc) + rc + rho
-	slack := p.SectionDelta + p.Ax.AUBound + p.Ax.AVBound + (p.Ax.DUBound+p.Ax.DVBound)*reach + relativeSlack*(1+reach)
+	slack := p.OutlineDelta() + p.Ax.AUBound + p.Ax.AVBound + (p.Ax.DUBound+p.Ax.DVBound)*reach + relativeSlack*(1+reach)
 	l, err := occupancy.ArcTubeLeaf(o, w, we0, we1, rc, rho, p.Phi0, p.Phi1, p.Full, slack, cellSagitta, TubeSides, delta)
 	if err != nil {
 		return occupancy.Leaf{}, false

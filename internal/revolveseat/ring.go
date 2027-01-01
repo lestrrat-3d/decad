@@ -30,7 +30,8 @@ type Host struct {
 // the axis must be flat, and there must be two of them: the meridian is one closed loop, so the host lies between them.
 // The tool's distance only chooses the ring, so nothing rests on it. A tool that does not fit fails in AddVoid.
 func OnRing(host, tool revolveplan.Payload) (Inset, bool) {
-	if !plainRevolve(host) || host.Xform != tool.Xform {
+	// A turned part of a prism has no reading of a shifted arc.
+	if !plainRevolve(host) || host.ArcShift != 0 || host.Xform != tool.Xform {
 		return Inset{}, false
 	}
 	m, ok := readLoop(host)

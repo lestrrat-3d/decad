@@ -17,7 +17,7 @@ import (
 // the high-X cap and the sweep's zero-angle plane. setback is the fillet radius
 // or chamfer setback, which must carry no displacement.
 func (rp Payload) RimSource(edges []*topo.Edge, setback, setbackDelta float64) (revolvemesh.RimSource, bool) {
-	if len(edges) != 1 || setbackDelta != 0 || rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 ||
+	if len(edges) != 1 || setbackDelta != 0 || rp.Full || rp.SurfaceResult || rp.OutlineDelta() != 0 ||
 		rp.SectionWhole || !rp.RadialProof || rp.Xform != r3.Identity() ||
 		len(rp.Profile.Holes) != 0 || len(rp.Profile.Outer.Segments) != 4 ||
 		len(rp.BlendSegs) != 0 || rp.BlendKind != "" || rp.DraftCircleCaps || rp.DraftCircleShellRoles {

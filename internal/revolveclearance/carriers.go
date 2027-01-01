@@ -43,6 +43,10 @@ func buildCarriers(budget *proofbound.WorkBudget, rp revolveplan.Payload) (Revol
 		}
 		section = rec.SectionDelta
 	}
+	// A shifted arc's wall lies off the carrier built from its record, by no more than ArcShift.
+	if rp.ArcShift != 0 {
+		section = proofbound.AbsSumUpper(section, rp.ArcShift)
+	}
 	in, ok, err := RevolveCarrierInput(budget, rp.Profile, rp.Ax, rp.Lift(), rp.AxisBound(),
 		rp.Xform, rp.Full, rp.Phi0, rp.Phi1)
 	if err != nil || !ok {

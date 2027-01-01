@@ -60,7 +60,7 @@ func RevolvePair(a, b *topo.Body) bool {
 
 // SectionDelta reads S7's own section-displacement bound off a body,
 // generically over all four shapes one may carry: a prism or revolve record's
-// own SectionDelta, or a chain or chain-revolve record's identical field
+// own SectionDelta (a revolve record's OutlineDelta, which adds its ArcShift), or a chain record's identical field
 // (agent-docs/surface-intersection-design.md §3.4). Every caller reads it only after
 // S1 has placed the body in one of the four, so the zero default is never read.
 func SectionDelta(b *topo.Body) float64 {
@@ -70,7 +70,7 @@ func SectionDelta(b *topo.Body) float64 {
 	case chainrecord.Payload:
 		return p.SectionDelta
 	case revolveplan.Payload:
-		return p.SectionDelta
+		return p.OutlineDelta()
 	case revolveplan.ChainPayload:
 		return p.SectionDelta
 	default:
