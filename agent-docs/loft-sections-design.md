@@ -930,8 +930,7 @@ ring polygon by the area swept between ring and polygon, at most
 `(M_uu/(8 n_u²) + ρ)(B_u + 2ρ n_u)` per edge span, for each cap. Every term
 rounds upward into `AreaSlack`. This bound is first order in the cell size,
 unlike the second-order distance and volume bounds, and is loose at this
-resolution; `TestR32f744d36e0e3506` pins only that the
-area bound stays below the area reading. The diameter
+resolution; §13.7 states the published area more tightly. The diameter
 bound is `2 max |C|_1 + (z_{n-1} - z_0)`, over every control point.
 
 Placement, `Tessellate(VerifyAll)`, mesh booleans and export use the standard
@@ -982,7 +981,36 @@ bounds) with glue in `loft_sections.go`. Every bound above is a closed-form rati
 expression over exact control nets, so the error bound is provable as stated. No numeric
 search or sampled residual admits input. For the 41-section ribbon of
 `TestR32f744d36e0e3506` the test pins `MeshBound` at most
-0.05 mm and the volume bound under 2% of the reference volume.
+0.05 mm, the volume bound under `1e-6` of the reference volume and the area bound under `0.001` of the area.
+
+### 13.7 Published volume, area and centroid
+
+`Body.Volume`, `Body.Area` and `Body.Centroid` of this route read the denoted bicubic patches, not the held mesh.
+§13.4's allowances stay on the payload, where meshes, Booleans and face areas read them. A placement or scale
+carries the three readings through the existing mapped-readings path.
+
+With `c = cross(C, C_u)` on a patch of height `h` from level `z`:
+
+```text
+volume  = Σ_P h/2 ∫∫ c
+∫∫∫ x   = Σ_P h/3 ∫∫ x c          (y likewise)
+∫∫∫ z   = Σ_P h/2 ∫∫ (z + h t) c
+cap     = ½ ∫ c du at t=0 of the first level and at t=1 of the last
+```
+
+`c`, `x c` and `t c` are polynomials, so each integral is a weighted sum of Bernstein coefficients. A wall
+patch's area is `∫∫ |N|` with `N = S_u × S_t` written as a Bernstein field `Σ b_i B_i`. Every cell has
+`|mean b| ≤ ∫|N| ≤ mean |b|`: the upper end is the triangle inequality on `Σ b_i B_i`, the lower end on the
+integral. A cell splits in four while its half-width exceeds `1/1200` of its upper end, to depth 3. A cell that
+reaches depth 3 keeps its enclosure even where it misses that width, so the area bound is proven for every
+admitted loft but is not always within `Verify`'s default tolerance.
+
+The sums run in float64. Each patch bounds its rounding from its largest coordinate `r` and control difference
+`m`: a control point is within `r·2^-46` of its rational, which gives the difference and product errors, and the
+patch and section sums add their naive-summation bounds. The bounds are therefore rounding only for volume and
+centroid, and the cell enclosure plus rounding for area. `Readings.Narrow` takes a reading only where its bound
+is narrower than the held one and the two intervals meet; where a term is not finite or the volume is not proven
+positive, the held readings stay. The pass never refuses.
 
 ## 14. Four-arc circle to fitted section
 
