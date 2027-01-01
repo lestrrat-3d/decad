@@ -66,8 +66,12 @@ var (
 // sagFraction is ρ_max·h²/2.
 func sagFraction(rhoMax, h fraction) fraction { return h.mul(h).mul(rhoMax).quo(fractionTwo) }
 
+// shifts reports whether §5.4's shift along the helix narrows a cell's departure: it trades |Δρ|·h/2 of twist for
+// at least (h + k/ρ_min) times that, so it helps only below 1. Where it does not, the cell takes c = 0.
+func shifts(h, k, rhoMin fraction) bool { return h.add(k.quo(rhoMin)).cmp(fractionOne) < 0 }
+
 // cellDeparture is CellDepartureUpper's sum held as an unreduced fraction.
-func cellDeparture(rhoV, rhoW Iv, pitch, dt *big.Rat) (fraction, bool) {
+func cellDeparture(rhoV, rhoW Iv, pitch, dt *big.Rat, narrow bool) (fraction, bool) {
 	lowV, lowW := rhoV.Lo, rhoW.Lo
 	rhoMinRat := lowV
 	if lowW.Cmp(rhoMinRat) < 0 {
@@ -96,9 +100,12 @@ func cellDeparture(rhoV, rhoW Iv, pitch, dt *big.Rat) (fraction, bool) {
 		return out, true
 	}
 	k := fractionOf(pitch).quo(fractionTwo.mul(fractionOf(proofbound.PiLower)))
-	c := rhoMin.quo(dr)
-	if c.cmp(fractionOne) > 0 {
-		c = fractionOne
+	c := fraction{new(big.Int), big.NewInt(1)}
+	if !narrow || shifts(h, k, rhoMin) {
+		c = rhoMin.quo(dr)
+		if c.cmp(fractionOne) > 0 {
+			c = fractionOne
+		}
 	}
 	// twist = |Δρ|·h/2·((1 − c) + c·(h + k/ρ_min))
 	inner := h.add(k.quo(rhoMin)).mul(c).add(fractionOne.sub(c))
@@ -111,8 +118,8 @@ func cellDeparture(rhoV, rhoW Iv, pitch, dt *big.Rat) (fraction, bool) {
 
 // CellDepartureFloatUp is CellDepartureUpper plus an arc chord's sag, nil on a
 // line, rounded up to a float64.
-func CellDepartureFloatUp(rhoV, rhoW Iv, pitch, dt, sag *big.Rat) (float64, bool) {
-	out, ok := cellDeparture(rhoV, rhoW, pitch, dt)
+func CellDepartureFloatUp(rhoV, rhoW Iv, pitch, dt, sag *big.Rat, narrow bool) (float64, bool) {
+	out, ok := cellDeparture(rhoV, rhoW, pitch, dt, narrow)
 	if !ok {
 		return 0, false
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -94,14 +95,22 @@ func Tessellate(ctx context.Context, body *topo.Body, cp Payload, chord float64,
 	if !verifyAll {
 		return mesh, nil
 	}
-	slack, volSymDiff, err := MeshProofs(ctx, rec, MeshInput{
+	proofs, err := MeshProofs(ctx, rec, MeshInput{
 		Verts: cp.Verts, Tris: cp.Tris, Delta: cp.Delta, MaxRound: cp.MaxRound,
 	}, walls)
 	if err != nil {
 		return nil, err
 	}
-	mesh.AreaSlack = slack
-	mesh.VolSymDiff = volSymDiff
+	mesh.AreaSlack = proofs.AreaSlack
+	mesh.VolSymDiff = proofs.VolSymDiff
 	mesh.SymDiffOK = true
+	if proofs.Cells == nil {
+		return mesh, nil
+	}
+	cells, err := topo.MergeCells(proofbound.NewWorkBudget(ctx), proofs.Cells)
+	if err != nil {
+		return nil, err
+	}
+	mesh.Located = topo.NewLocatedError(mesh.Vertices, mesh.Triangles, mesh.VolSymDiff, cells, 0)
 	return mesh, nil
 }

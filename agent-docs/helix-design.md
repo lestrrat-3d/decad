@@ -424,8 +424,10 @@ the helix: the matched-parameter twist `|T|/4 = |Δρ|·sin h/2` is first order
 in the step but lies almost entirely along the true surface.
 
 **The shifted correspondence.** Map the held point at `(λ, s)` to
-`H(λ, s) = S(λ, θ(s) + ε)` with `ε = c·m·2Δρ·sin h / ρ(λ)` and
-`c = min(1, ρ_min/|Δρ|)`. `ε` vanishes on the cell's boundary, so `H` agrees
+`H(λ, s) = S(λ, θ(s) + ε)` with `ε = c·m·2Δρ·sin h / ρ(λ)`, where
+`c = min(1, ρ_min/|Δρ|)` if `h + k/ρ_min < 1` and `c = 0` otherwise. Every
+`c` from 0 to `min(1, ρ_min/|Δρ|)` gives a valid correspondence, so the choice
+only picks the narrower bound. `ε` vanishes on the cell's boundary, so `H` agrees
 across cells and with the matched map on every edge; `c` keeps
 `|ε| ≤ 2h·min(s, 1 − s)`, so `θ(s) + ε` stays in the cell's own angular
 span and `H` lands on the true cell. The map `(λ, s) ↦ (λ, θ(s) + ε)` is the
@@ -440,14 +442,19 @@ Tri − H = (B − S(λ, θ(s)))
         − R₂,          |R₂| ≤ ε²·ρ(λ)/2
 ```
 
-with `|t̂(θ_mid) − t̂(θ(s))| ≤ h`. The `n` component is the part of the
-twist normal to the true surface, scaled by `k/ρ` against the tangential
-part the shift absorbs.
+with `|t̂(θ_mid) − t̂(θ(s))| ≤ h`. The `n` component is what the shift adds
+off the helix's own direction: shifting by `ε` along the helix removes the
+`t̂` part of the twist and brings in `k/ρ` times as much along `n`. The shift
+therefore multiplies the `|Δρ|·h/2` term by `1 − c·(1 − h − k/ρ_min)`, which
+exceeds 1 on a steep coil (`h + k/ρ_min ≥ 1`). There `c = 0`: `H` is the
+matched map `S(λ, θ(s))`, `R₂ = 0`, and the twist is bounded by
+`|Δρ|·h/2`. `coil.LinePlan` still plans its cuts with
+`c = min(1, ρ_min/|Δρ|)`, so a steep coil's station chain is not coarser.
 
 | Term | Bounds | Derivation | Rounding |
 |---|---|---|---|
 | `sag(cell)` | `\|B − S(λ, θ(s))\|` | each helix arc departs from the linear interpolation of its chord at the same `θ` by at most `ρ·(2h)²/8`, since its circular part has curvature vector of length `ρ` (the slide is linear in `θ` and the chord interpolates it exactly), and `S` and `B` are both linear in `λ` between the two arcs; take `ρ_max·h²/2`. The sagitta `ρ·(1 − cos h)` bounds the arc's midpoint only, not the matched departure at every `θ` | up |
-| `twist(cell)` | the bracket above | `\|Δρ\|·h/2·((1 − c) + c·(h + k/ρ_min))`, from `m ≤ 1/4` and `sin h ≤ h` | up |
+| `twist(cell)` | the bracket above, with this `c` | `\|Δρ\|·h/2·((1 − c) + c·(h + k/ρ_min))`, from `m ≤ 1/4` and `sin h ≤ h` | up |
 | `shift(cell)` | `\|R₂\|` | `c²·Δρ²·h²/(8·ρ_min)`, from `\|ε\| ≤ c·\|Δρ\|·sin h/(2ρ(λ))` | up |
 | `arcSag(cell)` | an arc chord's own departure: `\|A(φ(λ)) − lerp(λ)\|` | the recorded arc departs from the linear interpolation of its chord between its two denoted ends, at the matched parameter, by at most `r·Δφ²/8`, its curvature vector being of length `r·Δφ²` in `λ`; read with the radius's and the sweep's upper ends over `m`. Zero on a line | up |
 | `round(v, j)` | the held corner's distance from the point `X(v, j)` denotes | §5.3, with the station's plane round | up |
@@ -480,8 +487,9 @@ their rounds of.
 `coil.CellDepartureFloatUp` evaluates `sag + twist + shift` exactly over the
 radii's interval ends, once per chord, adds `arcSag` and rounds the sum up once. The
 legs depend on the chord and the station step alone. Every interval end is read on the side
-that makes the sum larger, and `c` is computed from the same ends, so the
-`c` the bound uses satisfies the range condition for the true radii too.
+that makes the sum larger, and `c` and its `h + k/ρ_min < 1` choice are computed
+from the same ends, so the `c` the bound uses satisfies the range condition
+for the true radii too.
 
 `β` folds each facet's own departure into every corner, which is what
 `agent-docs/faceted-vertex-bounds-design.md` §2.1 requires of a curved payload
@@ -690,7 +698,9 @@ then adds the caps:
    `B = (ρ(λ)·c(s), ζ(λ) + k·θ(s))` with `c(s)` the unit circle's chord, so
    `J_S² = 4h²(Δζ²ρ² + k²Δρ² + Δρ²ρ²)` and
    `J_B² = 4sin²h(Δρ(2s − 1)hk − Δζρ)² + 4h²k²Δρ²cos²h + 4ρ²Δρ²sin²h·cos²h`.
-   `|J_S − J_B| = |J_S² − J_B²|/(J_S + J_B)` with `J_S ≥ 2h·L·ρ_min`, and
+   `|J_S − J_B| = |J_S² − J_B²|/(J_S + J_B)` with
+   `J_S = 2h·sqrt(L²ρ² + k²Δρ²) ≥ 2h·sqrt(L²ρ_min² + k²Δρ²)`, `k` and `|Δρ|`
+   read at their lower ends (never below `2h·L·ρ_min`), and
    the difference integrates over the cell to at most
    `(16/3)h⁴k²Δρ² + (16/3)ρ_max²Δρ²h⁴ + (4/3)Δζ²ρ_max²h⁴ + 4h³k|ΔζΔρ|ρ_max`
    (`coil.CellProof.Density`; its doc comment derives each term). It is
@@ -705,8 +715,14 @@ then adds the caps:
    `Arc = r·Δφ` the arc piece's length (the derivation sits on
    `coil.CellProofUpper`).
 
-Both caps add `proofbound.PerturbedTriangleAreaAllow` at `δ` per triangle:
-the true cap is the planar section on the true corners, plus or minus the
+Both caps add `proofbound.PerturbedTriangleAreaAllow` at `r` per triangle: the
+true corners lie within `r` of the held ones, and the true cap's area is the sum
+of the triples' signed areas there. Each true plane corner lies within the
+profile's `Round` of its recorded point, so the exact cross product on the
+recorded points shows whether a triple can turn over. A coil with a triple that
+may turn over takes the wider proof whole: `c = min(1, ρ_min/|Δρ|)` on every
+cell, the density floor `2h·L·ρ_min`, the caps at `δ`, and no located cells.
+The true cap also adds or removes the
 circular segment between each arc chord and its arc, of area at most
 `r²·Δφ³/12 ≤ Arc·arcSag`, which each cap adds once per arc chord. Every
 term goes through `proofbound.AbsSumUpper`.
@@ -737,6 +753,14 @@ membership changes is swept, so their swept volumes bound `B △ M`
    bounds `|∂sε| ≤ 2h·q` and `|∂λε| ≤ 2h·q·(1 + |Δρ|/(4ρ_min))`
    (`coil.CellProof.Swept`). The homotopy runs in plane coordinates, and
    `L` maps its swept set to one of exactly `|det L|` times its volume.
+
+The mesh also says where that volume is (`agent-docs/tessellation-design.md`
+§2.1). Every point `G` of a cell lies between `Tri`, within `maxRound` of the
+held triangles, and `H`, within the cell's departure of `Tri`, so it lies
+within `δ` of the box of the cell's four held corners. Each wall cell is one
+`topo.ErrorCell`: that box grown by `δ`, holding `|det L|·CellProof.Swept`.
+The first homotopy moves every point by at most `r ≤ δ`, so its volume is one
+more cell, the box of all held corners grown by `δ`.
 
 ```text
 volSymDiff = proofbound.SweptVolumeAllow(r, proofbound.PerturbedAreaUpperContext(M, r))

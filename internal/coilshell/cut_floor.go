@@ -4,9 +4,11 @@ import (
 	"context"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/triangulation"
 )
 
 // CutStock is the cylinder a groove's coil is cut from. Its length runs from the profile plane's origin along the axis,
@@ -65,6 +67,11 @@ func (cp Payload) CutFloor(ctx context.Context, stock CutStock) (CutFloor, error
 	if len(rec.Pts) != 4 || len(rec.LoopIdx) != 1 {
 		return CutFloor{}, nil
 	}
+	capTris, err := triangulation.Triangulate(ctx, rec.Pts, rec.LoopIdx)
+	if err != nil {
+		return CutFloor{}, triangulation.WrapLoftError(err)
+	}
+	rec.turnable = slices.Contains(capTurns(rec, capTris, len(rec.Pts)), true)
 	var rho, far, low, high [4]float64
 	for i := range rho {
 		rho[i], far[i] = proofbound.RatFloatDown(rec.Rho[i].Lo), proofbound.RatFloatUp(rec.Rho[i].Hi)

@@ -382,11 +382,12 @@ func SagUpper(rhoMax, dt *big.Rat) *big.Rat {
 //	twist = |Δρ|·h/2·((1 − c) + c·(h + k/ρ_min))
 //	shift = c²·Δρ²·h²/(8·ρ_min)
 //
-// with h = π·dt, k = pitch/2π and c = min(1, ρ_min/|Δρ|), each read at the
-// end of its interval that makes the sum larger. ok is false when ρ_min is
-// not proven positive.
-func CellDepartureUpper(rhoV, rhoW Iv, pitch, dt *big.Rat) (*big.Rat, bool) {
-	out, ok := cellDeparture(rhoV, rhoW, pitch, dt)
+// with h = π·dt, k = pitch/2π and c = min(1, ρ_min/|Δρ|) where h + k/ρ_min is
+// below 1, else c = 0, each read at the end of its interval that makes the sum
+// larger. ok is false when ρ_min is not proven positive. Without narrow, c is
+// min(1, ρ_min/|Δρ|) on every cell.
+func CellDepartureUpper(rhoV, rhoW Iv, pitch, dt *big.Rat, narrow bool) (*big.Rat, bool) {
+	out, ok := cellDeparture(rhoV, rhoW, pitch, dt, narrow)
 	if !ok {
 		return nil, false
 	}
@@ -421,7 +422,8 @@ type CellProof struct {
 // CellProofUpper evaluates CellProof for one cell of profile chord v → w
 // over a station step of dt turns. chord carries an arc chord's Sag and Arc
 // bounds; both are nil on a line. ok is false when a radius is not proven
-// positive or the chord has no proven length.
+// positive or the chord has no proven length. narrow picks §5.4's c and
+// densityFloor; without it c is min(1, ρ_min/|Δρ|) and the floor is L·ρ_min.
 //
 // On a line, Density reads both densities in closed form. In the frame at
 // the cell's mid angle the bilinear patch on the true corners is
@@ -439,11 +441,12 @@ type CellProof struct {
 //
 //	(16/3)·h⁴k²Δρ² + (16/3)·ρ_max²Δρ²h⁴ + (4/3)·Δζ²ρ_max²h⁴ + 4h³k·|ΔζΔρ|·ρ_max.
 //
-// |J_S − J_B| = |J_S² − J_B²|/(J_S + J_B), and J_S ≥ 2h·L·ρ_min, so Density
-// is that integral over 2h·L·ρ_min, with h read at its lower end there.
+// |J_S − J_B| = |J_S² − J_B²|/(J_S + J_B), and J_S ≥ 2h·sqrt(L²ρ_min² + k²Δρ²),
+// so Density is that integral over that floor, with h read at its lower end
+// there.
 //
 // Swept's two derivative bounds come from H = S(λ, θ(s) + ε) with
-// ε = c·m·2Δρ·sin h/ρ(λ) and q = c·|Δρ|/ρ_min ≤ 1: |∂_s ε| ≤ 2h·q, so
+// ε = c·m·2Δρ·sin h/ρ(λ) (§5.4's c) and q = c·|Δρ|/ρ_min ≤ 1: |∂_s ε| ≤ 2h·q, so
 // |∂_s H| ≤ Helix·(1 + q); |∂_λ ε| ≤ 2h·q·(1 + |Δρ|/(4ρ_min)), so
 // |∂_λ H| ≤ Ruling + Helix·q·(1 + |Δρ|/(4ρ_min)). The triangles' own
 // derivatives are a ruling and a chord, inside both.
@@ -461,8 +464,8 @@ type CellProof struct {
 // (Arc − L)·(ρ_max + Sag) + L·Sag. The second averages over λ to at most
 // k·r·Δφ²/3 = (8/3)·k·Sag, since ∂λ of the arc differs from the chord, the
 // mean of ∂λ over the piece, by at most r·Δφ²·(λ² + (1 − λ)²)/2.
-func CellProofUpper(rhoV, zetaV, rhoW, zetaW Iv, chord Chord, pitch, dt *big.Rat) (CellProof, bool) {
-	dep, ok := CellDepartureUpper(rhoV, rhoW, pitch, dt)
+func CellProofUpper(rhoV, zetaV, rhoW, zetaW Iv, chord Chord, pitch, dt *big.Rat, narrow bool) (CellProof, bool) {
+	dep, ok := CellDepartureUpper(rhoV, rhoW, pitch, dt, narrow)
 	if !ok {
 		return CellProof{}, false
 	}
@@ -503,11 +506,14 @@ func CellProofUpper(rhoV, zetaV, rhoW, zetaW Iv, chord Chord, pitch, dt *big.Rat
 		ruling = arc
 	}
 
-	// q = c·|Δρ|/ρ_min with c = min(1, ρ_min/|Δρ|), CellDepartureUpper's own c.
+	// q = c·|Δρ|/ρ_min with CellDepartureUpper's own c.
 	drAbs := proofbound.IntervalAbsUpper(dr)
-	q := new(big.Rat).Quo(drAbs, rhoMin)
-	if q.Cmp(one) > 0 {
-		q = one
+	q := new(big.Rat)
+	if !narrow || shifts(fractionOf(h), fractionOf(k), fractionOf(rhoMin)) {
+		q.Quo(drAbs, rhoMin)
+		if q.Cmp(one) > 0 {
+			q = one
+		}
 	}
 	alongS := new(big.Rat).Add(one, q)
 	alongS.Mul(alongS, helix)
@@ -522,8 +528,14 @@ func CellProofUpper(rhoV, zetaV, rhoW, zetaW Iv, chord Chord, pitch, dt *big.Rat
 	if l.Lo.Sign() <= 0 {
 		return CellProof{}, false
 	}
-	density := densityGapUpper(h, new(big.Rat).Mul(proofbound.PiLower, dt), k, rhoMin, rhoMax, drAbs,
-		proofbound.IntervalAbsUpper(dz), l.Lo)
+	rate0 := new(big.Rat).Mul(l.Lo, rhoMin)
+	if narrow {
+		if rate0, ok = densityFloor(pitch, dr, rhoMin, l.Lo); !ok {
+			return CellProof{}, false
+		}
+	}
+	density := densityGapUpper(h, new(big.Rat).Mul(proofbound.PiLower, dt), k, rhoMax, drAbs,
+		proofbound.IntervalAbsUpper(dz), rate0)
 	if sag.Sign() > 0 {
 		// 2h·[(Arc − L)·(ρ_max + Sag) + L·Sag + (8/3)·k·Sag]
 		run := new(big.Rat).Sub(arc, l.Lo)
@@ -544,10 +556,33 @@ func CellProofUpper(rhoV, zetaV, rhoW, zetaW Iv, chord Chord, pitch, dt *big.Rat
 	}, true
 }
 
-// densityGapUpper is CellProofUpper's Density integral over 2h·L·ρ_min:
-// hUp and hLo bound h above and below, dr and dz bound |Δρ| and |Δζ|, and
-// lLo bounds L below.
-func densityGapUpper(hUp, hLo, k, rhoMin, rhoMax, dr, dz, lLo *big.Rat) *big.Rat {
+// densityFloor bounds J_S/2h below: J_S = 2h·sqrt(L²ρ² + k²Δρ²), so it is at
+// least sqrt(L²ρ_min² + k²Δρ²) with k and |Δρ| read at their lower ends, and
+// never below L·ρ_min.
+func densityFloor(pitch *big.Rat, dr Iv, rhoMin, lLo *big.Rat) (*big.Rat, bool) {
+	drLo := new(big.Rat)
+	if dr.Lo.Sign() > 0 {
+		drLo.Set(dr.Lo)
+	} else if dr.Hi.Sign() < 0 {
+		drLo.Neg(dr.Hi)
+	}
+	kdr := new(big.Rat).Quo(pitch, new(big.Rat).Mul(big.NewRat(2, 1), proofbound.PiUpper))
+	kdr.Mul(kdr, drLo)
+	low := new(big.Rat).Mul(lLo, rhoMin)
+	square := new(big.Rat).Mul(low, low)
+	root, ok := proofbound.SqrtInterval(Point(square.Add(square, kdr.Mul(kdr, kdr))))
+	if !ok {
+		return nil, false
+	}
+	if root.Lo.Cmp(low) > 0 {
+		return root.Lo, true
+	}
+	return low, true
+}
+
+// densityGapUpper is CellProofUpper's Density integral over 2h·floor (densityFloor):
+// hUp and hLo bound h above and below, and dr and dz bound |Δρ| and |Δζ|.
+func densityGapUpper(hUp, hLo, k, rhoMax, dr, dz, floor *big.Rat) *big.Rat {
 	h2 := new(big.Rat).Mul(hUp, hUp)
 	h3 := new(big.Rat).Mul(h2, hUp)
 	h4 := new(big.Rat).Mul(h2, h2)
@@ -564,8 +599,7 @@ func densityGapUpper(hUp, hLo, k, rhoMin, rhoMax, dr, dz, lLo *big.Rat) *big.Rat
 	num.Add(num, third(4, sq(dz), sq(rhoMax), h4))
 	num.Add(num, third(12, h3, k, dz, dr, rhoMax))
 	den := new(big.Rat).Mul(big.NewRat(2, 1), hLo)
-	den.Mul(den, lLo)
-	den.Mul(den, rhoMin)
+	den.Mul(den, floor)
 	return num.Quo(num, den)
 }
 
