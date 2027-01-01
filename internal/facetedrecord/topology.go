@@ -96,7 +96,7 @@ func buildTopologyWithBudget(
 			Faces:           []*topo.Face{faces[chain.Faces[0]], faces[chain.Faces[1]]},
 		})
 		if retained && chain.LengthUnbounded {
-			e.LengthLater = retainedLength(e)
+			e.LengthLater = retainedLength(e) //nolint:contextcheck // Edge.Length takes no context.
 		}
 		if axialSectionJoin {
 			e.SelectorDirection, e.SelectorDirectionProven =
