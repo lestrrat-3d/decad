@@ -27,10 +27,9 @@ func (p *places) add(piece *topo.Mesh, at, vertex []int, swept float64) {
 		p.cells = append(p.cells, e.Cells...)
 		p.rest = proofbound.AbsSumUpper(p.rest, e.Rest, swept)
 	} else {
-		if piece.VolSymDiff > 0 {
-			box := topo.BoxOf(piece.Vertices...).Grown(piece.Bound)
-			p.cells = append(p.cells, topo.ErrorCell{Box: box, Volume: piece.VolSymDiff})
-		}
+		// A span with no error keeps its cell too, so the count does not turn on how its placement rounds.
+		box := topo.BoxOf(piece.Vertices...).Grown(piece.Bound)
+		p.cells = append(p.cells, topo.ErrorCell{Box: box, Volume: piece.VolSymDiff})
 		p.rest = proofbound.AbsSumUpper(p.rest, swept)
 	}
 	for _, run := range piece.Runs.Stated(piece.Triangles, piece.AreaSlack) {
