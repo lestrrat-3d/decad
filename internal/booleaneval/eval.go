@@ -1113,6 +1113,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		if !moved && slices.ContainsFunc(groups, restsSurface) {
 			bmA.StatedSurfaceOf, _ = trueSurfaces(nil, nil, groups[:targetFaces], srcA, 0)
 			bmB.StatedSurfaceOf, _ = trueSurfaces(nil, nil, groups[targetFaces:], srcB, targetFaces)
+			bmA.CreaseLiesIn, bmB.CreaseLiesIn = creaseLiesIn(a, ma), creaseLiesIn(b, mb)
 		}
 	}
 	// The rim's corners read the same planes and bounds in every attempt (faceted-vertex-bounds-design §3.2.1), so a replay

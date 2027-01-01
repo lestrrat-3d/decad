@@ -1,6 +1,7 @@
 package booleaneval
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/lestrrat-3d/r3"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
@@ -87,4 +89,45 @@ func exactRim(f *topo.Face, tag surfacegeom.Cylinder) bool {
 		}
 	}
 	return false
+}
+
+// creaseLiesIn is meshbool.BoolMesh.CreaseLiesIn over m, a tessellation of owner, whose faces m names: every edge the
+// two facets' faces share is a circle or an arc proven to be where its record puts it (a zero CurveBound), and that
+// circle lies in plane. It is nil unless owner is a Revolve whose record states no displacement of its meridian or
+// origin. A zero CurveBound does not count a junction blend's rounding (BlendDelta), and no other producer's curve
+// bound is read here.
+func creaseLiesIn(owner *topo.Body, m *topo.Mesh) func(f, g int, plane meshbool.SourcePlane) bool {
+	rp, turned := owner.Payload.(revolveplan.Payload)
+	if !turned || rp.ReadingDelta() != 0 || rp.OriginRest != (r3.Vec{}) {
+		return nil
+	}
+	return func(f, g int, plane meshbool.SourcePlane) bool {
+		if f >= len(m.Source) || g >= len(m.Source) || m.Source[f] == nil || m.Source[g] == nil {
+			return false
+		}
+		held := false
+		for _, loop := range m.Source[f].Loops {
+			for _, use := range loop.CoEdges {
+				e := use.Edge
+				if e == nil || !slices.Contains(e.Faces, m.Source[g]) {
+					continue
+				}
+				if !e.CurveBounded || e.CurveBound != 0 {
+					return false
+				}
+				switch c := e.Curve.(type) {
+				case surfacegeom.Circle3:
+					held = plane.HoldsCircle(c.Center, c.Axis)
+				case surfacegeom.Arc3:
+					held = plane.HoldsCircle(c.Center, c.Axis)
+				default:
+					return false
+				}
+				if !held {
+					return false
+				}
+			}
+		}
+		return held
+	}
 }
