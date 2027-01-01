@@ -1,5 +1,6 @@
-// Package cavityrecord cuts a straight-walled prism that lies strictly inside a turned solid, a ring torus or a ball,
-// and keeps both records: the body is that solid with a closed cavity (agent-docs/prism-boolean-design.md Part N).
+// Package cavityrecord cuts a solid that lies strictly inside another and keeps both records: the body is the outer
+// solid with a closed cavity. The pairs are a straight-walled prism inside a turned solid, a ring torus or a ball, and a
+// ring torus inside a cylinder (agent-docs/prism-boolean-design.md Part N).
 package cavityrecord
 
 import (
@@ -16,7 +17,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
-	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
@@ -56,28 +56,31 @@ func (p Payload) Bodies(ctx context.Context, env topo.Env, shown bool) ([]*topo.
 // reach of the mesh, which can then open the cavity through it and drop a face this record has.
 const wallChords = 64
 
-// Cut takes b from a where b is proven inside the ring torus or ball a, clear of its wall. ok is false for any other
-// pair.
-// chordOf gives the chord of the mesh Boolean of the two.
-func Cut(ctx context.Context, env topo.Env, a, b *topo.Body, chordOf func() (float64, error)) (*topo.Body, bool, error) {
+// Cut takes b from a where b is proven inside a, clear of its wall: a prism inside a ring torus or ball, or a ring torus
+// inside a cylinder. ok is false for any other pair.
+// chordOf gives the chord the mesh Boolean of the two asks of a, or of b.
+func Cut(ctx context.Context, env topo.Env, a, b *topo.Body,
+	chordOf func(ofB bool) (float64, error)) (*topo.Body, bool, error) {
 	for _, body := range []*topo.Body{a, b} {
 		if body.Kind != topo.BodySolid || !body.Solid || body.Wide != nil || body.LateWide != nil ||
 			len(body.UnrunChecks()) != 0 {
 			return nil, false, nil
 		}
 	}
-	rp, turned := a.Payload.(revolveplan.Payload)
-	pp, prism := b.Payload.(prismrecord.Payload)
-	if !turned || !prism {
-		return nil, false, nil
-	}
-	gap, ok := clearance(rp, pp)
+	gap, ok := proven(a.Payload, b.Payload)
 	if !ok {
 		return nil, false, ctx.Err()
 	}
-	chord, err := chordOf()
-	if err != nil || !(gap > wallChords*chord) {
-		return nil, false, ctx.Err() // the mesh route answers or states the refusal
+	// The clearance must span the turned operand's chords, and the cylinder's too where that is the outer solid.
+	_, cylinder := a.Payload.(prismrecord.Payload)
+	for _, ofB := range []bool{false, true} {
+		if ofB && !cylinder {
+			break
+		}
+		chord, err := chordOf(ofB)
+		if err != nil || !(gap > wallChords*chord) {
+			return nil, false, ctx.Err() // the mesh route answers or states the refusal
+		}
 	}
 	outer, ok1 := apartrecord.PartOf(ctx, a)
 	void, ok2 := apartrecord.PartOf(ctx, b)
@@ -98,12 +101,8 @@ func build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 		return nil, err
 	}
 	outer, void := parts[0], parts[1]
-	rp, turned := outer.Payload.(revolveplan.Payload)
-	pp, prism := void.Payload.(prismrecord.Payload)
-	ok := turned && prism
-	if ok {
-		p.Clearance, ok = clearance(rp, pp)
-	}
+	clearance, ok := proven(outer.Payload, void.Payload)
+	p.Clearance = clearance
 	if !ok || len(outer.Lumps) != 1 || len(void.Lumps) != 1 || len(void.Lumps[0].Shells) != 1 {
 		return nil, fmt.Errorf("%w: the cavity is not proven inside the body under this placement", decaderr.ErrUnsupported)
 	}
@@ -127,8 +126,16 @@ func build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	for _, face := range topobuild.Faces(body) {
 		face.Body = body
 	}
+	volume, centroid := body.Volume, body.Centroid
 	if err := revolvebore.Subtract(body, void); err != nil {
 		return nil, err
+	}
+	if _, cylinder := outer.Payload.(prismrecord.Payload); cylinder {
+		at, err := restCentroid(volume, centroid, void)
+		if err != nil {
+			return nil, err
+		}
+		body.Centroid = at
 	}
 	if p.Xform != r3.Identity() {
 		if err := centre(ctx, env, body, p); err != nil {
@@ -178,4 +185,55 @@ func centre(ctx context.Context, env topo.Env, body *topo.Body, p Payload) error
 	body.Centroid = measurement.VecMeasurement{Value: r3.Vec{X: value[0], Y: value[1], Z: value[2]},
 		Bound: units.Millimeters(bound), Exactness: measurement.ExactnessOf(bound)}
 	return topobuild.ValidateAnalyticMeasurements(body)
+}
+
+// restCentroid is the centroid of a solid of the given volume and centroid less void, which it holds. It is read in
+// rationals and bounded by a distance: the float sums of revolvebore.Subtract state a wider bound than the mesh Boolean
+// of a cylinder and a torus does. With k = vv/(v-vv), the centroid is c + k(c - cv).
+func restCentroid(volume measurement.Measurement, centroid measurement.VecMeasurement,
+	void *topo.Body) (measurement.VecMeasurement, error) {
+	var none measurement.VecMeasurement
+	at, ok1 := massmoment.ExactVec(centroid.Value)
+	of, ok2 := massmoment.ExactVec(void.Centroid.Value)
+	exact := func(x float64) *big.Rat { return new(big.Rat).SetFloat64(x) }
+	v, vb := exact(volume.Value.Base()), exact(volume.Bound.Base())
+	w, wb := exact(void.Volume.Value.Base()), exact(void.Volume.Bound.Base())
+	atBound, ofBound := exact(centroid.Bound.Base()), exact(void.Centroid.Bound.Base())
+	if !ok1 || !ok2 || v == nil || vb == nil || w == nil || wb == nil || atBound == nil || ofBound == nil {
+		return none, fmt.Errorf("%w: result centroid is not finite", decaderr.ErrNotFinite)
+	}
+	rest := new(big.Rat).Sub(v, w)
+	slop := new(big.Rat).Add(vb, wb)
+	least := new(big.Rat).Sub(rest, slop)
+	low := new(big.Rat).Sub(w, wb)
+	if least.Sign() <= 0 || low.Sign() < 0 {
+		return none, fmt.Errorf("%w: result volume is not proven positive", decaderr.ErrUnsupported)
+	}
+	k := new(big.Rat).Quo(w, rest)
+	most := new(big.Rat).Quo(new(big.Rat).Add(w, wb), least)
+	fewest := new(big.Rat).Quo(low, new(big.Rat).Add(rest, slop))
+	off := new(big.Rat).Sub(most, k)
+	if other := new(big.Rat).Sub(k, fewest); other.Cmp(off) > 0 {
+		off = other
+	}
+	var value [3]float64
+	square := new(big.Rat)
+	for i := range value {
+		apart := new(big.Rat).Sub(at[i], of[i])
+		exactly := new(big.Rat).Add(at[i], new(big.Rat).Mul(k, apart))
+		value[i], _ = exactly.Float64()
+		// |dc| (1+K) + |dcv| K + |dk| |c - cv|, and the rounding of the value.
+		bound := new(big.Rat).Mul(atBound, new(big.Rat).Add(big.NewRat(1, 1), most))
+		bound.Add(bound, new(big.Rat).Mul(ofBound, most))
+		reach := new(big.Rat).Add(new(big.Rat).Abs(apart), new(big.Rat).Add(atBound, ofBound))
+		bound.Add(bound, new(big.Rat).Mul(off, reach))
+		bound.Add(bound, new(big.Rat).Abs(new(big.Rat).Sub(exactly, exact(value[i]))))
+		square.Add(square, bound.Mul(bound, bound))
+	}
+	bound := proofbound.RatSqrtUp(square)
+	if proofbound.IsNonFinite(bound) {
+		return none, fmt.Errorf("%w: result centroid has no finite bound", decaderr.ErrUnsupported)
+	}
+	return measurement.VecMeasurement{Value: r3.Vec{X: value[0], Y: value[1], Z: value[2]},
+		Bound: units.Millimeters(bound), Exactness: measurement.ExactnessOf(bound)}, nil
 }

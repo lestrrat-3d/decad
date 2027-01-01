@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/brepbandmesh"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -414,6 +415,13 @@ func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Bo
 		if !ok {
 			var err error
 			if out, err = booleanBodyWith(ctx, op, shapes[0], shapes[1], ref, cfg); err != nil {
+				return nil, err
+			}
+		}
+		// The public Cut reads a tool proven inside its target from the two of them (containedCutQuantities). A cavity
+		// record is such a pair, so its recipe reads it too: without it every later operation states the mesh's volume.
+		if _, cavity := ownNode(b).ReadPayload().(cavityrecord.Payload); cavity {
+			if err := containedCutQuantities(ctx, out, shapes[0], shapes[1]); err != nil {
 				return nil, err
 			}
 		}

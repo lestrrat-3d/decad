@@ -59,13 +59,24 @@ func compositeOf(payload topo.Payload) (massmoment.Composite, bool) {
 		return apartOf(p)
 	case cavityrecord.Payload:
 		a, b := p.Parts()
-		outer, turned := a.Record.(revolveplan.Payload)
-		void, prism := b.Record.(prismrecord.Payload)
-		if !turned || !prism {
+		switch outer := a.Record.(type) {
+		case revolveplan.Payload:
+			void, ok := b.Record.(prismrecord.Payload)
+			if !ok {
+				return c, false
+			}
+			c.Revolves = []massmoment.RevolveRecord{outer.MassRecord()}
+			c.PrismHoles = []massmoment.PrismRecord{void.MassRecord()}
+		case prismrecord.Payload:
+			void, ok := b.Record.(revolveplan.Payload)
+			if !ok {
+				return c, false
+			}
+			c.Prisms = []massmoment.PrismRecord{outer.MassRecord()}
+			c.RevolveHoles = []massmoment.RevolveRecord{void.MassRecord()}
+		default:
 			return c, false
 		}
-		c.Revolves = []massmoment.RevolveRecord{outer.MassRecord()}
-		c.PrismHoles = []massmoment.PrismRecord{void.MassRecord()}
 	default:
 		return c, false
 	}

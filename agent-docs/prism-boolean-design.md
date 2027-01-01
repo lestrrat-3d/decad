@@ -10246,13 +10246,15 @@ reads it. Where `Tessellate` or a later operation meets that section's clearance
 instead.
 
 
-## Part N. Closed cavity in a turned solid
+## Part N. Closed cavity
 
-A `Cut` of a ring torus or a ball by a prism that lies strictly inside it keeps both records
-(`internal/cavityrecord`): the turned solid's face, and the prism's faces turned inward as a void shell. Volume and
-centroid are the turned solid's less the prism's, and the area is the sum of both. The turned solid is a Revolve
-through exactly one turn about an axis along a plane axis; a sweep that does not denote one turn is not admitted. A ring torus turns one whole circle. A ball turns a half disc: one whole arc and one whole line,
-with the arc's centre and ends on the axis.
+A `Cut` of one solid by another that lies strictly inside it keeps both records (`internal/cavityrecord`): the outer
+solid's faces, and the inner solid's faces turned inward as a void shell. Volume and centroid are the outer solid's
+less the inner's, and the area is the sum of both. The pairs are a ring torus or a ball holding a prism, and a cylinder
+(a prism whose section is one whole circle) holding a ring torus. The turned solid is a Revolve
+through exactly one turn about an axis along a plane axis; a sweep that does not denote one turn is not admitted. A
+ring torus turns one whole circle. A ball turns a half disc: one whole arc and one whole line, with the arc's centre
+and ends on the axis.
 
 **Admission.** Neither record holds a displacement. A tool these do not prove inside takes the mesh, and a placement
 proves it again. All coordinates are read as exact rationals through both placed frames.
@@ -10267,9 +10269,18 @@ proves it again. All coordinates are read as exact rationals through both placed
   its distance from the farther level, every point of the prism is within sqrt((d + R)^2 + h^2) of the centre. The
   clearance is the ball's radius, less its frame's stretch, less that reach plus the prism frame's stretch.
 
-The clearance must also exceed 64 times the chord the mesh Boolean of the pair asks of the turned solid. Under a
-thinner wall that mesh can open the cavity to the outside and drop a face, so the record's faces could not be read from
-it. Such a pair takes the mesh route.
+- A cylinder admits a ring torus whose axis is exactly parallel to the cylinder's normal. The torus's centre is mapped
+  into the cylinder's plane coordinates. With d its distance in the plane from the circle's centre, every point of the
+  torus is within d + major + minor of that centre and within the minor radius of the centre's level. The clearance is
+  the least of the circle's radius less that reach and the two level distances less the minor radius, less a charge for
+  both frames' stretch. A tilted torus takes the mesh.
+
+The centroid of a cylinder's cavity is read in rationals and bounded by a distance, which is no wider than the mesh
+Boolean's bound.
+
+The clearance must also exceed 64 times the chord the mesh Boolean of the pair asks of the turned solid, and that of
+the cylinder where it is the outer solid. Under a thinner wall that mesh can open the cavity to the outside and drop a
+face, so the record's faces could not be read from it. Such a pair takes the mesh route.
 
 **Mesh.** The record has no mesh of its own. Every tessellation, export and mesh-based point reading builds the kept
 mesh Boolean result on first use and reads it with the record's faces, so triangles, bounds and refusals are that

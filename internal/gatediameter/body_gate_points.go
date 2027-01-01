@@ -389,8 +389,15 @@ func BodyGatePoints(ctx context.Context, budget *proofbound.WorkBudget, body *to
 		return vertexGatePoints(budget, body, 0)
 	case cavityrecord.Payload:
 		outer, _ := pl.Parts()
-		if rp, ok := outer.Record.(revolveplan.Payload); ok {
-			if g, ok, err := keptPoints(budget, body, revolvePoints(budget, rp)); err != nil || ok {
+		var points func() (topo.SizePoints, bool, error)
+		switch solid := outer.Record.(type) {
+		case revolveplan.Payload:
+			points = revolvePoints(budget, solid)
+		case prismrecord.Payload:
+			points = prismPoints(budget, solid, nil)
+		}
+		if points != nil {
+			if g, ok, err := keptPoints(budget, body, points); err != nil || ok {
 				return g, ok, err
 			}
 		}

@@ -2,6 +2,7 @@ package pointquery
 
 import (
 	"context"
+	"errors"
 	"math/big"
 	"sync/atomic"
 
@@ -139,17 +140,27 @@ func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo
 // readCavity reads the outer solid less the cavity's, as a prism with one turned hole is read.
 func readCavity(budget *proofbound.WorkBudget, p cavityrecord.Payload) (reading, error) {
 	outer, void := p.Parts()
-	rp, turned := outer.Record.(revolveplan.Payload)
-	pp, prism := void.Record.(prismrecord.Payload)
-	if !turned || !prism {
+	var base, hole reading
+	var err, holeErr error
+	switch solid := outer.Record.(type) {
+	case revolveplan.Payload:
+		tool, ok := void.Record.(prismrecord.Payload)
+		if !ok {
+			return unread{}, nil
+		}
+		base, err = readRevolve(budget, solid)
+		hole, holeErr = readPrism(budget, tool)
+	case prismrecord.Payload:
+		tool, ok := void.Record.(revolveplan.Payload)
+		if !ok {
+			return unread{}, nil
+		}
+		base, err = readPrism(budget, solid)
+		hole, holeErr = readRevolve(budget, tool)
+	default:
 		return unread{}, nil
 	}
-	base, err := readRevolve(budget, rp)
-	if err != nil {
-		return nil, err
-	}
-	hole, err := readPrism(budget, pp)
-	if err != nil {
+	if err := errors.Join(err, holeErr); err != nil {
 		return nil, err
 	}
 	return &insetReading{base: base, holes: []reading{hole}}, nil
