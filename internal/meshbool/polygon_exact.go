@@ -313,21 +313,32 @@ func Cross2xSign(a, b, c Xp2) int {
 	return cross2xSign(a, b, c, nil)
 }
 
+// floatCrossSign is the sign of cross2xSign's determinant where the float
+// cache alone proves it, and 0 where only the exact path can tell.
+func floatCrossSign(a, b, c Xp2) int {
+	if !a.FloatFinite || !b.FloatFinite || !c.FloatFinite {
+		return 0
+	}
+	au, av, bu, bv, cu, cv := a.Fu, a.Fv, b.Fu, b.Fv, c.Fu, c.Fv
+	det := (bu-au)*(cv-av) - (bv-av)*(cu-au)
+	scale := (proof.Abs(bu)+proof.Abs(au))*(proof.Abs(cv)+proof.Abs(av)) +
+		(proof.Abs(bv)+proof.Abs(av))*(proof.Abs(cu)+proof.Abs(au))
+	err := 1e-12 * scale
+	if det == det && det <= math.MaxFloat64 && det >= -math.MaxFloat64 && err <= math.MaxFloat64 && err > 0 {
+		if det > err {
+			return 1
+		}
+		if det < -err {
+			return -1
+		}
+	}
+	return 0
+}
+
 func cross2xSign(a, b, c Xp2, reuse **earCrossScratch) int {
 	au, av, bu, bv, cu, cv := a.Fu, a.Fv, b.Fu, b.Fv, c.Fu, c.Fv
-	if a.FloatFinite && b.FloatFinite && c.FloatFinite {
-		det := (bu-au)*(cv-av) - (bv-av)*(cu-au)
-		scale := (proof.Abs(bu)+proof.Abs(au))*(proof.Abs(cv)+proof.Abs(av)) +
-			(proof.Abs(bv)+proof.Abs(av))*(proof.Abs(cu)+proof.Abs(au))
-		err := 1e-12 * scale
-		if det == det && det <= math.MaxFloat64 && det >= -math.MaxFloat64 && err <= math.MaxFloat64 && err > 0 {
-			if det > err {
-				return 1
-			}
-			if det < -err {
-				return -1
-			}
-		}
+	if s := floatCrossSign(a, b, c); s != 0 {
+		return s
 	}
 	if a.Hu != nil && b.Hu != nil && c.Hu != nil {
 		// Every field the exact path reads must be set on all three points,
@@ -392,13 +403,26 @@ func PointInTriX(p, a, b, c Xp2) bool {
 }
 
 func pointInTriX(p, a, b, c Xp2, reuse **earCrossScratch) bool {
-	d1 := cross2xSign(a, b, p, reuse)
-	d2 := cross2xSign(b, c, p, reuse)
-	// Opposite strict signs exclude the point regardless of the third edge.
+	// Opposite strict signs on two edges exclude the point whatever the third
+	// says, so the signs the floats prove are read first. A point on an edge's
+	// line, as on a straight cut, then needs no exact arithmetic when the other
+	// two edges already disagree.
+	d1, d2, d3 := floatCrossSign(a, b, p), floatCrossSign(b, c, p), floatCrossSign(c, a, p)
+	if d1*d2 < 0 || d2*d3 < 0 || d3*d1 < 0 {
+		return false
+	}
+	if d1 == 0 {
+		d1 = cross2xSign(a, b, p, reuse)
+	}
+	if d2 == 0 {
+		d2 = cross2xSign(b, c, p, reuse)
+	}
 	if d1*d2 < 0 {
 		return false
 	}
-	d3 := cross2xSign(c, a, p, reuse)
+	if d3 == 0 {
+		d3 = cross2xSign(c, a, p, reuse)
+	}
 	hasNeg := d1 < 0 || d2 < 0 || d3 < 0
 	hasPos := d1 > 0 || d2 > 0 || d3 > 0
 	return !hasNeg || !hasPos

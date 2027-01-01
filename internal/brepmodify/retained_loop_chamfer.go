@@ -1205,6 +1205,8 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	if m.rims.Place = place; place > 0 {
 		m.bound = proofbound.AbsSumUpper(sagitta, departure, place)
 	}
+	// A plain loop of lines takes no chords either, where its edges prove a smaller bound than the sagitta.
+	straight := !arcs && len(l.eaten) == 0 && !l.slanted()
 	n := len(rings[0])
 	add := func(p pt2, h float64) int {
 		m.verts = append(m.verts, l.to3(p, h))
@@ -1352,6 +1354,11 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	}
 	m.rims.part(-1, len(m.tris))
 	m.rims.flat(true, len(m.tris))
+	if straight {
+		if bound, ok := l.straightBound(m.verts, d, over); ok && bound < m.bound {
+			m.bound = bound
+		}
+	}
 	return m, nil
 }
 
