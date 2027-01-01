@@ -10,6 +10,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -362,6 +363,12 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		return nil, capErr
 	}
 	mesh.Triangles, mesh.Source = topology.Triangles, topology.Sources
+	// The replayed rectangle has no three corners on one line.
+	if !sheet && replay == nil {
+		if err := flipCollapsedCaps(ctx, mesh, capStart, capEnd); err != nil {
+			return nil, err
+		}
+	}
 	if replay != nil {
 		if len(mesh.Triangles) != 12 || len(mesh.Source) != 12 || len(mesh.Vertices) != 8 {
 			return nil, fmt.Errorf("%w: bounded rectangle produced unexpected mesh dimensions", decaderr.ErrUnsupported)
@@ -540,4 +547,27 @@ func setPlanarFacetBounds(mesh *topo.Mesh, trim, axial map[*topo.Face]float64, s
 		return
 	}
 	mesh.SetPlanarRecord(tessellation.PlanarFacetRecord(mesh.Vertices, mesh.Triangles, mesh.Source, tessellation.OnPlane, trim, axial, store, section))
+}
+
+// flipCollapsedCaps swaps the diagonal beside each cap facet whose stored
+// corners lie on one line (meshbool.FlipCollapsed). Each end is read at its own
+// stored vertices, and every facet keeps its place and its source face.
+func flipCollapsedCaps(ctx context.Context, mesh *topo.Mesh, capStart, capEnd *topo.Face) error {
+	var at []int
+	var tris [][3]int
+	for _, end := range []*topo.Face{capStart, capEnd} {
+		at, tris = at[:0], tris[:0]
+		for i, face := range mesh.Source {
+			if face == end {
+				at, tris = append(at, i), append(tris, mesh.Triangles[i])
+			}
+		}
+		if err := meshbool.FlipCollapsed(ctx, mesh.Vertices, tris); err != nil {
+			return err
+		}
+		for k, i := range at {
+			mesh.Triangles[i] = tris[k]
+		}
+	}
+	return nil
 }
