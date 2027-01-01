@@ -4640,10 +4640,21 @@ condition does not follow: a zero-area spike out along the axis and back
 adds two axis lines whose ends pair with each other, and without the
 condition the last axis line read would set the span.
 
-The prisms use the same frame vectors as the plane in permuted order and
-state the same set in the frame's coordinates, so no lift differs and the
-view carries no displacement. A tube (a meridian off the axis), any arc or
-slanted meridian line and a staircase whose rims overhang have no view.
+The prisms use the same frame vectors as the plane in permuted order, and the
+view records no displacement. A prism reads the plane's held normal
+(`massmoment.PrismRotation`), and the Revolve turns through the exact cross
+product of the plane's held axes (`massmoment.RevolveRotation`). On a plane
+turned in itself the two can differ: with `U = (0.6, 0.8, 0)` and
+`V = (−0.8, 0.6, 0)` the prisms differ from the Revolve by about `4e-16` mm at
+radius 10 mm. No bound charges this difference. A probe on that plane found no
+wrong answer: a shaft of radius 10 mm and length 40 mm, uncut and with one flat
+`Cut` at height 7 mm, read for volume, body and face areas, centroid, bounding
+box, vertex positions, distance and closest point at three points, and
+clearance to a box below it. The probe does not prove the view sound on such
+planes.
+
+A tube (a meridian off the axis), any arc or slanted meridian line and a
+staircase whose rims overhang have no view.
 
 Beside B1–B8 and the crossing reach's own conditions, the view's `Cut`
 misses unless every straight tool wall across the shaft's axis lies at a
