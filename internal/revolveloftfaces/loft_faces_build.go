@@ -110,9 +110,11 @@ func BuildLoftFaces(ctx context.Context, env topo.Env, sections []LoftFacesSecti
 
 // readRuled gives body the volume and centroid of the solid with the bilinear
 // patch on each wall cell in place of its two triangles. The change is exact
-// (proofbound.CellTwistVolume), and ruled.unruled bounds what that solid and the true
-// one disagree on. It also gives body the area of its whole mesh within ruled.area. Each reading is taken only where it is inside or tighter than the one
-// body states already, and a work limit leaves that one. Only cancellation is an error.
+// (proofbound.CellTwistVolume), and ruled.unruled bounds what that solid and the
+// true one disagree on. Each is taken only where it lies inside what body states
+// already. body also takes the area of its whole mesh within ruled.area, where
+// that is tighter. A work limit leaves what body states. Only cancellation is an
+// error.
 func readRuled(ctx context.Context, body *topo.Body, sections []BoundsSection, mesh facetedrecord.Payload, ruled ruledGap) error {
 	n := len(sections[0].Ring)
 	volume, moment := new(big.Rat), proofbound.RatV3{new(big.Rat), new(big.Rat), new(big.Rat)}
