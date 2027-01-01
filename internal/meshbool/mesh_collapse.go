@@ -428,10 +428,19 @@ func needleAllow(verts []r3.Vec, corners map[int]struct{}) []float64 {
 // side's ends and reads a face with no area.
 const unwritableSide = 1e-10
 
-// unwritableHosts is needleHosts that also joins the corners of each side under unwritableSide that those welds leave
-// apart. It is nil where the mesh has no such side.
+// unwritableUlps is how many float steps of the mesh's largest coordinate a side under unwritableSide may be long and
+// still count as rounding. A longer one is a step the caller modelled, and stays.
+const unwritableUlps = 64
+
+// unwritableHosts is needleHosts that also joins the corners of each side that those welds leave apart and that is no
+// longer than both unwritableSide and unwritableUlps steps. It is nil where the mesh has no such side.
 func unwritableHosts(ctx context.Context, verts []r3.Vec, tris [][3]int) ([]int, error) {
-	short := func(a, b int) bool { return verts[b].Sub(verts[a]).Len() < unwritableSide }
+	scale := 0.0
+	for _, v := range verts {
+		scale = max(scale, largestCoord(v))
+	}
+	limit := min(unwritableSide, unwritableUlps*proofbound.UlpOf(scale))
+	short := func(a, b int) bool { return verts[b].Sub(verts[a]).Len() <= limit }
 	if !slices.ContainsFunc(tris, func(t [3]int) bool { return short(t[0], t[1]) || short(t[1], t[2]) || short(t[2], t[0]) }) {
 		return nil, nil
 	}
@@ -453,7 +462,7 @@ func unwritableHosts(ctx context.Context, verts []r3.Vec, tris [][3]int) ([]int,
 		return nil, nil
 	}
 	for v := range left {
-		allow[v] = 2 * unwritableSide
+		allow[v] = max(allow[v], 2*limit)
 	}
 	hosts, _, err := movingHosts(ctx, verts, tris, allow)
 	return hosts, err

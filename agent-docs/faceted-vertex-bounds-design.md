@@ -976,8 +976,10 @@ before the weld, so it holds no vertex the cutter placed and its vertices
 weld at zero (`agent-docs/coplanar-contact-design.md` §7).
 
 A Boolean of two operands (`StitchOptions.WeldUnwritable`) also tries one more weld first: the corners of each side
-shorter than 1e-10 mm that the rounding's own welds leave apart become one, because a STEP reader reads no face on such
-a side (chords of two equal round corners cross at points that near). The moved corner's `weld(v)` measures the move.
+that the rounding's own welds leave apart become one, where the side is no longer than 1e-10 mm and no longer than 64
+float steps of the mesh's largest coordinate. A STEP reader reads no face on such a side (chords of two equal round
+corners cross at points that near). A longer side is geometry the caller modelled, such as a step of 2^-40 mm between
+two faces, and stays. The moved corner's `weld(v)` measures the move.
 Where that weld opens the boundary, pinches it, removes a component, drops an uncovered facet or folds the mesh, the
 rounding runs as it does without it.
 

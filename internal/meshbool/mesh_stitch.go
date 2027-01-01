@@ -145,8 +145,8 @@ type StitchOptions struct {
 	inject error
 	// Lower asks for StitchedMesh.LowerBound.
 	Lower bool
-	// WeldUnwritable tries one more weld first, of the sides under unwritableSide
-	// (agent-docs/faceted-vertex-bounds-design.md §3.4).
+	// WeldUnwritable tries one more weld first, of the rounding-sized sides under
+	// unwritableSide (agent-docs/faceted-vertex-bounds-design.md §3.4).
 	WeldUnwritable bool
 }
 
