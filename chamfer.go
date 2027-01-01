@@ -147,8 +147,9 @@ import (
 //
 // All twelve straight edges of an exact axis-aligned box take
 // agent-docs/modify-design.md Part G §4.3b's simultaneous chamfer, with or
-// without circular bores through the box along one of its axes: the three
-// bevels at a corner meet in one point, and each bore stays as it was. A
+// without circular bores through the box along one of its axes: a flat
+// triangle cuts off each corner, through the three points where the chamfer
+// lines of the box faces meet, and each bore stays as it was. A
 // selection that holds those twelve edges beside others, such as every edge of
 // a box with holes and pockets, takes §4.3d: the box's bevels are the same,
 // and the other edges take the bevels they take alone. Other partial cap selections outside §8.3.2 and
@@ -195,7 +196,8 @@ import (
 // turn, line-line miters or exact tangent joins; a band with a cone at a
 // reflex corner is export-only and ErrUnsupported as an operand. Several convex edges of a solid every face of
 // which squares to a world axis, which share corners and so have no route of their own, are the solid less the wedge
-// of each edge, or with concave edges the solid plus it (agent-docs/orthogonal-design.md B17, B18), a faceted result
+// of each edge, or with concave edges the solid plus it, each corner of three edges cut or filled to the flat triangle
+// (agent-docs/orthogonal-design.md B17, B18), a faceted result
 // with a bound. The solid is a mesh result or an exact brep or stacked Boolean result. A clearance
 // pair its boxes do not decide reads Suspect. A selection that is part of a loop, mixes loops with lone edges or
 // holds two loops sharing an edge is SL1, a face beside a loop that is curved,

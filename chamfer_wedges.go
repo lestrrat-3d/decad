@@ -41,10 +41,11 @@ func (w wedge) flushEnds() int {
 
 // chamferByWedges chamfers edges of the axis-square solid b by d (agent-docs/orthogonal-design.md B17):
 // the chamfer of a convex edge removes the triangular wedge between the two faces and the plane that cuts d along each,
-// so the result is b less the union of those wedges, which at a corner where two or more selected edges meet is the
-// solid within every chamfer plane, as a CAD chamfer of several edges is. Each wedge is cut by a prism a little longer
-// than the edge and a little taller than the wedge, so that no face of the tool lies in a face of the solid, one Cut
-// after another. handled is false, with no error, when the route does not apply: a receiver that is neither an axis-square
+// so the result is b less the union of those wedges. Where three selected edges meet, it also removes what lies
+// before the flat triangle through the points at which the chamfer lines of each two of them meet, as a CAD chamfer of
+// those edges does. Each wedge is cut by a prism a little longer than the edge and a little taller than the wedge, and
+// each corner by a four-faced tool (cornerTool), so that no face of a tool but its chamfer plane lies in a face of the
+// solid, one Cut after another. handled is false, with no error, when the route does not apply: a receiver that is neither an axis-square
 // mesh solid nor an exact Boolean result of one, an edge that is not a convex edge square to the axes between two such faces, or an edge
 // whose neighbourhood holds material beyond the wedge, where a longer tool would cut more than the wedge, and the
 // caller keeps its refusal.
@@ -72,11 +73,32 @@ func chamferByWedges(ctx context.Context, d *Document, b *Body, edges []*Edge, d
 	// A tool with an end flush with the solid meets it by the shifted retry, which charges each Boolean its shift,
 	// so the tools that run on into material go first, exact, and the flush ones last.
 	slices.SortStableFunc(wedges, func(x, y wedge) int { return x.flushEnds() - y.flushEnds() })
+	corners, ok := wedgeCorners(wedges, dmm)
+	if !ok {
+		return nil, false, nil
+	}
 	toolCtx, capture := privateConstructionContext(ctx)
 	var tools []*Body
 	defer func() { removeTools(ctx, tools) }()
-	for _, w := range wedges {
-		tool, err := buildWedgeTool(toolCtx, d, w, dmm)
+	// The corner tools run on into material, so they go before the first wedge whose tool ends flush.
+	flush := slices.IndexFunc(wedges, func(w wedge) bool { return w.flushEnds() != 0 })
+	if flush < 0 {
+		flush = len(wedges)
+	}
+	for k := range len(wedges) + 1 {
+		if k == flush {
+			for i, corner := range corners {
+				tool, err := cornerTool(toolCtx, d, corner, dmm, i)
+				if err != nil {
+					return nil, false, err
+				}
+				tools = append(tools, tool)
+			}
+		}
+		if k == len(wedges) {
+			break
+		}
+		tool, err := buildWedgeTool(toolCtx, d, wedges[k], dmm)
 		if err != nil {
 			return nil, false, err
 		}
@@ -87,6 +109,95 @@ func chamferByWedges(ctx context.Context, d *Document, b *Body, edges []*Edge, d
 		return nil, false, err
 	}
 	return out, true, nil
+}
+
+// wedgeCorner is a point where three selected edges meet, with the unit directions of the three edges from it.
+type wedgeCorner struct {
+	at   r3.Vec
+	dirs [3]r3.Vec
+}
+
+// wedgeCorners lists the points where three selected edges meet as the edges of one octant: each edge's two faces are
+// square to the other two edges, behind them at a convex corner and before them at a concave one. ok is false where
+// such a corner has an edge shorter than d, or a tool that stops at it: the corner's tool would reach past what the
+// wedges' fit checks read.
+func wedgeCorners(wedges []wedge, d float64) ([]wedgeCorner, bool) {
+	type end struct {
+		w         wedge
+		dir       r3.Vec
+		extension float64
+	}
+	var points []r3.Vec
+	ends := map[r3.Vec][]end{}
+	for _, w := range wedges {
+		along := w.b.Sub(w.a)
+		axis, sign, ok := unitAxis(along.Scale(1 / along.Len()))
+		if !ok {
+			return nil, false
+		}
+		for k, p := range []r3.Vec{w.a, w.b} {
+			if _, seen := ends[p]; !seen {
+				points = append(points, p)
+			}
+			e := end{w: w, dir: unitVec(axis, sign), extension: w.e0}
+			if k == 1 {
+				e.dir, e.extension = unitVec(axis, -sign), w.e1
+			}
+			ends[p] = append(ends[p], e)
+		}
+	}
+	var out []wedgeCorner
+	for _, p := range points {
+		at := ends[p]
+		if len(at) != 3 {
+			continue
+		}
+		octant := true
+		for i, e := range at {
+			s := -1.0
+			if e.w.concave {
+				s = 1
+			}
+			b, c := at[(i+1)%3].dir.Scale(s), at[(i+2)%3].dir.Scale(s)
+			octant = octant && (e.w.n1 == b && e.w.n2 == c || e.w.n1 == c && e.w.n2 == b)
+		}
+		if !octant {
+			continue
+		}
+		for _, e := range at {
+			if e.extension == 0 || !(e.w.b.Sub(e.w.a).Len() >= d) {
+				return nil, false
+			}
+		}
+		out = append(out, wedgeCorner{at: p, dirs: [3]r3.Vec{at[0].dir, at[1].dir, at[2].dir}})
+	}
+	return out, true
+}
+
+// cornerTool builds the k-th corner's tool: four triangles whose first face is the plane through the three points d
+// along two edges from the corner. In distances along the three edges, that face's corners are (d+t, d+t, −2t) and its
+// turns, and the fourth point is (d−t)/2 along each. The other three faces then lie inside the three wedges, and the
+// whole tool inside what the wedges' fit checks read, since t is at most d/4 and every margin at least d/2. t differs
+// from one corner to the next, so that no two tools share a plane.
+func cornerTool(ctx context.Context, d *Document, c wedgeCorner, dmm float64, k int) (*Body, error) {
+	t := dmm * (0.25 - float64(k)/256)
+	at := func(s0, s1, s2 float64) r3.Vec {
+		return c.at.Add(c.dirs[0].Scale(s0)).Add(c.dirs[1].Scale(s1)).Add(c.dirs[2].Scale(s2))
+	}
+	far, near, apex := dmm+t, -2*t, (dmm-t)/2
+	verts := []r3.Vec{at(near, far, far), at(far, near, far), at(far, far, near), at(apex, apex, apex)}
+	tris := [][3]int{{0, 1, 2}, {0, 3, 1}, {1, 3, 2}, {2, 3, 0}}
+	// The faces wind outward where the apex is behind the first one.
+	if verts[1].Sub(verts[0]).Cross(verts[2].Sub(verts[0])).Dot(verts[3].Sub(verts[0])) > 0 {
+		for i := range tris {
+			tris[i][1], tris[i][2] = tris[i][2], tris[i][1]
+		}
+	}
+	mesh, err := newOwnedMeshBody(ctx, verts, tris)
+	if err != nil {
+		return nil, err
+	}
+	return solidFromMeshBody(ctx, d, mesh)
 }
 
 // wedgeReceiver returns the axis-square mesh the wedge checks read: the held mesh of a faceted solid, or the mesh of an
