@@ -73,14 +73,7 @@ func (k *planarKernel) crossings() error {
 					continue
 				}
 			}
-			coplanar := true
-			for _, v := range k.a.s.Tris[ta] {
-				if crossingPlaneSign(k.b, tb, k.a, v) != 0 {
-					coplanar = false
-					break
-				}
-			}
-			if !coplanar {
+			if !facetsCoplanar(k.a, ta, k.b, tb) {
 				continue
 			}
 			// Most coplanar pairs do not overlap, so the exact product of the
