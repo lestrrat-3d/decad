@@ -24,6 +24,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/chamferarea"
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/crossbore"
+	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/facemerge"
@@ -251,6 +252,10 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		a, b = left, right
 		body, ok, err = enclosingUnion(ctx, env, a, b, hooks)
 	}
+	if err == nil && !ok && op == meshbool.OpCut {
+		a, b = left, right
+		body, ok, err = cupStackCut(ctx, env, a.Payload, b.Payload, hooks)
+	}
 	if err != nil || !ok || body == nil {
 		return body, ok, err
 	}
@@ -263,6 +268,33 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	if err := prismboolean.RememberSources(ctx, op, body, []*topo.Body{a, b}); err != nil {
 		return nil, false, err
 	}
+	return body, true, nil
+}
+
+// cupStackCut is class B for a one-cap shell read as the stack it is built of (prismboolean.CupStack), as for a hole
+// through its side wall (agent-docs/prism-boolean-design.md Part G §3 "A one-cap shell as its stack"). It runs after every
+// other route and keeps the mesh Boolean's result for the operations that cannot read the record. Whatever it does not
+// build, a refusal included, takes the mesh path; only cancellation is an error.
+func cupStackCut(ctx context.Context, env topo.Env, a, b topo.Payload, hooks Hooks) (*topo.Body, bool, error) {
+	if _, cup := a.(cupwall.Payload); !cup || hooks.Ordinary || hooks.MatchingFaces || hooks.Partial == nil {
+		return nil, false, nil
+	}
+	stack, ok := prismboolean.CupStack(a).(stackedrecord.Payload)
+	if !ok {
+		return nil, false, nil
+	}
+	payload, _, ok, err := classB(ctx, meshbool.OpCut, stack, b, hooks)
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	if record, brep := payload.(breprecord.Payload); !brep || record.SectionDelta() != 0 {
+		return nil, false, nil
+	}
+	body, err := prismboolean.AnalyticBody(ctx, env, payload)
+	if err != nil {
+		return nil, false, ctx.Err()
+	}
+	*hooks.Partial, *hooks.FinerMesh = true, true
 	return body, true, nil
 }
 

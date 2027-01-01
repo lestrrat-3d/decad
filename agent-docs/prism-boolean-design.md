@@ -4098,6 +4098,15 @@ Every miss and every refusal of this build is silent, and the pair takes the mes
 ordinary mesh recipe, so a later operation that cannot read the record still answers ("Operations that cannot read
 the record").
 
+##### A one-cap shell as its stack
+
+A `Cut` of a one-cap shell by a tool that crosses its axis, such as a hole through a side wall, reads the shell as the
+stacked record it stores (`booleandispatch.cupStackCut`, `prismboolean.CupStack`) and builds class B over it. Only a
+shell whose offset section carries no displacement has that record. The route runs after every other route. It takes
+only a brep result with no section displacement, and it keeps the mesh result beside the record for the operations that
+refuse the record ("Operations that cannot read the record"). A miss or a refusal takes the mesh path, so the route
+adds no refusal.
+
 ##### Flush cap contact
 
 A pin whose end cap lies flat in a wall of the target (§2 B5), a blind
