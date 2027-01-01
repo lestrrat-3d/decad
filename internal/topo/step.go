@@ -325,6 +325,18 @@ func (d *Document) VisibleOutsideLocked(b *Body) bool {
 	return d.visibleToLocked(nil, b)
 }
 
+// CountVisibleLocked counts the bodies match accepts among those a caller
+// outside every step sees. The caller holds LiveMu.
+func (d *Document) CountVisibleLocked(match func(*Body) bool) int {
+	n := 0
+	for _, b := range d.LiveSet {
+		if d.visibleToLocked(nil, b) && match(b) {
+			n++
+		}
+	}
+	return n
+}
+
 func (d *Document) visibleToLocked(s *Step, b *Body) bool {
 	r := d.Run.Load()
 	if r == nil {

@@ -121,6 +121,7 @@ once and the other call returns `decad.ErrConsumed`.
 | `Container.Sketches`, `Container.Planes`, `Container.Bodies` | List a container's members in creation order. |
 | `Document.ContainerOf`, `Document.ContainerOfSketch` | Read the container of a body or a sketch. |
 | `Container.AddBody` | Places a live body in the container, taking it out of the container it was in, and changes nothing else. |
+| `Container.Remove` | Deletes an empty container: one with no child container, sketch, plane or live body. It moves no member. The root cannot be removed. |
 | `Document.VerifyContainers`, `decad.ContainerReport`, `decad.ErrContainerLayout` | Report live bodies left directly in the root and non-root containers holding no bodies beneath them. `Passed` and `Err` summarise the report. |
 | `decad.Remove(b)` | Retires a body from its document. `Do` returns only an error, refuses a nil body or a body with no document with `decad.ErrDegenerate`, and returns `decad.ErrRetiredBody` for a retired one. A canceled context returns `ctx.Err()` and removes nothing, so a cleanup `Remove` after a canceled call needs `context.WithoutCancel(ctx)`. |
 | `decad.Body` | An immutable solid or sheet. |
@@ -1140,6 +1141,8 @@ Branch on a sentinel with `errors.Is`.
 | `decad.ErrForeignBody` | A body belongs to another document. |
 | `decad.ErrCrossContainer` | One operation read bodies or sketches from different containers. |
 | `decad.ErrContainerLayout` | `ContainerReport.Err` found a body in the root or an empty container. |
+| `decad.ErrContainerNotEmpty` | `Container.Remove` named a container that still holds a member. |
+| `decad.ErrRemovedContainer` | A mutation named a container `Container.Remove` had deleted. |
 | `decad.ErrRetiredBody` | A body was already consumed by a feature. |
 | `decad.ErrConsumed` | `Do` was called on a feature command that already ran. |
 | `decad.ErrStepScope` | A call broke the rules of `decad.RunSteps`: no step ctx, another step's body, a pre-run body consumed, a call that cannot name its step, or a step ctx used after its run. |

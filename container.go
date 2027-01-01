@@ -21,14 +21,22 @@ var ErrCrossContainer = fmt.Errorf("decad: operands sit in different containers"
 // (agent-docs/container-design.md §6).
 var ErrContainerLayout = fmt.Errorf("decad: container layout is not clean")
 
+// ErrContainerNotEmpty is returned by Container.Remove for a container that
+// still holds a child container, a sketch, a plane or a live body.
+var ErrContainerNotEmpty = fmt.Errorf("decad: container is not empty")
+
+// ErrRemovedContainer is returned when a mutation names a container that
+// Container.Remove has taken out of its document.
+var ErrRemovedContainer = fmt.Errorf("decad: container has been removed")
+
 // Container is a named group inside one Document. It holds sketches, planes and
 // bodies and nests inside other containers. It is bookkeeping only: it has no
 // transform, instances nothing and changes no geometry (agent-docs/container-design.md).
 //
 // A Container belongs to one document for life. Its readers are safe to call
 // concurrently with Bodies, Remove and Verify; NewChild, ChildNamed, NewUniqueChild,
-// AddSketch, AddPlane and AddBody mutate the document and are not safe to
-// run concurrently with another mutation.
+// AddSketch, AddPlane, AddBody and Container.Remove mutate the document and are not
+// safe to run concurrently with another mutation.
 type Container struct {
 	doc      *Document
 	name     string
@@ -36,6 +44,7 @@ type Container struct {
 	children []*Container
 	sketches []*sketch.Sketch
 	planes   []*sketch.Plane
+	removed  bool // set by Remove; guarded by LiveMu
 }
 
 // containerState is a document's container tree and the placement of its
@@ -65,8 +74,7 @@ func (d *Document) Root() *Container {
 }
 
 // NewChild adds a container named name under c. The name must be non-empty and
-// unique among c's children (ErrDegenerate); a container of another document is
-// ErrForeignBody.
+// unique among c's children (ErrDegenerate); a removed c is ErrRemovedContainer.
 func (c *Container) NewChild(name string) (*Container, error) {
 	if c == nil {
 		return nil, fmt.Errorf(`%w: a nil container holds no child`, ErrDegenerate)
@@ -80,6 +88,9 @@ func (c *Container) NewChild(name string) (*Container, error) {
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
+	if err := c.requirePresentLocked(); err != nil {
+		return nil, err
+	}
 	if c.childLocked(name) != nil {
 		return nil, fmt.Errorf(`%w: container %q already has a child named %q`, ErrDegenerate, c.pathLocked(), name)
 	}
@@ -90,7 +101,7 @@ func (c *Container) NewChild(name string) (*Container, error) {
 
 // ChildNamed returns the child of c named name, adding it when c has none. Calls
 // with one name on one container return the same container. The name is checked as
-// NewChild checks it (ErrDegenerate).
+// NewChild checks it (ErrDegenerate), and a removed c is ErrRemovedContainer.
 func (c *Container) ChildNamed(name string) (*Container, error) {
 	if c == nil {
 		return nil, fmt.Errorf(`%w: a nil container holds no child`, ErrDegenerate)
@@ -104,6 +115,9 @@ func (c *Container) ChildNamed(name string) (*Container, error) {
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
+	if err := c.requirePresentLocked(); err != nil {
+		return nil, err
+	}
 	if child := c.childLocked(name); child != nil {
 		return child, nil
 	}
@@ -114,7 +128,8 @@ func (c *Container) ChildNamed(name string) (*Container, error) {
 
 // NewUniqueChild adds a container under c named name, or, when a child already has
 // that name, name followed by " 2", " 3" and so on: the first free one. The name is
-// checked as NewChild checks it (ErrDegenerate).
+// checked as NewChild checks it (ErrDegenerate), and a removed c is
+// ErrRemovedContainer.
 func (c *Container) NewUniqueChild(name string) (*Container, error) {
 	if c == nil {
 		return nil, fmt.Errorf(`%w: a nil container holds no child`, ErrDegenerate)
@@ -128,6 +143,9 @@ func (c *Container) NewUniqueChild(name string) (*Container, error) {
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
+	if err := c.requirePresentLocked(); err != nil {
+		return nil, err
+	}
 	unique := name
 	for n := 2; c.childLocked(unique) != nil; n++ {
 		unique = fmt.Sprintf("%s %d", name, n)
@@ -135,6 +153,73 @@ func (c *Container) NewUniqueChild(name string) (*Container, error) {
 	child := &Container{doc: d, name: unique, parent: c}
 	c.children = append(c.children, child)
 	return child, nil
+}
+
+// Remove takes the empty container c out of its parent, so the parent's Children
+// and Document.VerifyContainers no longer list it and its name is free for a new
+// child. An empty container holds no child container, sketch, plane or live body.
+// A retired or removed body does not count.
+//
+// A container that holds one of those is ErrContainerNotEmpty, and the message
+// says what it holds. Remove empties nothing itself: move bodies, sketches and
+// planes with AddBody, AddSketch and AddPlane, and remove child containers first.
+// A nil c, the root and a container outside the document's tree (a copy of a
+// Container value, or a child made on such a copy) are ErrDegenerate, and a
+// container already removed is ErrRemovedContainer. A refused call changes nothing.
+//
+// A removed container still answers Name, Path and Parent as it did, and its
+// member lists are empty. NewChild, ChildNamed, NewUniqueChild, AddSketch,
+// AddPlane and AddBody on it are ErrRemovedContainer.
+func (c *Container) Remove() error {
+	if c == nil {
+		return fmt.Errorf(`%w: a nil container cannot be removed`, ErrDegenerate)
+	}
+	if c.parent == nil {
+		return fmt.Errorf(`%w: the root container cannot be removed`, ErrDegenerate)
+	}
+	d := c.doc
+	d.n.LiveMu.Lock()
+	defer d.n.LiveMu.Unlock()
+	// Under LiveMu, which BeginRun takes, so no run starts before the removal.
+	if err := d.requireRunIdle("Container.Remove"); err != nil {
+		return err
+	}
+	if err := c.requirePresentLocked(); err != nil {
+		return err
+	}
+	if !c.inTreeLocked() {
+		return fmt.Errorf(`%w: %q is not in the document's container tree`, ErrDegenerate, c.pathLocked())
+	}
+	bodies := d.n.CountVisibleLocked(func(b *topo.Body) bool { return d.bodyContainerLocked(b) == c })
+	if len(c.children) > 0 || len(c.sketches) > 0 || len(c.planes) > 0 || bodies > 0 {
+		return fmt.Errorf(`%w: %q holds %d child containers, %d sketches, %d planes and %d live bodies`,
+			ErrContainerNotEmpty, c.pathLocked(), len(c.children), len(c.sketches), len(c.planes), bodies)
+	}
+	c.parent.children = slices.DeleteFunc(c.parent.children, func(x *Container) bool { return x == c })
+	c.removed = true
+	return nil
+}
+
+// inTreeLocked reports whether every link from c up to the document's root is
+// a registered one. A copied Container value is no child of its parent, and a
+// child made on a copied root hangs from a root the document does not hold.
+// The caller holds LiveMu.
+func (c *Container) inTreeLocked() bool {
+	at := c
+	for ; at.parent != nil; at = at.parent {
+		if !slices.Contains(at.parent.children, at) {
+			return false
+		}
+	}
+	return at == c.doc.rootLocked()
+}
+
+// requirePresentLocked refuses a removed container. The caller holds LiveMu.
+func (c *Container) requirePresentLocked() error {
+	if c.removed {
+		return fmt.Errorf(`%w: %q`, ErrRemovedContainer, c.pathLocked())
+	}
+	return nil
 }
 
 // childLocked returns the child of c named name, or nil. The caller holds LiveMu.
@@ -165,7 +250,7 @@ func (c *Container) Children() []*Container {
 
 // AddSketch places s in c and takes it out of the container it was in. Adding it
 // again to c changes nothing. A sketch never added belongs to the root. A nil s is
-// ErrDegenerate.
+// ErrDegenerate, and a removed c is ErrRemovedContainer.
 func (c *Container) AddSketch(s *sketch.Sketch) error {
 	if c == nil || s == nil {
 		return fmt.Errorf(`%w: a nil container or sketch names nothing to place`, ErrDegenerate)
@@ -176,6 +261,9 @@ func (c *Container) AddSketch(s *sketch.Sketch) error {
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
+	if err := c.requirePresentLocked(); err != nil {
+		return err
+	}
 	if from := d.sketchContainerLocked(s); from != c {
 		from.sketches = slices.DeleteFunc(from.sketches, func(x *sketch.Sketch) bool { return x == s })
 		c.sketches = append(c.sketches, s)
@@ -199,6 +287,9 @@ func (c *Container) AddPlane(p *sketch.Plane) error {
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
+	if err := c.requirePresentLocked(); err != nil {
+		return err
+	}
 	from := d.rootLocked()
 	if at, ok := d.groups.ofPlane[p]; ok {
 		from = at
@@ -267,7 +358,8 @@ func (d *Document) ContainerOfSketch(s *sketch.Sketch) *Container {
 // in. Adding b to the container it is already in changes nothing. Nothing else
 // changes: b keeps its handle, coordinates, provenance and measurements, and no
 // producer identity advances. A nil c or b is ErrDegenerate, a body of another
-// document ErrForeignBody, and a retired body ErrRetiredBody.
+// document ErrForeignBody, a retired body ErrRetiredBody, and a removed c
+// ErrRemovedContainer.
 func (c *Container) AddBody(b *Body) error {
 	if c == nil {
 		return fmt.Errorf(`%w: a nil container holds no body`, ErrDegenerate)
@@ -281,6 +373,9 @@ func (c *Container) AddBody(b *Body) error {
 	}
 	d.n.LiveMu.Lock()
 	defer d.n.LiveMu.Unlock()
+	if err := c.requirePresentLocked(); err != nil {
+		return err
+	}
 	d.placeLocked(bodyIdentityNode(b), c)
 	return nil
 }
