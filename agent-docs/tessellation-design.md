@@ -1256,6 +1256,10 @@ and both caps use the point's one vertex. Any other second off-axis sector, repe
 loop incidence, isolated endpoint tangency, or missing on-axis continuation is
 `ErrDegenerate`. In particular, splitting a circle tangent to the axis into two
 arcs does not turn its shared tangent endpoint into an admissible pole.
+A point where two on-axis `LineSeg` walks meet and run the same way lies inside
+the axis stretch. No wall stands there, so it needs no pole. The two lines stay
+separate walks where their ends round differently, as the axis lines of two
+joined Revolves can.
 
 First form the intermediate surface obtained by revolving every meridian chord
 exactly. Every chord is a straight generator and classifies as one of:
