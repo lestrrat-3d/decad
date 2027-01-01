@@ -44,8 +44,8 @@ func (w wedge) flushEnds() int {
 // so the result is b less the union of those wedges, which at a corner where two or more selected edges meet is the
 // solid within every chamfer plane, as a CAD chamfer of several edges is. Each wedge is cut by a prism a little longer
 // than the edge and a little taller than the wedge, so that no face of the tool lies in a face of the solid, one Cut
-// after another. handled is false, with no error, when the route does not apply: a receiver that is not an axis-square
-// solid its mesh holds exactly, an edge that is not a convex edge square to the axes between two such faces, or an edge
+// after another. handled is false, with no error, when the route does not apply: a receiver that is neither an axis-square
+// mesh solid nor an exact Boolean result of one, an edge that is not a convex edge square to the axes between two such faces, or an edge
 // whose neighbourhood holds material beyond the wedge, where a longer tool would cut more than the wedge, and the
 // caller keeps its refusal.
 func chamferByWedges(ctx context.Context, d *Document, b *Body, edges []*Edge, dmm float64) (result *Body, handled bool, err error) {
@@ -89,11 +89,16 @@ func chamferByWedges(ctx context.Context, d *Document, b *Body, edges []*Edge, d
 	return out, true, nil
 }
 
-// wedgeReceiver returns the axis-square mesh the wedge checks read: the held mesh of a faceted solid, or the mesh of any
-// other solid that holds it exactly, such as an exact Cut's result.
+// wedgeReceiver returns the axis-square mesh the wedge checks read: the held mesh of a faceted solid, or the mesh of an
+// exact Boolean result, a brep or stacked record, where that mesh is the body exactly. A plain prism or sweep keeps the
+// answers of its own routes.
 func wedgeReceiver(ctx context.Context, b *Body) (facetedPayload, bool) {
-	if _, faceted := bodyNode(b).ReadPayload().(facetedPayload); faceted {
+	switch bodyNode(b).ReadPayload().(type) {
+	case facetedPayload:
 		return orthogonalOperand(b)
+	case brepPayload, stackedPrismPayload:
+	default:
+		return facetedPayload{}, false
 	}
 	payload, ok := orthogonalMeshOf(ctx, b)
 	if !ok {

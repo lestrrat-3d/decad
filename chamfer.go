@@ -195,7 +195,7 @@ import (
 // reflex corner is export-only and ErrUnsupported as an operand. Several convex edges of a solid every face of
 // which squares to a world axis, which share corners and so have no route of their own, are the solid less the wedge
 // of each edge, or with concave edges the solid plus it (agent-docs/orthogonal-design.md B17, B18), a faceted result
-// with a bound. The solid is a mesh result or one whose mesh is exact, such as an exact Cut's. A clearance
+// with a bound. The solid is a mesh result or an exact brep or stacked Boolean result. A clearance
 // pair its boxes do not decide reads Suspect. A selection that is part of a loop, mixes loops with lone edges or
 // holds two loops sharing an edge is SL1, a face beside a loop that is curved,
 // oblique, split or on both sides of the loop's face is SL2, and a band
