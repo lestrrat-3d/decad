@@ -26,6 +26,13 @@ func stackedViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Bo
 	if !ok || (bp.Stack == nil && !bp.SlabCut) || len(edges) == 0 {
 		return nil, false, nil
 	}
+	return recordViewBlend(ctx, env, hooks, b, bp, edges, refs, blend)
+}
+
+// recordViewBlend is stackedViewBlend's view of the record bp of b, whatever built it.
+func recordViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body, bp breprecord.Payload,
+	edges []*topo.Edge, refs map[*topo.Edge]*topo.Face, blend viewBlendFunc,
+) (*topo.Body, bool, error) {
 	// A planar record face (a cap, an interface face, a wall on an axis-aligned
 	// plane) lies on its recorded plane, so it keeps its retained tag. A swept
 	// wall (wall(k): a circular or oblique wall) is rewritten between canonical

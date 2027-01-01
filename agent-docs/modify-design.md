@@ -5632,6 +5632,34 @@ selections that reach the blend, and
 `apitest/stacked_brep_view_charged_wall_test.go` fillets a round hole's rim on a
 charged holed union.
 
+#### 2.4 The last view blend
+
+A `Fillet` or equal-setback `Chamfer` that every route above refuses with
+`ErrUnsupported` runs the retained edge blend once on the body's faceted view
+(§2.1's steps, `internal/brepmodify/last_view.go`). It runs after every other
+route of the command, the fillet's tangent-chain, arc-rim and mixed-corner
+retries included, so a selection another route answers keeps its result.
+
+| Admitted receiver | Operations |
+|---|---|
+| a `brepPayload` that kept no slabs, with no displacement, carrier charge or rounded inset rim | `Fillet`, `Chamfer` |
+| an exact solid prism, one straight cap edge | `Fillet` |
+
+The selection must be straight edges, one of them ending on a flat face neither
+square to it nor along it (`endsSlanted`), such as an earlier chamfer's face or
+a wall that meets the edge at a slant, which route E refuses (SB7). Any other
+refusal returns without meshing the body. The check only chooses whether to try;
+the retained blend's own gates decide what builds. Where it builds nothing, refuses,
+or does not recognise the selection, the earlier refusal is the call's error,
+unchanged. The result is a `facetedPayload` with retained plane and cylinder
+tags, not an exact record: its volume and area carry the held mesh's bounds, and
+a later operation on it takes the mesh routes.
+
+`Fillet` with `TangentChain`, `Chamfer` with `TangentChain` or `Asymmetric`, and
+a selection that a tangent chain would grow (`Chamfer`) do not take it. Blends
+that other operations run on their own (`ChamferAngle`, the chord fillet, a
+boss's root, a thread's lead-in) do not take it.
+
 ### 3. Table RB — receivers
 
 | RB | Receiver | `Fillet` / `Chamfer` | `Shell` |

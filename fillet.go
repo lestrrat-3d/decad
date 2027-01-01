@@ -133,6 +133,11 @@ import (
 // receiver outside those routes, loft §17 and draft §10.4 is S3
 // (ErrUnsupported).
 //
+// Where all of the above refuse straight edges one of which ends on a slanted
+// flat face, such as an earlier chamfer, a brep body that kept no slabs and one
+// straight cap edge of an exact prism take the retained edge blend on the faceted
+// view (agent-docs/modify-design.md Part B §2.4). That result is a mesh-held body, not an exact record.
+//
 // A faceted Union of two rectangular prisms also admits one untouched outer
 // vertical edge when the other prism is certified clear of the full removed
 // radius band (agent-docs/modify-design.md Part R §10.1).
@@ -211,7 +216,20 @@ func (c *FilletCommand) runChainOrRim(ctx context.Context) (*Body, error) {
 	if mixed, matched, mixedErr := filletMixedCorner(ctx, c.b, c.sel, c.r); matched || mixedErr != nil {
 		return mixed, mixedErr
 	}
+	if view, matched, viewErr := filletLastView(ctx, c.b, c.sel, c.r); matched || viewErr != nil {
+		return view, viewErr
+	}
 	return out, err
+}
+
+// filletLastView rounds the selection on the body's faceted view (agent-docs/modify-design.md Part B §2.4). It runs
+// only where every other route refuses, so it changes no call that one of them answers.
+func filletLastView(ctx context.Context, b *Body, sel EdgeSelector, r units.Value) (*Body, bool, error) {
+	return filletBy(ctx, b, sel, r,
+		func(ctx context.Context, env topo.Env, b *Body, call brepmodify.FilletCall) (blended, bool, error) {
+			res, ok, err := brepmodify.LastViewFillet(ctx, env, bodyNode(b), call)
+			return blended{Result: res}, ok, err
+		})
 }
 
 // filletMixedCorner rounds a selection that holds a corner of two edges of one material wedge and one of the other, the
