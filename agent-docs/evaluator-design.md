@@ -1261,14 +1261,19 @@ prism image and for a BRep image, such as a scaled box with a side bore.
 #### Faceted image
 
 `ScaledAt` admits a solid `prismPayload` whose outer and hole loops contain
-only whole `LineSeg`, `CircleSeg`, and `ArcSeg` records and whose section and
-sweep levels carry zero displacement. A `CircleSeg` fills its loop alone.
+only whole `LineSeg`, `CircleSeg`, and `ArcSeg` records and whose section
+carries zero displacement. A `CircleSeg` fills its loop alone.
 Rigid placement of such a prism is admitted. The source prism's
 `Tessellate(VerifyAll)` result must report both boundary and occupied-volume
 proofs. A prism with a displaced section and a valid carrier record is admitted too, trimmed segments included. It
 is held as a displaced BRep is (`roundScaleSource`), whose mesh charges the displacement. A sheet, other curve kind,
-any other trimmed segment or displaced section, a displaced level, and an incomplete source proof return
+any other trimmed segment or displaced section, and an incomplete source proof return
 `ErrUnsupported`.
+
+An end level may carry a displacement, as on a copy that `PatternCopies` turns on a tilted frame. The source mesh
+charges it in its face, vertex and occupied-volume bounds, which the similarity scales. Each cap group gives up its
+cap record and states the displacement times the factor (`facetedrecord.KeepLevelCharges`), so no scaled cap reads as
+an exact plane.
 
 An all-line source uses a 0.1 mm tessellation chord. A source with a circle or
 arc uses `nextafter(0.001/max(1, factor), 0)` mm. Where the source mesh refuses
