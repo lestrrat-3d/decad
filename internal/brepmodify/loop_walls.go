@@ -652,7 +652,7 @@ func (l *chamferLoop) straightBound(verts []r3.Vec, d, over float64) (float64, b
 // minStraightTurn is the least sine of the turn between neighbouring segments that straightBound takes.
 const minStraightTurn = 1e-3
 
-// squareAndTurning reports whether every wall of the loop is a plane stored exactly square to the face, and every corner
+// squareAndTurning reports whether the stored axes put every wall of the loop exactly square to the face, and every corner
 // turns by a sine of at least minStraightTurn. Both bevels then move by the same offset, and their crossing is well
 // placed. Where two segments nearly run on one line, a wall that leans only by a rounding (isNormalTo) offsets its
 // bevel differently, and the crossing moves by that difference over the turn.
@@ -664,7 +664,9 @@ func (l *chamferLoop) squareAndTurning() bool {
 	if !ok {
 		return false
 	}
-	up := proof.DyVec(cap.Frame.N())
+	// Frame.N is a rounded cross product, so each normal is formed exactly from the stored axes.
+	normal := func(f r3.Frame) proof.DyV3 { return proof.DvCross(proof.DyVec(f.U()), proof.DyVec(f.V())) }
+	up := normal(cap.Frame)
 	for i, s := range l.segs {
 		next := l.segs[(i+1)%len(l.segs)]
 		if s.wall.held != nil || !(math.Abs(s.p1.sub(s.p0).unit().cross(next.p1.sub(next.p0).unit())) >= minStraightTurn) {
@@ -675,7 +677,7 @@ func (l *chamferLoop) squareAndTurning() bool {
 				continue
 			}
 			wall, ok := f.Surface.(surfacegeom.Plane)
-			if !ok || !proof.DvDot(proof.DyVec(wall.Frame.N()), up).IsZero() {
+			if !ok || !proof.DvDot(normal(wall.Frame), up).IsZero() {
 				return false
 			}
 		}
