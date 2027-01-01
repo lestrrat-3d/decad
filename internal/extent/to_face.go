@@ -95,6 +95,9 @@ func ToFaceStop(face *topo.Face, frame r3.Frame, start Start, travel, offset, of
 		ahead, _ = new(big.Rat).Sub(c, start.Exact).Float64()
 	}
 	tol := RelativeStopTolerance(math.Max(pl.Frame.Origin().Len(), from.Len()))
+	if start.IsSet() && (proofbound.IsNonFinite(tol) || proofbound.IsNonFinite(ahead)) {
+		return 0, 0, errStartPlane
+	}
 	if math.Abs(ahead) <= tol {
 		return 0, 0, fmt.Errorf(`%w: the stop face is coplanar with the sketch plane`, decaderr.ErrDegenerate)
 	}
@@ -107,6 +110,9 @@ func ToFaceStop(face *topo.Face, frame r3.Frame, start Start, travel, offset, of
 		return 0, 0, fmt.Errorf(`%w: the stop face lies on the other side of the sketch plane than %s sweeps`, decaderr.ErrDegenerate, what)
 	}
 	stop := zFace + travel*offset
+	if start.IsSet() && proofbound.IsNonFinite(stop) {
+		return 0, 0, errStartPlane
+	}
 	reach := stop
 	if o := proofarith.FloatRat(offset); start.IsSet() && o != nil {
 		exact := proofbound.RatAdd(c, proofbound.RatMul(proofarith.FloatRat(travel), o))

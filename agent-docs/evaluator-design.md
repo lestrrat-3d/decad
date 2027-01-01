@@ -414,6 +414,7 @@ plane normal (`internal/extent/start.go`). The section and frame do not change; 
 - The end no extent states sits on `d`, with `d`'s own conversion displacement.
 - A taper leans the walls from `d`, and a sweep on both sides of `d` drafts as two slabs joined there.
 - An interval that rounds to one float is `ErrDegenerate`.
+- A start plane past the float range, or a stop read from one, is `ErrNotFinite`.
 - A zero `d` is the sketch plane.
 - The slanted and tilted `ToFace` cuts sweep from the sketch plane, so with an offset their stop faces keep the
   `ErrUnsupported` of the perpendicular cap. A bounded `Body.Section` profile with an offset is `ErrUnsupported`.

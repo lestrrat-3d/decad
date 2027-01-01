@@ -387,6 +387,9 @@ type linearSweep struct {
 // The extent is measured from start: a distance runs from it, a stop is read
 // from it, and an end the extent does not state sits on it.
 func (d *Document) resolveLinearExtent(ctx context.Context, e Extent, frame r3.Frame, start extent.Start) (linearSweep, error) {
+	if err := start.OnFrame(frame); err != nil {
+		return linearSweep{}, err
+	}
 	switch e := e.(type) {
 	case Distance:
 		m, delta, err := extent.MagnitudeInBounded(e.D, units.Length, units.Millimeter, "the extent distance")

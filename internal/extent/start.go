@@ -7,6 +7,8 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
+	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -112,3 +114,20 @@ func (s Start) Thick(z0, z1 float64) error {
 	}
 	return nil
 }
+
+// OnFrame refuses a start offset whose start plane on frame lies past the
+// float range. The zero Start is the sketch plane itself.
+func (s Start) OnFrame(frame r3.Frame) error {
+	if !s.IsSet() {
+		return nil
+	}
+	p := frame.Origin().Add(frame.N().Scale(s.Z))
+	if proofbound.IsNonFinite(p.X) || proofbound.IsNonFinite(p.Y) || proofbound.IsNonFinite(p.Z) {
+		return errStartPlane
+	}
+	return nil
+}
+
+// errStartPlane refuses a start plane, or a stop read from it, that no float
+// holds.
+var errStartPlane = fmt.Errorf(`%w: the start plane is too far out to read a stop from it`, decaderr.ErrNotFinite)

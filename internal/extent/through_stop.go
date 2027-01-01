@@ -80,6 +80,9 @@ func (s *ThroughStops[T]) Add(hi, bound, axial float64, ref T, denoted *big.Rat)
 		// A start offset may cancel the sketch origin, so the start plane's
 		// own magnitude replaces it.
 		scale = math.Max(math.Abs(hi), proofbound.RatFloatUp(new(big.Rat).Abs(from)))
+		if proofbound.IsNonFinite(scale) {
+			return errStartPlane
+		}
 	}
 	tol := RelativeStopTolerance(scale)
 	threshold := new(big.Rat).Add(from, proofarith.FloatRat(tol))
