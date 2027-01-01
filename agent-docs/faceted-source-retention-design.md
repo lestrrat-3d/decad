@@ -847,7 +847,7 @@ Circles that a sphere or torus states, ellipses, tilted axes and rims of a mesh
 result with no analytic curve are not read.
 
 Tests drill a plate and notch a rod through the mesh path and compare each rim
-with the closed form, require a cross bore's rim to keep refusing, and require a
+with the closed form, require a tilted cross bore's rim to keep refusing, and require a
 plane and cylinder that are only nearly parallel to read no length.
 
 ## 11. Why the hint helps a later Boolean, and its limit
