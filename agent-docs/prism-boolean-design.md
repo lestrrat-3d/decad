@@ -8139,7 +8139,8 @@ An enclosure that holds zero, or more than one positive loop, is a miss.
 `prismcells.AuditMergeSection` then runs S7 and S9 on the holed profile (its S8
 compares only the outer loop, so hole orientation rests on this check). S9
 classifies a loop by its walk starts and then by the midpoints of its line and
-arc walks, since every vertex of a loop may lie on another loop's carrier. When any
+arc walks, since every vertex of a loop may lie on another loop's carrier; a midpoint
+whose rounding may reach half the contact floor is not read. When any
 operand is displaced, the merged profile must also pass CB7's certified contact
 test (every non-adjacent pair `G > F`, with `4·max h_loop < F`), so S9's
 candidate-point verdict (§6.5) rests on a certified gap; the float S7 inside
