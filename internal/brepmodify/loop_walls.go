@@ -627,6 +627,29 @@ func (l *chamferLoop) lineBound(i int) (float64, bool) {
 	return 4*off + 4*surfaceRound(ends[0], ends[1].Sub(ends[0]).Len()), len(e.Faces) == 2
 }
 
+// straightBound bounds how far verts, the corners of a cutter of a loop of lines alone, lie from the true cutter's: no
+// chord stands for an arc, so a corner is off by its own rounding, by a tangent junction's shortcut (touches) and by how
+// far the loop's edges and held walls lie from their true places, each grown by the mitre beside a short segment and by
+// the sharpest corner it meets (wallsSettled). d is the setback and over the cutter's overshoot. It reports false where
+// an edge states no bound.
+func (l *chamferLoop) straightBound(verts []r3.Vec, d, over float64) (float64, bool) {
+	if len(l.edges) != len(l.segs) {
+		return 0, false
+	}
+	round := placeRound(verts, l.origin, 0, 0)
+	bound := 0.0
+	for i, s := range l.segs {
+		edge, ok := l.lineBound(i)
+		if !ok {
+			return 0, false
+		}
+		b := proofbound.AbsSumUpper(edge, round)
+		bound = max(bound, 4*b*(1+2*maxMitre*(d+over)/s.p0.dist(s.p1))/l.cornerSine(i))
+	}
+	bound = proofbound.AbsSumUpper(bound, l.wallBound, 4*touchSine*(d+over))
+	return bound, !math.IsInf(bound, 0) && !math.IsNaN(bound)
+}
+
 // bevelPlanes reads the planes of the flat bevels among the split faces of the cutter solid built from rims,
 // and marks those faces flat.
 func bevelPlanes(solid *topo.Body, rims MeshRims) []topo.SplitPlane {

@@ -13689,7 +13689,9 @@ retained plane"). `brepmodify.RetainedLoopChamfer` (`internal/brepmodify/retaine
   (`chamferRun.layerDepartureWith`, the partial route's `layerDeparture` with the cutter's own sagitta, modify-reach
   §8.3.2), over the layers that meet the material: zero for a loop whose arcs meet their neighbours tangentially. The
   default cutter's bound can rise at sharp corners beside an arc and equals the chord sagitta on tangent loops. A
-  lofted cutter of two sections is not used: its twisted arc cells carry a larger facet bound, which the Boolean's rim
+  loop of lines alone has no chord: its vertices carry only their rounding and what the loop's edges and held walls are
+  off by, grown by the mitres (`straightBound`), where that is below the sagitta, so its Cut adds no chord-wide strip
+  to the result's area bound. A lofted cutter of two sections is not used: its twisted arc cells carry a larger facet bound, which the Boolean's rim
   rule `(δ_A + δ_B)/sin θ` turns into a larger body bound; the polyhedral cutter leaves the body's bound at the
   value its target already had.
 - The default cutter stands where the Cut's chain-depth gate admits it: its bound is within the pair's chord tolerance
