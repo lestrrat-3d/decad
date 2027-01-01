@@ -13697,7 +13697,11 @@ retained plane"). `brepmodify.RetainedLoopChamfer` (`internal/brepmodify/retaine
   sine of at least 1e-3, its vertices carry only their rounding and what the loop's edges are off by, grown by the
   mitres (`straightBound`), where that is below the sagitta, so its Cut adds no chord-wide strip to the result's area
   bound. A nearly straight turn keeps the sagitta: a wall that leans by a rounding moves such a corner by far more than
-  its own offset. A lofted cutter of two sections is not used: its twisted arc cells carry a larger facet bound, which the Boolean's rim
+  its own offset. Every cutter of a loop that turns by a sine under 1e-3 between two straight segments, with slanted
+  walls and used-up edges included, adds the same term for those segments to its bound (`turnBound`): what the edge is
+  off by, its rounding and 1e-12 of the largest offset for a wall read as square, times the mitre beside a short
+  segment, over the sine. A turn under 1e-9 counts as one line and adds none. The partial route's cutter adds it for the
+  segments of its run. A lofted cutter of two sections is not used: its twisted arc cells carry a larger facet bound, which the Boolean's rim
   rule `(δ_A + δ_B)/sin θ` turns into a larger body bound; the polyhedral cutter leaves the body's bound at the
   value its target already had.
 - The default cutter stands where the Cut's chain-depth gate admits it: its bound is within the pair's chord tolerance

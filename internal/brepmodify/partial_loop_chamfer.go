@@ -1210,8 +1210,15 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 		}
 	}
 	m.rims.Place = l.placeBound(m.verts, m.loose)
-	if cr.arcs {
+	turned := l.turnBound(m.verts, d+over, r.first, r.count)
+	if turned > 0 {
+		m.rims.Place = proofbound.AbsSumUpper(m.rims.Place, turned)
+	}
+	switch {
+	case cr.arcs:
 		m.bound = proofbound.AbsSumUpper(r.loop.chordSagitta(), cr.departure, m.rims.Place)
+	case turned > 0:
+		m.bound = m.rims.Place
 	}
 	cellEnd := make([]int, n)
 	faces := r.trueFaces(cr)

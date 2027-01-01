@@ -649,7 +649,41 @@ func (l *chamferLoop) straightBound(verts []r3.Vec, d, over float64) (float64, b
 	return bound, !math.IsInf(bound, 0) && !math.IsNaN(bound)
 }
 
-// minStraightTurn is the least sine of the turn between neighbouring segments that straightBound takes.
+// turnBound is how far a cutter corner of a nearly straight turn may lie from the true one, over the count segments from
+// first: a segment that meets another at a sine under minStraightTurn takes straightBound's term, with loopEps*h for a
+// wall read as square that leans by a rounding. It is 0 for a loop with no such turn. h is the largest offset the cutter
+// takes its sections at, and verts bound the cutter, for the rounding. An edge that states no bound is taken as held, as
+// the rest of the cutter takes it.
+func (l *chamferLoop) turnBound(verts []r3.Vec, h float64, first, count int) float64 {
+	n := len(l.segs)
+	round, bound := 0.0, 0.0
+	for k := range count {
+		i := (first + k) % n
+		s := l.segs[i]
+		if s.arc || s.held {
+			continue
+		}
+		sine := l.cornerSine(i)
+		if sine >= minStraightTurn {
+			continue
+		}
+		if round == 0 {
+			round = placeRound(verts, l.origin, 0, 0)
+		}
+		edge := 0.0
+		if len(l.edges) == n {
+			if b, ok := l.lineBound(i); ok {
+				edge = b
+			}
+		}
+		b := proofbound.AbsSumUpper(edge, round, loopEps*h)
+		bound = max(bound, 4*b*(1+2*maxMitre*h/s.p0.dist(s.p1))/sine)
+	}
+	return bound
+}
+
+// minStraightTurn is the least sine of the turn between neighbouring segments that straightBound takes, and under which
+// turnBound grows a cutter's bound.
 const minStraightTurn = 1e-3
 
 // squareAndTurning reports whether the stored axes put every wall of the loop exactly square to the face, and every corner
