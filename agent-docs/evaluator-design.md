@@ -2907,7 +2907,10 @@ with that bound. A crossing is never dropped on doubt.
   radius is the tightest concave principal radius. A cup uses its exact morphology theorem:
   exact zero for an allowance-qualified pinch, otherwise its shell thickness
   carrying that thickness's own millimetre-conversion displacement as the
-  reading's bound (payload verification §4.1). A solid Sweep along lines and
+  reading's bound (payload verification §4.1). The prism, revolve and cup wall
+  readings are each charged what the map that places the record can stretch them
+  (`proofbound.PlacementDefect`), so a wall of a turned body or of a tilted sketch
+  plane does not read exact. A solid Sweep along lines and
   arcs reads the least radius over the prism or Revolve of each run, the runs
   joining tangentially; a path that misses the given one and a run a later Cut
   rebuilt stay undecided. A straight prism with turned holes

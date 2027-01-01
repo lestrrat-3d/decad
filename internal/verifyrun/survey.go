@@ -223,6 +223,7 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 				pl.SectionDelta, cfg.AllowRad)
 			out, err = wallOutcome{reading: reading.Reading, bound: reading.Bound,
 				ok: reading.OK, reason: reading.Reason}, readErr
+			out = placedWall(out, pl.Frame, pl.Xform)
 		case revolveplan.Payload:
 			reading, readErr := wallsurvey.RevolveWall(budget, wallsurvey.RevolveRecord{
 				Profile: pl.Profile, Axis: pl.Ax, SectionDelta: pl.OutlineDelta(),
@@ -230,10 +231,12 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 			}, cfg.AllowRad)
 			out, err = wallOutcome{reading: reading.Reading, bound: reading.Bound,
 				ok: reading.OK, reason: reading.Reason}, readErr
+			out = placedWall(out, pl.Frame, pl.Xform)
 		case cupwall.Payload:
 			view := pl.View()
 			wall, wallErr := cupwall.Evaluate(budget, cupWallInput(view), cfg.AllowRad, cupWallOperations(ctx, len(view.Merged) > 0))
 			out, err = wallOutcome{reading: wall.Reading, bound: wall.Bound, ok: wall.OK}, wallErr
+			out = placedWall(out, view.Frame, view.Xform)
 		case capblend.Payload:
 			// DX9 (agent-docs/modify-design.md Part R Table DX): a cap blend is not
 			// one constant section at one height, so the existing 2D
@@ -248,7 +251,7 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 		case breprecord.Payload, stackedrecord.Payload, revolveinset.Payload:
 			if bp, ok := pl.(breprecord.Payload); ok {
 				if shell, known := bp.ProvenShell(); known {
-					out, err = roundedShellWall(shell, bp.Xform)
+					out = roundedShellWall(shell, bp.Xform)
 					break
 				}
 			}
@@ -360,15 +363,22 @@ func largestCoordinate(b *topo.Body) float64 {
 // roundedShellWall is the wall of a rounded shell of a block. It is exactly the
 // shell's thickness where the record's map is an exact isometry, and carries
 // the map's departure from one as a bound otherwise.
-func roundedShellWall(shell breprecord.RoundedShell, xform r3.Transform) (wallOutcome, error) {
-	linear, err := massmoment.PlaneMap(shell.Frame, xform)
-	if err != nil {
-		return wallOutcome{}, err
-	}
-	charge, err := massmoment.MapChargeOf(linear)
-	if err != nil {
-		return wallOutcome{}, err
-	}
+func roundedShellWall(shell breprecord.RoundedShell, xform r3.Transform) wallOutcome {
 	thickness := shell.Shell.Thickness
-	return wallOutcome{reading: &thickness, bound: charge.LengthBound(thickness, 0), ok: true}, nil
+	return placedWall(wallOutcome{reading: &thickness, ok: true}, shell.Frame, xform)
+}
+
+// placedWall widens a wall read off a record as drawn by what the map that places the record, xform after frame's basis,
+// can stretch it. An exact isometry leaves the reading as it is, and so does a proven absence or an exact zero. A record
+// placed by no nearly rigid map is undecided.
+func placedWall(out wallOutcome, frame r3.Frame, xform r3.Transform) wallOutcome {
+	if !out.ok || out.reading == nil {
+		return out
+	}
+	defect := proofbound.PlacementDefect(frame, xform)
+	if math.IsInf(defect, 1) {
+		return wallOutcome{}
+	}
+	out.bound = massmoment.MapCharge{Stretch: defect}.LengthBound(*out.reading, out.bound)
+	return out
 }
