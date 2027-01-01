@@ -24,7 +24,7 @@
 #   shard 9:    172.77s over 51 tests
 #   shard 10:    252.97s over 48 tests
 #   shard 11:    192.18s over 42 tests
-#   shard 12:    303.26s over 39 tests
+#   shard 12:    197.96s over 39 tests
 #   shard 13:    177.19s over 55 tests
 #   shard 14:    185.74s over 50 tests
 #   shard 15:    115.28s over 92 tests
@@ -834,6 +834,6 @@
 15	0.68	TestR28c8f9f6577773e4
 15	0.04	TestR8d409ad68f290562
 15	0.10	TestRfb2d8717030344a4
-12	118.00	TestR6ad7ae9bfbea8f4b
+12	12.70	TestR6ad7ae9bfbea8f4b
 15	0.02	TestRa8278ac0459b2508
 15	0.90	TestR82ef5bff962bc16c
