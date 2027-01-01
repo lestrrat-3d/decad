@@ -34,7 +34,7 @@ func LastViewFillet(ctx context.Context, env topo.Env, b *topo.Body, call Fillet
 	if pp, ok := b.Payload.(prismrecord.Payload); ok {
 		if pp.InsetBlend || pp.SurfaceResult || pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 ||
 			!straightPrismCapEdge(CapsOf(b), call.Edges) || !endsSlanted(call.Edges) || RequireRimBlendProof(b) != nil {
-			return Result{}, false, nil
+			return Result{}, false, nil //nolint:nilerr // a body without the proof is a miss: the earlier refusal stands
 		}
 		return lastViewResult(ctx)(retainedViewBlend(ctx, env, call.Hooks, b, call.Edges, nil, nil, nil, nil, joinedwall.Walls{}, blend))
 	}
@@ -61,7 +61,7 @@ func lastRecordView(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body
 	bp, ok := b.Payload.(breprecord.Payload)
 	if !ok || bp.Stack != nil || bp.SlabCut || bp.InsetRim || bp.CarrierCharge != 0 || bp.SectionDelta() != 0 ||
 		bp.AxialDelta() != 0 || !endsSlanted(edges) || RequireRimBlendProof(b) != nil {
-		return Result{}, false, nil
+		return Result{}, false, nil //nolint:nilerr // a body without the proof is a miss: the earlier refusal stands
 	}
 	return lastViewResult(ctx)(recordViewBlend(ctx, env, hooks, b, bp, edges, nil, blend))
 }

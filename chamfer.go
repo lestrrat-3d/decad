@@ -267,7 +267,8 @@ func (c *ChamferCommand) Do(ctx context.Context) (*Body, error) {
 	return runCommandOr(ctx, &c.state, OperationChamfer, c.run, last)
 }
 
-// runLastView is the last view blend (agent-docs/modify-design.md Part B §2.4), which runs only where run refuses.
+// runLastView is the last view blend (agent-docs/modify-design.md Part B §2.4), which runs only where run refuses on
+// every shape.
 // Where it takes no call, run's refusal stands.
 func (c *ChamferCommand) runLastView(ctx context.Context) (*Body, error) {
 	view, matched, err := chamferLastView(ctx, c.b, c.sel, c.d)

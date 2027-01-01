@@ -5638,7 +5638,8 @@ A `Fillet` or equal-setback `Chamfer` that every route above refuses with
 `ErrUnsupported` runs the retained edge blend once on the body's faceted view
 (§2.1's steps, `internal/brepmodify/last_view.go`). It runs after every other
 route of the command, the fillet's tangent-chain, arc-rim and mixed-corner
-retries included, so a selection another route answers keeps its result.
+retries included, and after every one of their retries on a kept mesh, so a
+selection another route answers keeps its result.
 
 | Admitted receiver | Operations |
 |---|---|

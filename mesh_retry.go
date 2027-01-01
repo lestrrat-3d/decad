@@ -163,24 +163,31 @@ func meshRun(ctx context.Context, r *facesRun) context.Context {
 	return context.WithValue(context.WithValue(topo.WithAssumedChecks(ctx), meshRunKey{}, true), facesRunKey{}, r)
 }
 
-// orElse is runOnShapes of run, and of other where that refuses as ErrUnsupported. The whole of run's answer, on records
-// and on meshes, comes first, so other never takes the place of a result run has. Where other fails too, run's refusal
-// stands, and a context that ends meanwhile is returned as its own error. A nil other leaves run alone.
-func orElse[T any](ctx context.Context, run, other func(context.Context) (T, error)) (T, error) {
+// orElse is runOnShapes of run, and then of each of others in turn while all before it refuse, where run refuses as
+// ErrUnsupported. The whole of a form's answer, on records and on meshes, comes first, so a later form never takes the
+// place of a result an earlier one has. Where every other fails too, run's refusal stands, and a context that ends
+// meanwhile is returned as its own error. A nil entry of others is skipped.
+func orElse[T any](ctx context.Context, run func(context.Context) (T, error),
+	others ...func(context.Context) (T, error)) (T, error) {
 	out, err := runOnShapes(ctx, run)
-	if other == nil || err == nil || !errors.Is(err, ErrUnsupported) {
+	if err == nil || !errors.Is(err, ErrUnsupported) {
 		return out, err
 	}
 	var zero T
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return zero, ctxErr
-	}
-	again, againErr := runOnShapes(ctx, other)
-	if againErr == nil {
-		return again, nil
-	}
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return zero, ctxErr
+	for _, other := range others {
+		if other == nil {
+			continue
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return zero, ctxErr
+		}
+		again, againErr := runOnShapes(ctx, other)
+		if againErr == nil {
+			return again, nil
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return zero, ctxErr
+		}
 	}
 	return out, err
 }

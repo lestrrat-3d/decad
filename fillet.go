@@ -187,11 +187,11 @@ func (c *FilletCommand) TangentChain() *FilletCommand { c.chain.set(); return c 
 //
 //go:noinline
 func (c *FilletCommand) Do(ctx context.Context) (*Body, error) {
-	var chain func(context.Context) (*Body, error)
+	var chain, last func(context.Context) (*Body, error)
 	if !c.chain.on {
-		chain = c.runChainOrRim
+		chain, last = c.runChainOrRim, c.runLastView
 	}
-	return runCommandOr(ctx, &c.state, OperationFillet, c.run, chain)
+	return runCommandOr(ctx, &c.state, OperationFillet, c.run, chain, last)
 }
 
 func (c *FilletCommand) run(ctx context.Context) (*Body, error) {
@@ -216,14 +216,22 @@ func (c *FilletCommand) runChainOrRim(ctx context.Context) (*Body, error) {
 	if mixed, matched, mixedErr := filletMixedCorner(ctx, c.b, c.sel, c.r); matched || mixedErr != nil {
 		return mixed, mixedErr
 	}
-	if view, matched, viewErr := filletLastView(ctx, c.b, c.sel, c.r); matched || viewErr != nil {
-		return view, viewErr
-	}
 	return out, err
 }
 
-// filletLastView rounds the selection on the body's faceted view (agent-docs/modify-design.md Part B §2.4). It runs
-// only where every other route refuses, so it changes no call that one of them answers.
+// runLastView is the last view blend (agent-docs/modify-design.md Part B §2.4). It is a form of its own after
+// runChainOrRim (orElse), so it runs only where run and runChainOrRim refuse on every shape, their mesh retries
+// included. Where it takes no call, run's refusal stands.
+func (c *FilletCommand) runLastView(ctx context.Context) (*Body, error) {
+	view, matched, err := filletLastView(ctx, c.b, c.sel, c.r)
+	if !matched && err == nil {
+		err = ErrUnsupported
+	}
+	return view, err
+}
+
+// filletLastView commits the fillet the last view blend builds of the edges sel picks. matched is false, and nothing is
+// committed, where it does not take the call.
 func filletLastView(ctx context.Context, b *Body, sel EdgeSelector, r units.Value) (*Body, bool, error) {
 	return filletBy(ctx, b, sel, r,
 		func(ctx context.Context, env topo.Env, b *Body, call brepmodify.FilletCall) (blended, bool, error) {
