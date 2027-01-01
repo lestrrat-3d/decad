@@ -157,6 +157,7 @@ func plainLevel(held, delta float64, d prismplacement.LevelDenotation) bool {
 
 // slab is the image of a leaf's slab. A level that carries a displacement or
 // denotes another value than its float keeps both only where it does not move.
+// The first region's outer loop and holes are restated.
 func (c frameChange) slab(budget *proofbound.WorkBudget, in stackedrecord.Slab) (stackedrecord.Slab, bool, error) {
 	if c.same {
 		return in, true, nil
@@ -165,7 +166,15 @@ func (c frameChange) slab(budget *proofbound.WorkBudget, in stackedrecord.Slab) 
 	if err != nil || !ok {
 		return in, false, err
 	}
-	in.Regions = []momentinput.Profile{{Outer: loop}}
+	region := momentinput.Profile{Outer: loop}
+	for _, hole := range in.Regions[0].Holes {
+		moved, ok, err := c.loop(budget, hole)
+		if err != nil || !ok {
+			return in, false, err
+		}
+		region.Holes = append(region.Holes, moved)
+	}
+	in.Regions = []momentinput.Profile{region}
 	// A moved level's record is stated for the leaf's own placement.
 	in.Z0Denoted, in.Z1Denoted = in.Z0Denoted.Unshared(), in.Z1Denoted.Unshared()
 	if c.At[2].Sign() == 0 && !c.Flip {

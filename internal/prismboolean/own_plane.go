@@ -34,7 +34,7 @@ func OwnPlaneCut(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, er
 	return out, ok && err == nil, err
 }
 
-// OwnPlaneUnion joins a hole-free prism of whole lines, arcs or one circle, drawn
+// OwnPlaneUnion joins a prism of whole lines, arcs and circles, with or without holes, drawn
 // on a plane of its own, to a prism or a stacked prism (agent-docs/prism-boolean-design.md
 // §3.1 "Tool on its own plane"). It states b in a's frame as OwnPlaneCut does and
 // runs the Union routes a prism drawn in that frame takes. A crossing of two round
@@ -42,7 +42,7 @@ func OwnPlaneCut(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, er
 // displacement, as it does for two prisms drawn in one frame. Every refusal misses:
 // the mesh path builds those pairs.
 func OwnPlaneUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
-	tool, ok, err := ownPlaneTool(ctx, a, b, false)
+	tool, ok, err := statedTool(ctx, a, b, false, false, true)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -91,7 +91,7 @@ func PlacedTool(ctx context.Context, a, b topo.Payload, cut bool) (prismrecord.P
 	if a == nil || b == nil || a.Transform() == b.Transform() {
 		return prismrecord.Payload{}, false, nil
 	}
-	return statedTool(ctx, a, b, cut, true)
+	return statedTool(ctx, a, b, cut, true, false)
 }
 
 // ToolInFrame states b in a's frame, whether b is drawn on its own plane or moved there (agent-docs/prism-boolean-design.md
@@ -100,7 +100,7 @@ func ToolInFrame(ctx context.Context, a, b topo.Payload) (prismrecord.Payload, b
 	if a == nil || b == nil {
 		return prismrecord.Payload{}, false, nil
 	}
-	return statedTool(ctx, a, b, true, true)
+	return statedTool(ctx, a, b, true, true, false)
 }
 
 // ownPlaneTool states b in a's frame. It misses unless b is an undisplaced,
@@ -109,14 +109,15 @@ func ToolInFrame(ctx context.Context, a, b topo.Payload) (prismrecord.Payload, b
 // moved by Transform is. cut says that b is taken out of a, and a tool that reaches past both ends of a then needs no exact
 // image of its own levels.
 func ownPlaneTool(ctx context.Context, a, b topo.Payload, cut bool) (prismrecord.Payload, bool, error) {
-	return statedTool(ctx, a, b, cut, false)
+	return statedTool(ctx, a, b, cut, false, false)
 }
 
-// statedTool is ownPlaneTool, and with shared it also states a tool that shares the target's axes.
-func statedTool(ctx context.Context, a, b topo.Payload, cut, shared bool) (prismrecord.Payload, bool, error) {
+// statedTool is ownPlaneTool. With shared it also states a tool that shares the target's axes, and with holed a tool
+// whose profile has holes, which only a Union reads.
+func statedTool(ctx context.Context, a, b topo.Payload, cut, shared, holed bool) (prismrecord.Payload, bool, error) {
 	tool, ok := b.(prismrecord.Payload)
 	if !ok || tool.SurfaceResult || prismrecord.HasInset(tool) || tool.SectionDelta != 0 ||
-		len(tool.Profile.Holes) != 0 {
+		!holed && len(tool.Profile.Holes) != 0 {
 		return prismrecord.Payload{}, false, nil
 	}
 	var frame r3.Frame
@@ -153,12 +154,14 @@ func statedTool(ctx context.Context, a, b topo.Payload, cut, shared bool) (prism
 	if err := budget.Err(); err != nil {
 		return prismrecord.Payload{}, false, err
 	}
-	for _, segment := range tool.Profile.Outer.Segments {
-		if err := budget.Step(); err != nil {
-			return prismrecord.Payload{}, false, err
-		}
-		if !wholeAnalytic(segment) {
-			return prismrecord.Payload{}, false, nil
+	for _, loop := range append([]momentinput.LoopRecord{tool.Profile.Outer}, tool.Profile.Holes...) {
+		for _, segment := range loop.Segments {
+			if err := budget.Step(); err != nil {
+				return prismrecord.Payload{}, false, err
+			}
+			if !wholeAnalytic(segment) {
+				return prismrecord.Payload{}, false, nil
+			}
 		}
 	}
 	into := prismplacement.Operand{Frame: frame, Xform: a.Transform()}
