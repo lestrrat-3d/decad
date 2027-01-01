@@ -840,3 +840,4 @@
 12	12.70	TestR6ad7ae9bfbea8f4b
 15	0.02	TestRa8278ac0459b2508
 15	0.90	TestR82ef5bff962bc16c
+5	16.00	TestR5e0d4b7a91c3f268
