@@ -84,13 +84,6 @@ func BuildLoftFaces(ctx context.Context, env topo.Env, sections []LoftFacesSecti
 	if err != nil {
 		return nil, err
 	}
-	capBounds := make([]facetedrecord.LoftFaceCapBounds, len(sections))
-	for i := range sections {
-		capBounds[i], err = CapBounds(ctx, embedding.Maps[i], boundSections[i], source)
-		if err != nil {
-			return nil, err
-		}
-	}
 	if facetedrecord.VolFloor(heldRat, mesh.VolSymDiff) <= 0 {
 		return nil, fmt.Errorf("%w: face-fed loft occupied-volume proof exceeds the held volume", decaderr.ErrUnsupported)
 	}
@@ -100,7 +93,7 @@ func BuildLoftFaces(ctx context.Context, env topo.Env, sections []LoftFacesSecti
 	mesh.LoftFacesPrimitive = true
 	mesh.LoftFacesCap = &facetedrecord.LoftFacesCapRecord{Source: source,
 		Maps:         append([]loftface.Map(nil), embedding.Maps...),
-		Bounds:       capBounds,
+		Bounds:       ruled.caps,
 		StationGroup: append([]int(nil), base.Src[:len(source.SourceStation)]...),
 		Final:        embedding.Maps[len(embedding.Maps)-1], Group: len(mesh.Groups) - 1,
 		Tangent: tangent}

@@ -89,8 +89,11 @@ func CapBounds(ctx context.Context, capMap loftface.Map, section BoundsSection,
 // ruledGap is two bounds on a volume error. unruled is between the true solid and
 // the polygonal ruled one: the occupied-volume bound without the twist, whose
 // volume is known exactly. wide is between the true solid and the held mesh with
-// the source region counted whole.
-type ruledGap struct{ unruled, wide float64 }
+// the source region counted whole. caps is each section's CapBounds.
+type ruledGap struct {
+	unruled, wide float64
+	caps          []facetedrecord.LoftFaceCapBounds
+}
 
 // ProveBounds composes source-region, projective parameter, ruled
 // wall, bilinear twist and held-station rounding bounds without replacing
@@ -201,7 +204,7 @@ func ProveBounds(ctx context.Context, sections []BoundsSection,
 	mesh.AreaSlack = areaSlack
 	mesh.DPair = facetedrecord.SourceDiameterUpper(mesh.Verts, meshBound)
 	mesh.ContactAudited = true
-	return mesh, ruledGap{unruled: proofbound.AbsSumUpper(sourceRegion, wallLeg, roundSweep), wide: wide}, nil
+	return mesh, ruledGap{unruled: proofbound.AbsSumUpper(sourceRegion, wallLeg, roundSweep), wide: wide, caps: proofs}, nil
 }
 
 // chargeCells gives each vertex the largest bound of the cells it is a corner
