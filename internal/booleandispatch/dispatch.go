@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/units"
 
@@ -1400,24 +1401,38 @@ func roundWallCut(ctx context.Context, op meshbool.OperationKind, env topo.Env, 
 	return body, true, nil
 }
 
-// counterboreCut widens one circular hole of a brep body with blended loops down to a floor inside the hole's wall
-// (agent-docs/prism-boolean-design.md Part G §3 "Counterbore of a banded body"). It takes only a pair that every other
-// route misses. A record that does not build is a miss. The ordinary mesh stays beside the record for the operations
+// counterboreCut widens one circular hole of a brep body with blended loops, or of a prism with chamfered cap loops,
+// down to a floor inside the hole's wall (agent-docs/prism-boolean-design.md Part G §3 "Counterbore of a banded body").
+// It takes only a pair that every other route misses. A record that does not build is a miss. The ordinary mesh stays beside the record for the operations
 // that refuse it, so a result sets Partial.
 func counterboreCut(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
-	target, brep := a.Payload.(breprecord.Payload)
-	if !brep || op != meshbool.OpCut || hooks.Ordinary || hooks.MatchingFaces || hooks.Partial == nil || MeshOnly(ctx) ||
-		len(target.LoopBands) == 0 || needsInsetMesh(a, b) {
+	if op != meshbool.OpCut || hooks.Ordinary || hooks.MatchingFaces || hooks.Partial == nil || MeshOnly(ctx) ||
+		needsInsetMesh(a, b) {
+		return nil, false, nil
+	}
+	host := a.Payload
+	if chamfered, ok := host.(capblend.Payload); ok {
+		// The restatement builds every contour, so only a round tool wider than a round hole asks for it.
+		if !widensHole(chamfered.Profile, b.Payload) {
+			return nil, false, nil
+		}
+		bp, ok, err := breprecord.OfCapBlend(ctx, chamfered)
+		if err != nil || !ok {
+			return nil, false, ctx.Err()
+		}
+		host = bp
+	}
+	if target, ok := host.(breprecord.Payload); !ok || len(target.LoopBands) == 0 {
 		return nil, false, nil
 	}
 	tool := b.Payload
-	if placed, ok, err := prismboolean.ToolInFrame(ctx, a.Payload, b.Payload); err != nil {
+	if placed, ok, err := prismboolean.ToolInFrame(ctx, host, b.Payload); err != nil {
 		return nil, false, ctx.Err()
 	} else if ok {
 		tool = placed
 	}
-	record, ok, err := classbgeom.Counterbore(ctx, a.Payload, tool)
+	record, ok, err := classbgeom.Counterbore(ctx, host, tool)
 	if err != nil || !ok {
 		return nil, false, ctx.Err()
 	}
@@ -1430,6 +1445,22 @@ func counterboreCut(ctx context.Context, op meshbool.OperationKind, env topo.Env
 	}
 	*hooks.Partial, *hooks.FinerMesh = true, true
 	return body, true, nil
+}
+
+// widensHole reports whether tool is a prism of one whole circle wider than some circular hole of profile.
+func widensHole(profile momentinput.Profile, tool topo.Payload) bool {
+	pp, ok := tool.(prismrecord.Payload)
+	if !ok || len(pp.Profile.Holes) != 0 || len(pp.Profile.Outer.Segments) != 1 {
+		return false
+	}
+	circle, ok := pp.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
+	return ok && slices.ContainsFunc(profile.Holes, func(loop momentinput.LoopRecord) bool {
+		if len(loop.Segments) != 1 {
+			return false
+		}
+		hole, ok := loop.Segments[0].(sectionrecord.CircleSeg)
+		return ok && hole.Radius.Base() < circle.Radius.Base()
+	})
 }
 
 // plainCylinder reports whether p is a prism of one whole circle with no hole.

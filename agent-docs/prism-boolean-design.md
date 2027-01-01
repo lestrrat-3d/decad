@@ -4240,9 +4240,19 @@ nothing: the record's own entities state every result entity.
 
 - **Operands.** The target is a brep record with at least one band, every band
   one whole loop, with no shell, box-bevel or carrier record and no
-  displacement on any face. The tool is an undisplaced prism of one whole
-  counterclockwise circle with no hole, stated in the target's frame and
-  placement, itself or restated by `prismboolean.ToolInFrame`.
+  displacement on any face. A prism with chamfered cap loops is read as the
+  record `breprecord.OfCapBlend` restates, asked for only where the tool's
+  circle is wider than a circular hole of the section. The tool is an
+  undisplaced prism of one whole counterclockwise circle with no hole, stated in
+  the target's frame and placement, itself or restated by
+  `prismboolean.ToolInFrame`.
+- **Turned tool.** A tool sketched on a frame turned about its circle's axis
+  takes the target's axes where the circle's center is its frame's origin and
+  the held normal is kept exactly; a turn whose held normal rounds away from the
+  target's keeps the mesh path. The held U and V of the turned frame are
+  square only to rounding, by about 1e-16. The record denotes the ideal circle
+  about that axis, and the result's bounds do not charge the defect: a
+  displaced tool face would end the exact route for this and every later Cut.
 - **Hole and wall.** One planar face in the tool's frame has a hole that is a
   whole circle about the tool's exact center with a smaller radius, and the
   tool passes through the face's level from outside. One swept face of that

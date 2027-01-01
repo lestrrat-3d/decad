@@ -95,12 +95,39 @@ func PlacedTool(ctx context.Context, a, b topo.Payload, cut bool) (prismrecord.P
 }
 
 // ToolInFrame states b in a's frame, whether b is drawn on its own plane or moved there (agent-docs/prism-boolean-design.md
-// Part G §3 "Counterbore of a banded body"). It misses wherever ownPlaneTool cannot state b exactly.
+// Part G §3 "Counterbore of a banded body"). It misses wherever ownPlaneTool cannot state b exactly, once a round tool
+// turned about its own axis has taken a's axes.
 func ToolInFrame(ctx context.Context, a, b topo.Payload) (prismrecord.Payload, bool, error) {
 	if a == nil || b == nil {
 		return prismrecord.Payload{}, false, nil
 	}
+	if target, ok := a.(breprecord.Payload); ok && len(target.Faces) != 0 {
+		if tool, ok := b.(prismrecord.Payload); ok {
+			b = unturnedTool(target.Faces[0].Frame, tool)
+		}
+	}
 	return statedTool(ctx, a, b, true, true, false)
+}
+
+// unturnedTool is tool with ref's axes where its section is one whole circle about its frame's origin: the turn of the
+// frame about the circle's axis states the same solid. The held U and V are square only to rounding, and the record
+// denotes the ideal circle. It is tool itself unless the new frame keeps the held normal exactly.
+func unturnedTool(ref r3.Frame, tool prismrecord.Payload) prismrecord.Payload {
+	if len(tool.Profile.Holes) != 0 || len(tool.Profile.Outer.Segments) != 1 {
+		return tool
+	}
+	circle, ok := tool.Profile.Outer.Segments[0].(momentinput.CircleSeg)
+	if !ok || circle.Center != (momentinput.Point2{}) {
+		return tool
+	}
+	for _, axes := range [][2]r3.Vec{{ref.U(), ref.V()}, {ref.V(), ref.U()}} {
+		frame, err := r3.NewFrame(tool.Frame.Origin(), axes[0], axes[1])
+		if err == nil && frame.U() == axes[0] && frame.V() == axes[1] && frame.N() == tool.Frame.N() {
+			tool.Frame = frame
+			return tool
+		}
+	}
+	return tool
 }
 
 // ownPlaneTool states b in a's frame. It misses unless b is an undisplaced,
