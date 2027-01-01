@@ -3,6 +3,9 @@
 package toolsite
 
 import (
+	"math"
+	"math/big"
+
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
@@ -10,6 +13,12 @@ import (
 
 // parallelTol is the largest length of a cross product of two unit vectors that names the same line.
 const parallelTol = 1e-9
+
+// reach is the largest magnitude, in millimetres, of a record coordinate, a placement offset or a tool's centre that
+// Pillar takes. Within it one float operation rounds by less than 1e-9 mm, so a centre mapped through the inverse
+// placement and read against the prism's origin states the requested point as closely as a world reading does. Past it
+// two large coordinates can cancel and lose the centre.
+const reach = 1e6
 
 // Site is an end face in record coordinates. The face lies Level along the prism's normal from Frame's plane. Frame
 // holds the prism's own origin and the face's axes, Outward is the face's outward unit normal, and Xform places record
@@ -61,6 +70,42 @@ func Cap(body *topo.Body, outward r3.Vec) (Site, bool) {
 		site.Level = -level
 	}
 	return site, true
+}
+
+// Pillar returns a round tool's centre in Frame's coordinates and the level its sweep starts from, for the world centre
+// at. The sweep starts embed behind the face and runs height + embed out of it. ok is false, and the caller reads the
+// face in the world, where a coordinate is past reach or where the start level or the sweep's length is no float: a
+// rounded one of either is taken as stated and moves the tool's end with no bound on it.
+func (s Site) Pillar(at r3.Vec, embed, height float64) (float64, float64, float64, bool) {
+	back, err := s.Xform.Inverse()
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	local := s.Frame.ToLocal(back.Apply(at))
+	if !within(at) || !within(s.Xform.Translation()) || !within(s.Frame.Origin()) ||
+		!within(r3.Vec{X: local.X, Y: local.Y, Z: s.Level}) {
+		return 0, 0, 0, false
+	}
+	// Outward is Frame's normal or its opposite.
+	behind := embed
+	if s.Outward.Dot(s.Frame.N()) < 0 {
+		behind = -embed
+	}
+	start := s.Level - behind
+	if !exactSum(s.Level, -behind, start) || !exactSum(height, embed, height+embed) {
+		return 0, 0, 0, false
+	}
+	return local.X, local.Y, start, true
+}
+
+func within(v r3.Vec) bool {
+	return math.Abs(v.X) <= reach && math.Abs(v.Y) <= reach && math.Abs(v.Z) <= reach
+}
+
+// exactSum reports whether sum is a + b with no rounding.
+func exactSum(a, b, sum float64) bool {
+	x, y, z := new(big.Rat).SetFloat64(a), new(big.Rat).SetFloat64(b), new(big.Rat).SetFloat64(sum)
+	return x != nil && y != nil && z != nil && x.Add(x, y).Cmp(z) == 0
 }
 
 // axis reports whether v lies exactly along a coordinate axis.

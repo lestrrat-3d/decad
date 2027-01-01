@@ -434,8 +434,10 @@ type bossRequest struct {
 	tap  *HoleThread
 	// boreSubject names the bore's method in a refusal of the bore's own values.
 	boreSubject string
-	// own, when set, is the face read in the coordinates of the target's record, and u and v are then in its frame.
-	own *toolsite.Site
+	// own, when set, is the face read in the coordinates of the target's record. u and v are then in its frame, and
+	// ownStart is the level the pillar starts from.
+	own      *toolsite.Site
+	ownStart float64
 }
 
 // resolveBossSite resolves the spec's face to the plane the boss stands on: a planar
@@ -691,18 +693,16 @@ func sketchOnFrame(frame r3.Frame) (*sketch.Sketch, error) {
 }
 
 // bossOwnSite sets in.own where a round boss stands on an end face of a prism whose world reading is not the prism's
-// own. It stays in root for b's node.
+// own and whose coordinates hold the boss. It stays in root for b's node.
 func bossOwnSite(b *Body, at r3.Vec, in *bossRequest) {
 	own, ok := toolsite.Cap(ownNode(b), in.outward)
 	if !ok {
 		return
 	}
-	back, err := own.Xform.Inverse()
-	if err != nil {
-		return
+	u, v, start, ok := own.Pillar(at, in.embed, in.height)
+	if ok {
+		in.own, in.u, in.v, in.ownStart = &own, u, v, start
 	}
-	local := own.Frame.ToLocal(back.Apply(at))
-	in.own, in.u, in.v = &own, local.X, local.Y
 }
 
 // buildOwnPillar builds the boss's pillar in the coordinates of the target's record and places it as the target is
@@ -719,12 +719,12 @@ func buildOwnPillar(ctx context.Context, d *Document, in bossRequest) (*Body, er
 	if _, err := s.Solve(ctx); err != nil {
 		return nil, err
 	}
-	along, dir := 1.0, Along
+	dir := Along
 	if own.Outward.Dot(own.Frame.N()) < 0 {
-		along, dir = -1, Against
+		dir = Against
 	}
 	var st extrudeSettings
-	st.start.Set(units.Millimeters(own.Level-along*in.embed), nil)
+	st.start.Set(units.Millimeters(in.ownStart), nil)
 	st.placement = &own.Xform
 	return extrudeTool(ctx, d, s, s.Profiles()[0], Distance{D: units.Millimeters(in.height + in.embed), Dir: dir}, st)
 }
