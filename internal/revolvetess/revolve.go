@@ -375,10 +375,10 @@ func buildRevolveMesh(ctx context.Context, p *revolvePlan) (*topo.Mesh, error) {
 	}
 
 	charged := p.work.facets
-	// A direct read admits a mesh past the per-mesh ceiling where the section proves it apart at the coordinate
+	// A direct read admits a full turn past the per-mesh ceiling where the section proves it apart at the coordinate
 	// allowance reserved for it, which its stored vertices stay within.
 	var large func() (bool, error)
-	if topo.DirectRead(ctx) {
+	if rp.Full && topo.DirectRead(ctx) {
 		large = func() (bool, error) {
 			g, err := p.turnGaps(ctx, meridianSamples)
 			if err != nil || !g.apart(meridianSamples, p.Angular, proofbound.AbsSumUpper(p.deltaCPrior, p.deltaRPrior)) {

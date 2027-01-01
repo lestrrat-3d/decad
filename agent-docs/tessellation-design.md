@@ -657,7 +657,8 @@ of a direct read excepted, below), or if adding it would exceed
 returns its refusal. A mesh built inside a modeling operation records it unrun, and the result carries it to
 `Document.Verify`. A composite sweep's cross-span pair tests are a held check of the same kind.
 The pair ceiling is not left to the check: every build at `VerifyBoundary` or above, save a direct
-read of a proven full turn (below), scans for the candidate pairs, counts them against the ceiling and refuses past it, because that refusal is what chords a
+read of a proven turn (below), scans for the candidate pairs, counts them against the ceiling and refuses past it,
+because that refusal is what chords a
 boolean operand coarser. A cached mesh keeps its unrun checks and settles them again on every hit. A contact never
 starts a finer attempt. The audit
 indexes their boxes in a balanced spatial tree and builds only pairs that can still touch
@@ -692,17 +693,37 @@ need a gap above twice the displacement. The displacement counts the charged one
 samples, with a factor that covers a frame and a placement within r3's tolerance. The proof needs equal angular steps,
 so a sweep whose recorded ends are not exactly one turn apart takes the pair search. So does any section the proof does not cover.
 
+A solid sweep of at most half a turn takes the same proof where every loop lies clear of the axis
+(`revolvemesh.PartTurnApart`). Its walls are the walls above with a step of the sweep over the number of steps. Its two
+caps are the section's triangulation, placed at the two end angles. Every cap triangle must turn counter-clockwise in
+the section with a proven height (`tessellation.LeastHeight`). The boundary loops are simple, so such triangles cover
+the section once each. The proof then needs a path of at most `reach * d` between any two points at distance `d`:
+
+- Two points of walls take the path above, and walls of two loops are held apart by their gap.
+- For a point on a cap and a point on a wall, the wall point goes round its ring to the cap's half plane. The path from
+  the cap point to it is the straight segment in that plane, with every stretch that leaves the section replaced by the
+  way round the one loop it left. The section distance is at most `d / cos` of half a step, and each replaced stretch is
+  at most `reach` times the chord it replaces, so the whole path is no longer than a wall path.
+- Two points of one cap take that segment path.
+- Two points on different caps lie in different half planes. The facet heights that admit a displacement already keep
+  them apart: no ring's height exceeds its radius times the sine of one step, and the sweep is at most half a turn.
+
+The rate condition reads the least of the ring heights and the cap heights. A sweep past half a turn, a sheet, and a
+section that meets the axis take the pair search. The proof is read wherever the full turn's is, so a mesh it covers is
+also admitted where the pair search would refuse it, at its work ceiling or under a loose allowance.
+
 **A direct read** is a mesh asked for by `Body.Tessellate`, outside every modeling operation
 (`topo.WithDirectRead`). It reads the section proof before the two ceilings it replaces:
 
 - At `VerifyBoundary` or above, a mesh the proof covers is neither counted nor charged against
-  `MaxFacetPairTestsPerCall`. The proof is read at the room displacement, then at the mesh's own.
-- A mesh of more than `maxFacetsPerMesh` facets is admitted up to `maxFacetWorkPerCall`, at every level, where the
+  `MaxFacetPairTestsPerCall`. A full turn reads the proof at the room
+  displacement, then at the mesh's own. A partial turn reads it at the room displacement.
+- A full turn of more than `maxFacetsPerMesh` facets is admitted up to `maxFacetWorkPerCall`, at every level, where the
   proof holds at the coordinate allowance reserved before allocation (`revolveproof.FacetWork.Proven`). The cumulative
   ceiling stays.
 
-A partial turn has no section proof. Where the pair search of a direct read refuses it at `MaxFacetPairTestsPerCall`,
-the mesh is counted again by the unordered pair search (`revolvemesh.RevolveFacetAudit.Unordered`), at the room
+Where the section proves nothing for a partial turn and the pair search of a direct read refuses it at
+`MaxFacetPairTestsPerCall`, the mesh is counted again by the unordered pair search (`revolvemesh.RevolveFacetAudit.Unordered`), at the room
 displacement, then at the mesh's own. It walks the box tree against itself, so it visits each pair of nodes once where
 the other searches query the tree once for each facet. It lists the same candidate pairs, the ceiling and the pair
 predicates are the same, and it charges less. A mesh it admits goes to direct reads alone (`topo.Mesh.DirectOnly`).

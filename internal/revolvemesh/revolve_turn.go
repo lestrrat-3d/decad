@@ -17,6 +17,8 @@ const (
 	turnSizeMin  = 0x1p-100
 	turnSizeMax  = 0x1p100
 	turnStepsMax = 1 << 30
+	// turnSweepMax is half a turn, with room for the rounding of a recorded half turn.
+	turnSweepMax = math.Pi * (1 + 1e-9)
 	// turnMoveFloor covers the underflow of a displacement at or near zero, and keeps every product with it normal.
 	turnMoveFloor = 0x1p-1000
 )
@@ -37,8 +39,44 @@ func TurnApart(samples [][]RevMeridian, nPhi int, within, across, delta float64)
 	if !TurnEligible(samples, nPhi) {
 		return false
 	}
-	sin, cos := math.Sincos(math.Pi / float64(nPhi))
-	gap, reach, height := 0.0, 0.0, math.Inf(1)
+	return turnProof(samples, math.Pi/float64(nPhi), math.Inf(1), within, across, delta)
+}
+
+// PartTurnApart is TurnApart for the closed mesh of a sweep of at most half a turn in nPhi equal steps, whose two
+// ends are flat caps. Every loop must lie clear of the axis (PartTurnEligible). capHeight is a lower bound on the
+// height of every cap facet, each of which turns one way with its section (agent-docs/tessellation-design.md §3).
+//
+// A point of a wall reaches a cap's half plane round its ring, and from there a point of that cap by the straight
+// segment between them, with every stretch that leaves the section replaced by the way round the loop it left. That
+// path is no longer than TurnApart's. The facet heights that admit a move also keep the two caps apart: they lie in
+// different half planes, and no ring's height exceeds its radius times the sine of one step.
+func PartTurnApart(samples [][]RevMeridian, nPhi int, sweep, capHeight, within, across, delta float64) bool {
+	if !PartTurnEligible(samples, nPhi, sweep) || !(capHeight > 0) {
+		return false
+	}
+	return turnProof(samples, sweep/(2*float64(nPhi)), capHeight, within, across, delta)
+}
+
+// PartTurnEligible reports whether PartTurnApart can apply to the section and the sweep.
+func PartTurnEligible(samples [][]RevMeridian, nPhi int, sweep float64) bool {
+	if !(sweep > 0 && sweep <= turnSweepMax) || !TurnEligible(samples, nPhi) {
+		return false
+	}
+	for _, loop := range samples {
+		for k := range loop {
+			if loop[k].OnAxis {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// turnProof is the proof of TurnApart and PartTurnApart. half is half the angle of one step, and capHeight the least
+// height of the facets that no ring carries.
+func turnProof(samples [][]RevMeridian, half, capHeight, within, across, delta float64) bool {
+	sin, cos := math.Sincos(half)
+	gap, reach, height := 0.0, 0.0, capHeight
 	chains := TurnChains(samples)
 	for _, chain := range chains {
 		n := len(chain.At)
