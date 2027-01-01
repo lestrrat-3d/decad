@@ -366,11 +366,8 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 			out.appendClearance(a, b, res, cfg.Rel)
 			return out, nil
 		}
-		out.diagnostics = append(out.diagnostics,
-			PairDiagNone(a, b, vocab.DiagUndecidedClearance,
-				"the pair is proven disjoint but the requested clearance gap is unmeasured"))
-		out.undecided = true
-		return out, nil
+		return out, out.appendGapApart(ctx, geomCache, a, b, cfg.Rel,
+			"the pair is proven disjoint but the requested clearance gap is unmeasured")
 	}
 
 	if res.Verdict == boundaryaudit.PairDisjoint || res.Verdict == boundaryaudit.PairTouching {
@@ -387,9 +384,8 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		}
 		if proven {
 			if cfg.Clearances {
-				out.diagnostics = append(out.diagnostics, PairDiagNone(a, b, vocab.DiagUndecidedClearance,
-					"the Cut result and its tool are proven non-overlapping but the requested clearance gap is unmeasured"))
-				out.undecided = true
+				return out, out.appendGapApart(ctx, geomCache, a, b, cfg.Rel,
+					"the Cut result and its tool are proven non-overlapping but the requested clearance gap is unmeasured")
 			}
 			return out, nil
 		}
@@ -418,9 +414,8 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		}
 		if separated {
 			if cfg.Clearances {
-				out.diagnostics = append(out.diagnostics, PairDiagNone(a, b, vocab.DiagUndecidedClearance,
-					"the pair's interiors are proven disjoint, but the requested clearance gap is unmeasured"))
-				out.undecided = true
+				return out, out.appendGapApart(ctx, geomCache, a, b, cfg.Rel,
+					"the pair's interiors are proven disjoint, but the requested clearance gap is unmeasured")
 			}
 			return out, nil
 		}
@@ -432,9 +427,8 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 	}
 	if outcome == boundaryaudit.InterferenceProvenDisjoint {
 		if cfg.Clearances {
-			out.diagnostics = append(out.diagnostics, PairDiagNone(a, b, vocab.DiagUndecidedClearance,
-				"the pair's interiors are proven disjoint, but the requested clearance gap is unmeasured"))
-			out.undecided = true
+			return out, out.appendGapApart(ctx, geomCache, a, b, cfg.Rel,
+				"the pair's interiors are proven disjoint, but the requested clearance gap is unmeasured")
 		}
 		return out, nil
 	}
@@ -628,6 +622,27 @@ func cutToolPair(ctx context.Context, history boolchain.Source, a, b *topo.Body)
 		}
 	}
 	return false, nil
+}
+
+// appendGapApart answers the asked gap of a pair whose interiors are proven apart and whose gap no route measured:
+// exactly zero where the two bodies are proven to share a point, and otherwise unmeasured, as message says.
+func (o *verifyPairOutcome) appendGapApart(ctx context.Context, cache *pairkernel.Cache, a, b *topo.Body, rel float64,
+	message string) error {
+	shared, err := pairkernel.SharedPoint(ctx, a, b, cache)
+	if err != nil {
+		return err
+	}
+	if !shared {
+		o.diagnostics = append(o.diagnostics, PairDiagNone(a, b, vocab.DiagUndecidedClearance, message))
+		o.undecided = true
+		return nil
+	}
+	diam, err := pairkernel.PairGateDiameter(ctx, a, b, cache)
+	if err != nil {
+		return err
+	}
+	o.appendClearance(a, b, pairkernel.Result{Verdict: boundaryaudit.PairTouching, Exact: true, Diam: diam}, rel)
+	return nil
 }
 
 // appendClearance records the pair's Clearance row and, when the gap misses

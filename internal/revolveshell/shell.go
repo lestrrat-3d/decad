@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/shellsurvey"
+	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -51,11 +52,12 @@ import (
 func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Payload,
 	startCap, endCap *topo.Face, removed []*topo.Face, s float64, t units.Value, tmm, tDelta, tol float64) (*topo.Body, error) {
 	budget := proofbound.NewWorkBudget(ctx)
-	// The offset of a meridian with a shifted arc has no proven bound: a corner of the wall can move by more than the
-	// arc did.
-	if rp.ArcShift != 0 {
-		return nil, fmt.Errorf(`%w: this evaluator's revolve shell has no bound for a meridian whose arcs lie up to %v mm off their own`,
-			decaderr.ErrUnsupported, rp.ArcShift)
+	// A meridian with a shifted arc is offset only as a closed full turn: the displacement proof reads each arc's walk
+	// over the shift. A removed face's rim cut reads the removed walk too, and a moved centre or line has no proof at all.
+	shiftRefusal := fmt.Errorf(`%w: this evaluator's revolve shell has no bound for a meridian whose arcs lie up to %v mm off their own`,
+		decaderr.ErrUnsupported, rp.ArcShift)
+	if rp.ArcShift != 0 && (len(removed) != 0 || !rp.Full || !rp.ShiftIsRadial()) {
+		return nil, shiftRefusal
 	}
 	// A displaced meridian is offset only where its record says how far each corner is from the exact one.
 	carriers, err := exactCurveCarriers(budget, rp)
@@ -98,6 +100,9 @@ func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Paylo
 		return nil, err
 	}
 	walks := loops[0].Walks
+	for i := range walks {
+		walks[i].SegmentWalk = survey2d.ShiftedWalk(walks[i].SegmentWalk, rp.ArcShift)
+	}
 	if rp.SectionDelta != 0 {
 		straight := rp.StraightAxisEntries(carriers, loops[:1], func(int) bool { return true })
 		if !widenCorners(walks, straight) {
@@ -166,6 +171,9 @@ func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Paylo
 	if rp.SectionDelta != 0 {
 		delta = max(delta, carriers.SectionDelta)
 	}
+	if rp.ArcShift != 0 {
+		delta = max(delta, proofbound.AbsSumUpper(carriers.SectionDelta, rp.ArcShift))
+	}
 
 	// The wall region is a NEW record: its own side gate, axis-contact audit and
 	// snap allowances are proven here about the receiver's oriented axis. The
@@ -180,7 +188,7 @@ func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Paylo
 		}
 		return nil, err
 	}
-	if rp.SectionDelta != 0 {
+	if rp.OutlineDelta() != 0 {
 		var onAxis []sectionrecord.Point2
 		if axisAt >= 0 {
 			w := walks[axisAt]
@@ -191,6 +199,9 @@ func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Paylo
 			return nil, err
 		}
 		if !holds {
+			if rp.ArcShift != 0 {
+				return nil, shiftRefusal
+			}
 			return nil, revolveplan.RequireExactSection(rp, "this evaluator's revolve shell")
 		}
 	}

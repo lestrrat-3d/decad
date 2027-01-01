@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
@@ -197,22 +198,17 @@ func (p Payload) cutStraight(ctx context.Context, tool *topo.Body, k prismrecord
 }
 
 // renamed names the faces of next, the prism less a straight tool whose outer loop in the prism's frame is loop. backwards
-// says that loop runs against the tool's own order. It reads only a cut that leaves every loop of the two sections whole, so
-// each segment of next is one of theirs.
+// says that loop runs against the tool's own order. Each segment of next is a whole segment of the prism or of the tool, or
+// a line that is a piece of one, as where a notch splits an edge of the outline. The prism's segments are asked first.
 func (p Payload) renamed(next prismrecord.Payload, loop sectionrecord.LoopRecord, tool *topo.Body, backwards bool) (map[string]Names, bool) {
 	old, now := loopsOf(p.Prism.Profile), loopsOf(next.Profile)
 	if !classbgeom.NaturalRecord(old) || !classbgeom.NaturalRecord(now) {
 		return nil, false
 	}
-	from := make(map[[7]float64]Names)
-	add := func(seg sectionrecord.CurveSegment, names Names, named bool) bool {
-		_, twice := from[keyOf(seg)]
-		from[keyOf(seg)] = names
-		return named && !twice
-	}
+	walled, cut := newSources(), newSources()
 	for l, loop := range old {
 		for s, seg := range loop.Segments {
-			if names, named := p.Names[fmt.Sprintf("side(%d,%d)", l, s)]; !add(seg, names, named) {
+			if names, named := p.Names[fmt.Sprintf("side(%d,%d)", l, s)]; !named || !walled.add(seg, names) {
 				return nil, false
 			}
 		}
@@ -223,21 +219,86 @@ func (p Payload) renamed(next prismrecord.Payload, loop sectionrecord.LoopRecord
 			s = len(loop.Segments) - 1 - s
 		}
 		wall := walls[fmt.Sprintf("side(0,%d)", s)]
-		if wall == nil || !add(seg, namesOf(wall), true) {
+		if wall == nil || walled.has(seg) || !cut.add(seg, namesOf(wall)) {
 			return nil, false
 		}
 	}
 	out := map[string]Names{caps[0]: p.Names[caps[0]], caps[1]: p.Names[caps[1]]}
 	for l, loop := range now {
 		for s, seg := range loop.Segments {
-			names, found := from[keyOf(seg)]
-			if !found {
+			// A segment on a wall of the prism is that wall: the prism has material on one side of it alone, so the tool
+			// can leave nothing of its own there.
+			names, found := walled.of(seg)
+			if found == 0 {
+				names, found = cut.of(seg)
+			}
+			if found != 1 {
 				return nil, false
 			}
 			out[fmt.Sprintf("side(%d,%d)", l, s)] = names
 		}
 	}
 	return out, true
+}
+
+// sources are the named segments of one operand of a straight cut.
+type sources struct {
+	whole map[[7]float64]Names
+	lines []sectionrecord.LineSeg
+}
+
+func newSources() sources { return sources{whole: make(map[[7]float64]Names)} }
+
+// has reports whether a segment with seg's key is recorded.
+func (f sources) has(seg sectionrecord.CurveSegment) bool {
+	_, ok := f.whole[keyOf(seg)]
+	return ok
+}
+
+// add records seg under names, and reports false where a segment of the same key is there already.
+func (f *sources) add(seg sectionrecord.CurveSegment, names Names) bool {
+	if f.has(seg) {
+		return false
+	}
+	f.whole[keyOf(seg)] = names
+	if line, ok := seg.(sectionrecord.LineSeg); ok {
+		f.lines = append(f.lines, line)
+	}
+	return true
+}
+
+// of returns the names of the segment that seg is, or is a piece of, and how many there are: for a line, every recorded line
+// that holds it, and for an arc or a circle, the one with its ends and centre. The names are good only where found is 1.
+func (f sources) of(seg sectionrecord.CurveSegment) (names Names, found int) {
+	piece, ok := seg.(sectionrecord.LineSeg)
+	if !ok {
+		if names, ok = f.whole[keyOf(seg)]; ok {
+			found = 1
+		}
+		return names, found
+	}
+	for _, line := range f.lines {
+		if liesOn(piece.Start, line) && liesOn(piece.End, line) {
+			names = f.whole[keyOf(line)]
+			found++
+		}
+	}
+	return names, found
+}
+
+// liesOn reports whether q lies on line, ends included, by exact arithmetic on the recorded coordinates.
+func liesOn(q sectionrecord.Point2, line sectionrecord.LineSeg) bool {
+	sub := func(a, b float64) *big.Rat {
+		return new(big.Rat).Sub(new(big.Rat).SetFloat64(a), new(big.Rat).SetFloat64(b))
+	}
+	du, dv := sub(line.End.U, line.Start.U), sub(line.End.V, line.Start.V)
+	pu, pv := sub(q.U, line.Start.U), sub(q.V, line.Start.V)
+	if new(big.Rat).Mul(du, pv).Cmp(new(big.Rat).Mul(dv, pu)) != 0 {
+		return false
+	}
+	along := new(big.Rat).Add(new(big.Rat).Mul(du, pu), new(big.Rat).Mul(dv, pv))
+	length := new(big.Rat).Add(new(big.Rat).Mul(du, du), new(big.Rat).Mul(dv, dv))
+	return along.Sign() >= 0 && along.Cmp(length) <= 0
 }
 
 func loopsOf(p momentinput.Profile) []sectionrecord.LoopRecord {

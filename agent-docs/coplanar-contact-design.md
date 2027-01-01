@@ -2005,8 +2005,13 @@ A ball turned about a slanted axis by another angle has no axis near the prism's
 **A later straight cut** (`Payload.cutStraight`). `(P − T) − K = (P − K) − T`, so the exact section cut of §3 of
 `agent-docs/prism-boolean-design.md` answers for the prism alone. Its result must keep the prism's frame, placement and
 levels, and hold each hole's and boss's circle strictly inside again, so no straight tool passes through a boss. For a part in a
-side wall `footprint.covers` runs again on the new section, and a side boss's whole tool must clear the straight tool's box. It must also leave every loop of both sections whole: a face
-takes its names from the wall whose segment it is.
+side wall `footprint.covers` runs again on the new section, and a side boss's whole tool must clear the straight tool's box.
+It must also leave every segment of both sections whole (`Payload.renamed`): a face takes its names from the wall of the prism
+or the tool whose segment it is. A new line may also be a piece of one such line, as where a notch splits an edge of the
+outline: both its ends lie on that line by exact arithmetic. The prism's segments are asked first, and the tool's only for a
+segment on no wall of the prism. The prism has material on one side of its wall alone, so what stays on that wall is the
+wall, even where the tool's edge lies along it too. A line on two segments of the operand that answers, and any other new
+segment, is no record.
 
 **A later fillet or chamfer** (`blendTurned`, `Payload.Blended`). Upright edges of the prism are blended on the prism alone,
 by the exact corner rewrite of `agent-docs/modify-design.md` §5. `(P − T)` blended is `(P blended) − T` where the blend

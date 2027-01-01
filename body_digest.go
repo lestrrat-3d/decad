@@ -229,7 +229,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	// the digest holds, and no payload keeps a mesh that has it set.
 	reflect.TypeFor[topo.Mesh]():         {"Surface", "Refused", "Kept", "DirectOnly", "Admit"},
 	reflect.TypeFor[topo.LocatedError](): {"late", "once"}, // makes Cells
-	reflect.TypeFor[Body]():              {"pairReports", "digest", "placement", "cut", "cutOf", "spare", "onFaces", "faces", "facesRun"},
+	reflect.TypeFor[Body]():              {"pairReports", "digest", "placement", "cut", "cutOf", "spare", "written", "onFaces", "faces", "facesRun"},
 	// step names the build step that committed the operation, which is not part of what the body is.
 	reflect.TypeFor[Operation](): {"step"},
 	// LengthLater reads a length from cuts the payload holds, and only Edge.Length calls it.
@@ -277,7 +277,7 @@ var bodyDigestEncoder = statedigest.New(statedigest.Config{
 	Skip: digestSkipFields,
 	// A revolve with no reversed arc, and a part with no rounded tool, keep the digest they had without the field.
 	OmitZero: map[reflect.Type][]string{
-		reflect.TypeFor[revolveplan.Payload](): {"ArcShift", "ShiftedLines"},
+		reflect.TypeFor[revolveplan.Payload](): {"ArcShift", "ShiftedLines", "RadialShift"},
 		reflect.TypeFor[revolveseat.Part]():    {"Blurred"},
 	},
 	IDFields:    digestIDFields,

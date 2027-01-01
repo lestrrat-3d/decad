@@ -35,7 +35,11 @@ type CFace struct {
 	Axis       r3.Vec
 	RefU, RefV r3.Vec
 	Radius     float64 // cylinder/sphere radius, torus minor
-	Major      float64 // torus major
+	// RadiusBound bounds how far a cylinder's or sphere's Radius lies from the
+	// placed radius its record denotes, as a rounded arc radius or a placement
+	// that is not an exact isometry moves it; zero where Radius is that radius.
+	RadiusBound float64
+	Major       float64 // torus major
 	// Rise and Run are a cone's slope: its radius grows by Rise for every Run
 	// along Axis from the apex, so its half angle is exactly atan(Rise/Run).
 	// The cells read the slope itself (ConeDist, ConeSinCos, ConeMeridian),

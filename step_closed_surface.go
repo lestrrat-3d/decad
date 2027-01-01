@@ -1,6 +1,7 @@
 package decad
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"math/big"
@@ -8,17 +9,61 @@ import (
 	"github.com/lestrrat-3d/decad/internal/closedstep"
 	"github.com/lestrrat-3d/decad/internal/contactround"
 	"github.com/lestrrat-3d/decad/internal/facedeparture"
+	"github.com/lestrrat-3d/decad/internal/prismboolean"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/stackedrecord"
 	"github.com/lestrrat-3d/decad/internal/stitchflux"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
 // Root ownership is needed to authenticate the private body payload and face node.
-func init() { closedstep.Reader = readClosedSurface }
+func init() {
+	closedstep.Reader = readClosedSurface
+	closedstep.StandInReader = readWritten
+}
+
+// keepWritten gives result, the mesh of a Cut that left a cavity inside a, the recipe of the exact record of that Cut,
+// which the STEP writer alone reads (agent-docs/step-export-design.md §9). It builds nothing now. No image of result
+// takes the recipe: a move rounds the mesh one step at a time and the record by its composed transform.
+func (result *Body) keepWritten(ctx context.Context, a, b *Body, ref producerID) {
+	if _, faceted := ownNode(result).ReadPayload().(facetedPayload); !faceted || len(result.Shells()) < 2 {
+		return
+	}
+	target, tool := ownNode(a).ReadPayload(), ownNode(b).ReadPayload()
+	result.written = &cutShape{values: ctx, build: func(ctx context.Context) (*Body, error) {
+		ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), a.n.Doc)
+		defer release()
+		record, ok, err := prismboolean.TryRoundCavityCut(ctx, target, tool)
+		if err != nil || !ok {
+			return nil, cmp.Or(err, ErrUnsupported)
+		}
+		return bodyResult(stackedrecord.Build(ctx, envOf(a.n.Doc, ref), record, stackedrecord.OwnPlan{}))
+	}}
+}
+
+// readWritten is the exact body the STEP writer writes in place of body. A record whose shells or volume the body
+// disproves is not written.
+func readWritten(ctx context.Context, body any) (any, bool, error) {
+	b, ok := body.(*Body)
+	if !ok || b == nil || b.written == nil {
+		return nil, false, nil
+	}
+	record, err := b.shapeOf(ctx, b.written)
+	if err != nil || record == b {
+		return nil, false, err
+	}
+	held, heldErr := b.Volume()
+	exact, exactErr := record.Volume()
+	if heldErr != nil || exactErr != nil || len(record.Lumps()) != len(b.Lumps()) || len(record.Shells()) != len(b.Shells()) ||
+		math.Abs(held.Value.Base()-exact.Value.Base()) > held.Bound.Base()+exact.Bound.Base() {
+		return nil, false, ctx.Err()
+	}
+	return record, true, nil
+}
 func readClosedSurface(ctx context.Context, body, face any) (closedstep.Coverage, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return closedstep.Coverage{}, false, err

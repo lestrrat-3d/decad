@@ -21,6 +21,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
+	"github.com/lestrrat-3d/decad/internal/sweeprecord"
 	"github.com/lestrrat-3d/decad/internal/topobuild"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
 	"github.com/lestrrat-3d/decad/internal/verifypublish"
@@ -299,7 +300,11 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 			reading := radiussurvey.Prism(pl.Profile, pl.SectionDelta)
 			out, ok = radiusOutcome{reading: reading.Reading, bound: reading.Bound, ok: reading.OK}, reading.OK
 		case revolveplan.Payload:
-			reading := radiussurvey.Revolve(pl.Profile, pl.Ax, pl.OutlineDelta())
+			delta, shift := pl.SectionDelta, pl.ArcShift
+			if !pl.ShiftIsRadial() {
+				delta, shift = pl.OutlineDelta(), 0
+			}
+			reading := radiussurvey.Revolve(pl.Profile, pl.Ax, delta, shift)
 			out, ok = radiusOutcome{reading: reading.Reading, bound: reading.Bound, ok: reading.OK}, reading.OK
 		case cupwall.Payload:
 			view := pl.View()
@@ -310,6 +315,10 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 			out, ok = radiusOutcome{reading: reading.Reading, bound: reading.Bound, ok: reading.OK}, reading.OK
 		case breprecord.Payload:
 			out, ok = brepMinRadius(b, pl)
+		case sweeprecord.Payload:
+			out, ok = composedRadius(radiussurvey.Sweep(pl))
+		case revolveinset.Payload:
+			out, ok = composedRadius(radiussurvey.Inset(pl.Inset))
 		case facetedrecord.Payload:
 			if o, found := orthogonalRadius(pl); found {
 				out, ok = o, true
@@ -330,6 +339,15 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 	}
 
 	return results, diags, nil
+}
+
+// composedRadius is the outcome of a survey read over the parts of a record. A record it cannot read stays a payload
+// without a concave-radius survey.
+func composedRadius(read verifypublish.ScalarSurvey) (radiusOutcome, bool) {
+	if !read.OK {
+		return radiusOutcome{reason: surveyPayloadStaged}, false
+	}
+	return radiusOutcome{reading: read.Reading, bound: read.Bound, ok: true}, true
 }
 
 // largestCoordinate is the largest coordinate of b's box, by size.

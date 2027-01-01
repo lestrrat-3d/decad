@@ -31,7 +31,7 @@ history and diagnostics internals. The rules for rows live in `agent-docs/layout
 | `internal/revolvesurvey/` | Revolve wall, undercut and concave-radius readers. See verification §6. |
 | `internal/wallsurvey/` | Prism and revolve wall record preparation and bounded readings. See verification §6. |
 | `internal/revolveclearance/` | Revolve meridian conversion and analytic clearance carrier construction with displacement bounds, and the carriers of a prism with turned holes and bosses. See clearance §2. |
-| `internal/radiussurvey/` | Prism, revolve, cup and BRep concave-radius readings. See verification §6. |
+| `internal/radiussurvey/` | Prism, revolve, cup, BRep, Sweep and holed-prism concave-radius readings. See verification §6. |
 | `internal/meshthick/` | Ray-cast wall thickness and pull undercuts of a closed triangle mesh through a bounding-volume tree. See mesh-wall-survey design. |
 | `internal/gaptol/` | The gap tolerance a root operation puts on its context, and the default. See gap-tolerance §1. |
 | `internal/chaintol/` | The chain tolerance carried by Boolean evaluation contexts. See operation-diagnostics-design. |

@@ -152,6 +152,17 @@ func sectionSortRatPolygon(points []SectionRatPoint) {
 // prism. The requested plane is read as the exact span of its held U and V.
 // Cuts meeting either cap, and planes parallel to the sweep axis, refuse.
 func ObliqueCircleClip(pp prismPayload, plane r3.Frame) ([]planePoint, float64, bool) {
+	return obliqueCircleClip(pp, plane, false)
+}
+
+// ObliqueCircleFineClip is ObliqueCircleClip with the exact cap test and up to
+// 256 samples per quadrant. Section calls it only after every other route has
+// refused, so a cut ObliqueCircleClip answers keeps its polygon.
+func ObliqueCircleFineClip(pp prismPayload, plane r3.Frame) ([]planePoint, float64, bool) {
+	return obliqueCircleClip(pp, plane, true)
+}
+
+func obliqueCircleClip(pp prismPayload, plane r3.Frame, fine bool) ([]planePoint, float64, bool) {
 	if len(pp.Profile.Holes) != 0 || len(pp.Profile.Outer.Segments) != 1 ||
 		pp.BlendKind != "" || len(pp.BlendSegs) != 0 || pp.Z0 >= pp.Z1 {
 		return nil, 0, false
@@ -190,11 +201,9 @@ func ObliqueCircleClip(pp prismPayload, plane r3.Frame) ([]planePoint, float64, 
 		proofarith.DvDot(normal, radialU).Rat())), denominator)
 	zSin := SectionRatQuo(new(big.Rat).Neg(SectionRatMul(r,
 		proofarith.DvDot(normal, radialV).Rat())), denominator)
-	// |a cos(theta)+b sin(theta)| <= |a|+|b|. Strict containment
-	// keeps the complete ellipse away from both cap faces.
-	zReach := SectionRatAdd(new(big.Rat).Abs(zCos), new(big.Rat).Abs(zSin))
-	if SectionRatSub(zCenter, zReach).Cmp(proofarith.FloatRat(pp.Z0)) <= 0 ||
-		SectionRatAdd(zCenter, zReach).Cmp(proofarith.FloatRat(pp.Z1)) >= 0 {
+	low := SectionRatSub(zCenter, proofarith.FloatRat(pp.Z0))
+	high := SectionRatSub(proofarith.FloatRat(pp.Z1), zCenter)
+	if !ellipseBetweenCaps(low, high, zCos, zSin, fine) {
 		return nil, 0, false
 	}
 	center := ObliqueCircleWorldAdd(ObliqueCircleWorld(centerWorld),
@@ -220,7 +229,14 @@ func ObliqueCircleClip(pp prismPayload, plane r3.Frame) ([]planePoint, float64, 
 	if orientation == 0 {
 		return nil, 0, false
 	}
-	for _, perQuadrant := range [...]int{8, 16, 32} {
+	counts := []int{8, 16, 32}
+	if fine {
+		counts = append(counts, 64, 128, 256)
+	}
+	for _, perQuadrant := range counts {
+		if fine && ellipseChordGapExceeds(a, b, perQuadrant) {
+			continue
+		}
 		polygon, delta, ok := ObliqueCirclePolygon(localCenter, a, b, orientation,
 			plane, perQuadrant, 0, 0)
 		if ok {
@@ -228,6 +244,35 @@ func ObliqueCircleClip(pp prismPayload, plane r3.Frame) ([]planePoint, float64, 
 		}
 	}
 	return nil, 0, false
+}
+
+// ellipseChordGapExceeds reports whether the chord gap alone passes
+// ObliqueCirclePolygon's 0.05 mm limit, so that sampling cannot succeed. The
+// longest sampled unit-circle chord, at t = 0, has square 4/(n²+1), and the gap
+// is a quarter of that square times the affine map's absolute coefficient sum.
+func ellipseChordGapExceeds(a, b SectionRatPoint, perQuadrant int) bool {
+	sum := new(big.Rat)
+	for _, value := range []*big.Rat{a.U, a.V, b.U, b.V} {
+		sum.Add(sum, new(big.Rat).Abs(value))
+	}
+	gap := sum.Quo(sum, big.NewRat(int64(perQuadrant*perQuadrant+1), 1))
+	return gap.Cmp(proofarith.FloatRat(1.0/20)) > 0
+}
+
+// ellipseBetweenCaps reports whether the sweep level
+// zCenter + zCos*cos(theta) + zSin*sin(theta) stays strictly between both caps;
+// low and high are zCenter's distances to them. exact compares the level's true
+// reach, sqrt(zCos² + zSin²); otherwise the wider |zCos| + |zSin| stands for it.
+func ellipseBetweenCaps(low, high, zCos, zSin *big.Rat, exact bool) bool {
+	if low.Sign() <= 0 || high.Sign() <= 0 {
+		return false
+	}
+	if !exact {
+		reach := SectionRatAdd(new(big.Rat).Abs(zCos), new(big.Rat).Abs(zSin))
+		return low.Cmp(reach) > 0 && high.Cmp(reach) > 0
+	}
+	square := SectionRatAdd(SectionRatMul(zCos, zCos), SectionRatMul(zSin, zSin))
+	return SectionRatMul(low, low).Cmp(square) > 0 && SectionRatMul(high, high).Cmp(square) > 0
 }
 
 // ObliqueCircleWorld converts a dyadic world vector to exact rationals.

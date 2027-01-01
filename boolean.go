@@ -737,6 +737,8 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 			result.spare.blendOnMesh = blendOnMesh
 			result.spare.blendFirst = blendFirst || a.blendFirst() || b.blendFirst()
 			result.spare.notches = heldNotches(op, ownNode(result), a, b, mitre)
+		} else if !cfg.ordinary && op == meshbool.OpCut {
+			result.keepWritten(ctx, a, b, ref)
 		}
 	}
 	if err == nil {

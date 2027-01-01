@@ -4886,10 +4886,24 @@ bound. A prism read as a stand-in must clear the Revolve by `ArcShift` as well. 
 
 Outside those, a route or survey that takes the recorded meridian as exact asks `OutlineDelta` for zero, and a reading
 that has room for a displacement charges it: the clearance carriers, a mesh, a point set or a radius bound. A shifted
-record therefore has no revolve `Shell`, no `Trim`, `Extend` or `Split`, no exact section, STEP face or turned part of a
-prism, and `Verify` leaves its wall, concave-radius and pull surveys undecided. The common-axis reduction itself admits
-it (`revolveplan.CommonAxisPair`) and charges it as above. `Shell` needs its own refusal because a wall corner can move
-by more than the arc did. A cut of a Revolve by a prism along its axis keeps a Revolve and carries the shift, while the
+record therefore has no `Trim`, `Extend` or `Split`, no exact section, STEP face or turned part of a prism, and `Verify`
+leaves its wall survey undecided: that kernel reads vertices as exact and admits contacts from them. The common-axis reduction itself admits
+it (`revolveplan.CommonAxisPair`) and charges it as above.
+
+Three readings charge a shift themselves, where it is radial (`Payload.ShiftIsRadial`): every arc keeps the recorded
+centre and every line the recorded line. Only the common-axis reduction states that (`Payload.RadialShift`), where both
+operands have it and no shifted vertex joins walls on three or more carriers, where a face no recorded wall stands for
+could open within the charge. A junction blend beside a shifted arc moves a centre, and a chamfer there moves a line, so a blended
+record does not state it. Each widens every arc walk's end and radius
+bounds by `ArcShift` (`survey2d.ShiftedWalk`), and lines stay on their own lines:
+
+- A full-turn `Shell` with no removed face. A wall corner can move by more than the arc did, so the offset's enclosure
+  runs over the widened walks (modify Part R §9.3.1), the wall's `SectionDelta` is at least `ArcShift`, and the wall must
+  pass the displaced-meridian audit. Every other shell of a shifted record refuses.
+- The concave-radius survey, which also widens each arc candidate's sine by the angle a slid end can turn.
+- The pull survey's normals. A direction from an arc's centre to an end stays the recorded one where the next wall is a
+  line through that centre. A shifted record whose faces the normals all clear stays undecided: the free-path proofs read
+  the recorded meridian as exact. A cut of a Revolve by a prism along its axis keeps a Revolve and carries the shift, while the
 seat, ring, bored and side-opening routes over the same reader miss.
 
 **A corner tangent to an arc.** A ball on the end of a bar of its own radius puts the bar's corner inside the ball's arc,
@@ -7433,7 +7447,9 @@ tightly. The clearance is proven on the held sections, so a target, tool or
 scene section displacement other than zero is a miss. A scene or audit it
 cannot finish is a miss. The ordinary mesh result
 stays beside the record for the operations that refuse it. The route runs before
-the rebuild from remembered sources (Part G §3), which has no closed cavity.
+the rebuild from remembered sources (Part G §3), which has no closed cavity. A
+curved tool keeps the mesh result as the body; only the STEP writer takes the
+same cut's record (`prismboolean.TryRoundCavityCut`, step-export-design §9).
 
 **Displaced operands.** The blind and stacked cut scenes read the held sections.
 Where an operand, the scene or the re-expression carries a section displacement,

@@ -335,11 +335,38 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 				}
 				return s, []*sketch.Profile{result}, nil
 			}
-			return uprightSection(ctx, b, plane, nil, nil,
+			s, profiles, err := uprightSection(ctx, b, plane, nil, nil,
 				fmt.Errorf(`%w: section plane does not cross an admitted exact prism section`, ErrUnsupported))
+			if !errors.Is(err, ErrUnsupported) {
+				return s, profiles, err
+			}
+			return fineEllipseSection(ctx, pp, plane, err)
 		}
 	}
 	return sectionclip.ReconstructExactSection(ctx, profile, plane)
+}
+
+// fineEllipseSection retries a refused oblique cut of a whole-circle prism with
+// finer sampling. It returns refusal where that cannot answer either.
+func fineEllipseSection(ctx context.Context, pp prismPayload, plane r3.Frame, refusal error) (
+	*sketch.Sketch, []*sketch.Profile, error,
+) {
+	polygon, delta, clipped := sectionclip.ObliqueCircleFineClip(pp, plane)
+	if !clipped {
+		// The clip takes no context, so read a deadline that passed during it.
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
+		return nil, nil, refusal
+	}
+	s, result, err := sectioncert.ReconstructBoundedSection(ctx, polygon, plane, delta)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, nil, err
+		}
+		return nil, nil, refusal
+	}
+	return s, []*sketch.Profile{result}, nil
 }
 
 // uprightSection answers for a prism whose own record gave err on this plane:

@@ -116,12 +116,13 @@ func Prism(b *topo.Body, pp prismrecord.Payload, pull r3.Vec, allow float64) ver
 // decided from the recorded meridian, in exact numbers (alongAxis). The pull may
 // turn by up to turn, as Prism's by allow.
 func Revolve(b *topo.Body, rp revolveplan.Payload, pull r3.Vec, turn float64) verifypublish.UndercutSurvey[*topo.Face] {
-	if rp.OutlineDelta() != 0 {
+	if rp.SectionDelta != 0 || !rp.ShiftIsRadial() {
 		// The survey reads the recorded meridian's own tangents as exact, and a
 		// displaced meridian's tangents only sit within its displacement of the
 		// denoted ones: a planar wall recorded off a rounded miter tilts by an
 		// ulp and would list as an undercut. Undecided, which reads Suspect
-		// (agent-docs/surface-intersection-design.md §7.2).
+		// (agent-docs/surface-intersection-design.md §7.2). A radial shift alone is read: every arc keeps its centre and every
+		// line its own line, so only the directions to its ends move, and the walks carry that.
 		return outcome{}
 	}
 	p, ok := pull.Normalize()
@@ -137,6 +138,7 @@ func Revolve(b *topo.Body, rp revolveplan.Payload, pull r3.Vec, turn float64) ve
 	if err != nil {
 		return outcome{}
 	}
+	survey2d.ShiftLoops(loops, rp.ArcShift)
 	if AlongAxis(rp, pull) {
 		return alongAxis(rp, loops, roles, pull, turn)
 	}
@@ -302,6 +304,12 @@ func meridianWalls(rp revolveplan.Payload, loops [][]survey2d.SideWalk, roles ma
 				if err != nil {
 					return outcome{}
 				}
+				if rp.ArcShift != 0 {
+					plane, err = shiftedSegment(loop, si, plane, rp.ArcShift, work)
+					if err != nil {
+						return outcome{}
+					}
+				}
 				one, ok := decide(plane)
 				if !ok {
 					return outcome{}
@@ -434,4 +442,49 @@ func Cup(b *topo.Body, cp cupwall.View, pull r3.Vec, allow float64) verifypublis
 		faces = nil
 	}
 	return outcome{Faces: faces, OK: true, Undecided: undecided}
+}
+
+// shiftedSegment is plane, the walk of segment i of loop, widened for an arc shift of by. An end of an arc where the
+// next wall is a line through the arc's centre keeps its bound: the shift moves that corner along the line, so the
+// direction from the centre to it, which is all a wall's normal reads of an end, stays the recorded one.
+func shiftedSegment(loop sectionrecord.LoopRecord, i int, plane survey2d.SegmentWalk, by float64,
+	work *freeform.FreeformWork) (survey2d.SegmentWalk, error) {
+	out := survey2d.ShiftedWalk(plane, by)
+	if !plane.IsCircular() || plane.Closed {
+		return out, nil
+	}
+	n := len(loop.Segments)
+	for _, end := range []int{-1, 1} {
+		next, err := boundarywalk.WalkOf(loop.Segments[(i+end+n)%n], work)
+		if err != nil {
+			return survey2d.SegmentWalk{}, err
+		}
+		if !throughPoint(next, plane.CU, plane.CV) {
+			continue
+		}
+		if end < 0 {
+			out.StartBound = plane.StartBound
+		} else {
+			out.EndBound = plane.EndBound
+		}
+	}
+	return out, nil
+}
+
+// throughPoint reports that w is a line between two recorded points whose own line passes exactly through (u, v).
+func throughPoint(w survey2d.SegmentWalk, u, v float64) bool {
+	if !w.IsLine() || w.StartBound != (proofbound.WalkEndBound{}) || w.EndBound != (proofbound.WalkEndBound{}) {
+		return false
+	}
+	var at [6]*big.Rat
+	for i, x := range [6]float64{w.StartU, w.StartV, w.EndU, w.EndV, u, v} {
+		q, ok := proofbound.RatOf(x)
+		if !ok {
+			return false
+		}
+		at[i] = q
+	}
+	du, dv := new(big.Rat).Sub(at[2], at[0]), new(big.Rat).Sub(at[3], at[1])
+	cu, cv := new(big.Rat).Sub(at[4], at[0]), new(big.Rat).Sub(at[5], at[1])
+	return (du.Sign() != 0 || dv.Sign() != 0) && du.Mul(du, cv).Cmp(dv.Mul(dv, cu)) == 0
 }

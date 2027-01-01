@@ -145,7 +145,9 @@ type commonAxisCells struct {
 	mirrored bool
 	// shift is the result's ArcShift: how far the walls that either operand holds off their own, and the cuts on them, lie
 	// from where they belong.
-	shift      float64
+	shift float64
+	// sameWalls is MovedWalls' own: the shift opens no face the result's walls do not stand for.
+	sameWalls  bool
 	ownerA     []int
 	ownerB     []int
 	scene      *sketch.Sketch
@@ -254,13 +256,14 @@ func arrangeCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op me
 	// Boolean, must keep that reading, an empty one included, and its cuts travel farther than the arc does.
 	shiftA := shiftedWalls(meridianA.Outer, ra.Ax, ra, 0)
 	shiftB := shiftedWalls(meridianB.Outer, ra.Ax, rb, mirrorShift)
-	shift, ok, err := sceneDelta.MovedWalls(budget, tags, profiles, selected, meridianA.Outer, meridianB.Outer, shiftA, shiftB)
+	shift, sameWalls, ok, err := sceneDelta.MovedWalls(budget, tags, profiles, selected, meridianA.Outer, meridianB.Outer, shiftA, shiftB)
 	if err != nil || !ok {
 		return commonAxisCells{}, false, err
 	}
 	cells := commonAxisCells{
 		ra: ra, rb: rb, mirrored: mirrored, shift: shift, ownerA: ownerA, ownerB: ownerB, scene: s, tags: tags,
 		coincident: coincident, sceneDelta: sceneDelta, reexpress: reexpress, selected: selected,
+		sameWalls: sameWalls,
 	}
 	if len(selected) == 0 {
 		return cells, true, nil
@@ -357,6 +360,8 @@ func (c commonAxisCells) record(ctx context.Context, budget *proofbound.WorkBudg
 	result.SectionWhole = false
 	result.ArcShift = c.shift
 	result.ShiftedLines = ra.ShiftedLines || rb.ShiftedLines
+	// The result's walls are the operands' own carriers, so its centres and lines are as good as both operands'.
+	result.RadialShift = c.shift != 0 && c.sameWalls && ra.ShiftIsRadial() && rb.ShiftIsRadial()
 	// Rebuilt input walks, re-expression and displaced crossings move points the trim charges leave at zero, so
 	// only their absence attests the cut rounding as the whole displacement.
 	inA, inB := sceneDelta.Incoming(0, 0, reexpress.Delta)

@@ -454,6 +454,24 @@ both verification flags are true, and the joined computed-volume lower bound
 exceeds the hub's computed-volume upper bound. Its joined faces retain both
 split-cap source roles and an analytic root cone.
 
+### Coaxial trim Cut
+
+`Cut` also accepts a Revolve about the join's axis whose bounding box lies wholly past every recorded sector along
+that axis, on either side. The certificate is about world X. The tool is unplaced and its axis direction is world +X.
+A true sector lies within its source's mesh bound of the held vertices, and a turn about X moves no point along X, so
+the tool meets no sector. Then `Cut(Union(B, T…), C) = Union(Cut(B, C), T…)`, and the route builds the right side:
+
+- the exact common-axis route cuts the recorded Revolve by the tool into one section with no rounding;
+- Sketch certifies the recorded sector against that section, under the same boundary proof as the join took, and
+  exactly one conical face must pass;
+- the section-ring builder rebuilds the join from the recorded sources under the join's ceiling.
+
+A face of the cut Revolve takes the roles of the operand faces it lies in, which are the names the mesh `Cut` gives
+it. A role of the recorded Revolve's own is replaced by the names the join gives that face, so a further trim keeps
+them. The result is a join with its own record, so `Refine`, a later sector `Union` and the cylinder `Cut` read it.
+A join that is placed or modified, a tool that reaches a sector along the axis, and any step that does not pass keep
+the ordinary Boolean (`internal/revolveshell/sector_trim_cut.go`).
+
 ### Public routing
 
 Public serial and variadic `Union` use the same certified section-ring and

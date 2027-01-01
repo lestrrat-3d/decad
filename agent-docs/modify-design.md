@@ -3364,6 +3364,10 @@ cap (SX8), more than one on-axis walk (SX8), then removed side faces that
 do not cover whole walks or that leave no kept chain or two
 (SX8, §9.3.2). `ShellClosed` on a partial turn or on a holed meridian is SX8 before the shell is routed here.
 
+A meridian with an arc radius shift (`ArcShift`, `agent-docs/prism-boolean-design.md`) is shelled only closed, on a full
+turn with no removed face, where the shift is radial (`Payload.ShiftIsRadial`). The construction is the displaced meridian's above, with each
+arc walk's end and radius bounds widened by the shift.
+
 ##### 9.3.2 Side opening
 
 `revolveshell.SideWall` (`internal/revolveshell/wall.go`) builds the side opening of a full
