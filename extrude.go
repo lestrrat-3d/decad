@@ -118,6 +118,7 @@ type ExtrudeCommand struct {
 	e       Extent                      // copied at Extrude, with the selector of a ToFace stop
 	taper   opcommand.Slot[units.Value] // set by Taper
 	surface surfaceResultSetting        // set by SurfaceResult
+	start   opcommand.Slot[units.Value] // set by StartOffset
 }
 
 // Taper sets the extrude taper: a SIGNED displacement angle — which way
@@ -139,6 +140,23 @@ func (c *ExtrudeCommand) Taper(a units.Value) *ExtrudeCommand {
 	return c
 }
 
+// StartOffset starts the extrude on the plane offset from the sketch plane by
+// d, a SIGNED length along the sketch plane's normal: positive is the Along
+// side. The extent is measured from that plane — a distance runs from it, and
+// a ThroughAll or ToFace stop lies beyond it — and a Taper leans the walls
+// from it. A zero offset is the sketch plane. The section keeps its place in
+// the plane, so the body is the one a sketch on a plane offset by d would
+// extrude.
+//
+// With StartOffset, a ToFace stop whose face is not one the perpendicular cap
+// can take (a face tilted from the sweep, or a face of a faceted body) is
+// [ErrUnsupported], and so is a bounded Body.Section profile. A second call
+// replaces the first.
+func (c *ExtrudeCommand) StartOffset(d units.Value) *ExtrudeCommand {
+	c.start.Set(d, featureoption.ValidateStartOffset(d))
+	return c
+}
+
 // SurfaceResult builds the wall set and omits the two caps, publishing a sheet
 // body instead of a solid (agent-docs/surface-design.md §4). A chain section
 // returns [ErrUnsupported] for it, since a chain extrude always returns a
@@ -155,7 +173,7 @@ func (c *ExtrudeCommand) Do(ctx context.Context) (*Body, error) {
 }
 
 func (c *ExtrudeCommand) run(ctx context.Context) (*Body, error) {
-	st := extrudeSettings{surface: c.surface.on, taperSubject: "Taper", taper: c.taper}
+	st := extrudeSettings{surface: c.surface.on, taperSubject: "Taper", taper: c.taper, start: c.start}
 	return extrude(ctx, c.d, c.s, c.sec, c.e, st)
 }
 
@@ -167,7 +185,7 @@ func extrude(ctx context.Context, d *Document, s *sketch.Sketch, sec any, e Exte
 	switch v := sec.(type) {
 	case *sketch.Profile:
 		body, err := extrudeProfile(ctx, d, s, v, e, st)
-		if err != nil && errors.Is(err, ErrUnsupported) {
+		if err != nil && errors.Is(err, ErrUnsupported) && st.startsOnSketchPlane() {
 			// A stop face tilted from the sweep, on a faceted solid with exact vertices, is cut to
 			// (agent-docs/orthogonal-design.md B19).
 			if tf, ok := any(e).(ToFace); ok {
@@ -249,6 +267,10 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 			return nil, err
 		}
 	}
+	start, err := st.startLevel()
+	if err != nil {
+		return nil, err
+	}
 	var frame r3.Frame
 	if certificate != nil {
 		// The authenticated Sketch plane has this exact held frame. Rebuilding
@@ -267,6 +289,9 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 		if _, ok := e.(Distance); !ok {
 			return nil, fmt.Errorf(`%w: bounded Section needs an independent Distance extent`, ErrUnsupported)
 		}
+		if start.IsSet() {
+			return nil, fmt.Errorf(`%w: bounded Section starts on its sketch plane; omit StartOffset`, ErrUnsupported)
+		}
 	}
 
 	e, err = normalizeExtent(e)
@@ -276,11 +301,12 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 	if taper.Mag() != 0 {
 		// A nonzero taper builds a draft body (agent-docs/modify-design.md Part D), never a
 		// straight prism.
-		return d.extrudeDraft(ctx, profile, frame, e, alpha, alphaDelta, surfaceResult)
+		return d.extrudeDraft(ctx, profile, frame, e, start, alpha, alphaDelta, surfaceResult)
 	}
-	sweep, err := d.resolveLinearExtent(ctx, e, frame)
+	sweep, err := d.resolveLinearExtent(ctx, e, frame, start)
 	if err != nil {
-		if tf, ok := e.(ToFace); ok && !surfaceResult && taper.Mag() == 0 && errors.Is(err, ErrUnsupported) {
+		// The slanted and tilted cuts sweep from the sketch plane, so a start offset keeps the refusal.
+		if tf, ok := e.(ToFace); ok && !start.IsSet() && !surfaceResult && taper.Mag() == 0 && errors.Is(err, ErrUnsupported) {
 			return d.extrudeToSlantedFace(ctx, s, tf, slantedSection{profile: profile, frame: frame, walks: walks, work: work}, err)
 		}
 		return nil, err
@@ -357,7 +383,10 @@ type linearSweep struct {
 // extent order first, through-all stop bodies after them in stop order along
 // the sweep, deduplicated. Magnitudes are validated per core
 // §8.1/§12; a zero-thickness sweep is ErrDegenerate.
-func (d *Document) resolveLinearExtent(ctx context.Context, e Extent, frame r3.Frame) (linearSweep, error) {
+//
+// The extent is measured from start: a distance runs from it, a stop is read
+// from it, and an end the extent does not state sits on it.
+func (d *Document) resolveLinearExtent(ctx context.Context, e Extent, frame r3.Frame, start extent.Start) (linearSweep, error) {
 	switch e := e.(type) {
 	case Distance:
 		m, delta, err := extent.MagnitudeInBounded(e.D, units.Length, units.Millimeter, "the extent distance")
@@ -373,9 +402,10 @@ func (d *Document) resolveLinearExtent(ctx context.Context, e Extent, frame r3.F
 		// and the swept end takes the distance's own displacement.
 		switch e.Dir {
 		case Along:
-			return linearSweep{z1: m, z1Delta: delta, z1Exact: exact}, nil
+			return linearSweep{}.between(start, extent.Level{}, extent.Level{Z: m, Delta: delta, Exact: exact, FromStart: true})
 		case Against:
-			return linearSweep{z0: -m, z0Delta: delta, z0Exact: extent.ScaledExact(exact, -1, 1)}, nil
+			return linearSweep{}.between(start,
+				extent.Level{Z: -m, Delta: delta, Exact: extent.ScaledExact(exact, -1, 1), FromStart: true}, extent.Level{})
 		default:
 			return linearSweep{}, fmt.Errorf(`%w: unknown direction %d`, ErrDegenerate, int(e.Dir))
 		}
@@ -396,24 +426,28 @@ func (d *Document) resolveLinearExtent(ctx context.Context, e Extent, frame r3.F
 		// Halving is exact in binary, so each end sits within the distance's own
 		// displacement of the level it denotes; charging the whole displacement
 		// to each end rather than half of it is the conservative reading.
-		return linearSweep{z0: -half, z1: half, z0Delta: delta, z1Delta: delta,
-			z0Exact: extent.ScaledExact(exact, -1, 1), z1Exact: exact}, nil
+		return linearSweep{}.between(start,
+			extent.Level{Z: -half, Delta: delta, Exact: extent.ScaledExact(exact, -1, 1), FromStart: true},
+			extent.Level{Z: half, Delta: delta, Exact: exact, FromStart: true})
 	case TwoSided:
-		one, err := d.resolveLinearSide(ctx, e.One, frame, 1, "the along side")
+		one, err := d.resolveLinearSide(ctx, e.One, frame, start, 1, "the along side")
 		if err != nil {
 			return linearSweep{}, err
 		}
-		two, err := d.resolveLinearSide(ctx, e.Two, frame, -1, "the against side")
+		two, err := d.resolveLinearSide(ctx, e.Two, frame, start, -1, "the against side")
 		if err != nil {
 			return linearSweep{}, err
 		}
-		if one.z == 0 && two.z == 0 {
+		if one.z == start.Z && two.z == start.Z {
 			return linearSweep{}, fmt.Errorf(`%w: a zero-distance extent sweeps no solid`, ErrDegenerate)
 		}
 		named := append(append([]producerID(nil), one.named...), two.named...)
 		refs := provenance.DedupProducers(append(append(named, one.through...), two.through...))
 		bodyInputs := append(append([]*Body(nil), one.bodyInputs...), two.bodyInputs...)
 		operationInputs := append(append([]OperationInput(nil), one.operationInputs...), two.operationInputs...)
+		if err := start.Thick(two.z, one.z); err != nil {
+			return linearSweep{}, err
+		}
 		return linearSweep{z0: two.z, z1: one.z, z0Delta: two.delta, z1Delta: one.delta,
 			z0Exact: two.exact, z1Exact: one.exact, inputs: refs, bodyInputs: bodyInputs, operationInputs: operationInputs}, nil
 	case ThroughAll:
@@ -431,34 +465,53 @@ func (d *Document) resolveLinearExtent(ctx context.Context, e Extent, frame r3.F
 		if err != nil {
 			return linearSweep{}, err
 		}
-		stop, delta, refs, exact, err := extent.ThroughAll(frame, travel, live)
+		stop, delta, refs, exact, err := extent.ThroughAll(frame, travel, start, live)
 		if err != nil {
 			return linearSweep{}, err
-		}
-		if travel > 0 {
-			bodies := bodyHandles(live)
-			return linearSweep{z1: stop, z1Delta: delta, z1Exact: exact, inputs: refs, bodyInputs: bodies,
-				operationInputs: referencedInputs(bodies, "throughAll")}, nil
 		}
 		bodies := bodyHandles(live)
-		return linearSweep{z0: stop, z0Delta: delta, z0Exact: exact, inputs: refs, bodyInputs: bodies,
-			operationInputs: referencedInputs(bodies, "throughAll")}, nil
+		return linearSweep{inputs: refs, bodyInputs: bodies, operationInputs: referencedInputs(bodies, "throughAll")}.
+			to(start, extent.Level{Z: stop, Delta: delta, Exact: exact}, travel > 0)
 	case ToFace:
-		stop, delta, exact, ref, err := d.resolveToFace(ctx, e, frame, 0, "a to-face extent")
+		stop, delta, exact, ref, err := d.resolveToFace(ctx, e, frame, start, 0, "a to-face extent")
 		if err != nil {
 			return linearSweep{}, err
 		}
-		if stop > 0 {
-			return linearSweep{z1: stop, z1Delta: delta, z1Exact: exact, inputs: []producerID{ref}, bodyInputs: []*Body{e.Body},
-				operationInputs: []OperationInput{{Body: e.Body, Role: operationRoleStop, Use: InputReferenced}}}, nil
-		}
-		return linearSweep{z0: stop, z0Delta: delta, z0Exact: exact, inputs: []producerID{ref}, bodyInputs: []*Body{e.Body},
-			operationInputs: []OperationInput{{Body: e.Body, Role: operationRoleStop, Use: InputReferenced}}}, nil
+		return linearSweep{inputs: []producerID{ref}, bodyInputs: []*Body{e.Body},
+			operationInputs: []OperationInput{{Body: e.Body, Role: operationRoleStop, Use: InputReferenced}}}.
+			to(start, extent.Level{Z: stop, Delta: delta, Exact: exact}, stop > start.Z)
 	case nil:
 		return linearSweep{}, fmt.Errorf(`%w: a nil extent sweeps nothing`, ErrDegenerate)
 	default:
 		return linearSweep{}, fmt.Errorf(`%w: extent %T is not supported by this evaluator`, ErrUnsupported, e)
 	}
+}
+
+// between sets s's interval to the one from end lo to end hi of an extent
+// measured from start.
+func (s linearSweep) between(start extent.Start, lo, hi extent.Level) (linearSweep, error) {
+	lo, hi, err := start.Between(lo, hi)
+	if err != nil {
+		return linearSweep{}, err
+	}
+	return s.over(lo, hi), nil
+}
+
+// to is between for a one-sided sweep from start to stop, which lies ahead of
+// the start along the plane normal or behind it.
+func (s linearSweep) to(start extent.Start, stop extent.Level, ahead bool) (linearSweep, error) {
+	lo, hi, err := start.To(stop, ahead)
+	if err != nil {
+		return linearSweep{}, err
+	}
+	return s.over(lo, hi), nil
+}
+
+// over sets s's interval to the levels lo and hi.
+func (s linearSweep) over(lo, hi extent.Level) linearSweep {
+	s.z0, s.z0Delta, s.z0Exact = lo.Z, lo.Delta, lo.Exact
+	s.z1, s.z1Delta, s.z1Exact = hi.Z, hi.Delta, hi.Exact
+	return s
 }
 
 // linearSide is one resolved side of a TwoSided: its signed boundary
@@ -476,8 +529,10 @@ type linearSide struct {
 }
 
 // resolveLinearSide resolves one side of a TwoSided; travel is +1 for the
-// along side, −1 for the against side.
-func (d *Document) resolveLinearSide(ctx context.Context, s SideExtent, frame r3.Frame, travel float64, what string) (linearSide, error) {
+// along side, −1 for the against side. The side's level counts from the sketch
+// plane.
+func (d *Document) resolveLinearSide(ctx context.Context, s SideExtent, frame r3.Frame, start extent.Start,
+	travel float64, what string) (linearSide, error) {
 	s, err := normalizeSideExtent(s)
 	if err != nil {
 		return linearSide{}, err
@@ -491,13 +546,17 @@ func (d *Document) resolveLinearSide(ctx context.Context, s SideExtent, frame r3
 		// travel is ±1, so the signed level is the magnitude itself and its
 		// displacement carries across unchanged.
 		exact := extent.ScaledExact(extent.ExactConversion(s.D, units.Millimeter), int64(travel), 1)
-		return linearSide{z: travel * m, delta: delta, exact: exact}, nil
+		z, delta, exact, err := start.Shift(travel*m, delta, exact)
+		if err != nil {
+			return linearSide{}, err
+		}
+		return linearSide{z: z, delta: delta, exact: exact}, nil
 	case ThroughAllSide:
 		live, err := operandNodes(ctx, d.n.LiveIn(ctx))
 		if err != nil {
 			return linearSide{}, err
 		}
-		stop, delta, refs, exact, err := extent.ThroughAll(frame, travel, live)
+		stop, delta, refs, exact, err := extent.ThroughAll(frame, travel, start, live)
 		if err != nil {
 			return linearSide{}, err
 		}
@@ -505,7 +564,7 @@ func (d *Document) resolveLinearSide(ctx context.Context, s SideExtent, frame r3
 		return linearSide{z: stop, delta: delta, exact: exact, through: refs, bodyInputs: bodies,
 			operationInputs: referencedInputs(bodies, "throughAll")}, nil
 	case ToFace:
-		stop, delta, exact, ref, err := d.resolveToFace(ctx, s, frame, travel, what)
+		stop, delta, exact, ref, err := d.resolveToFace(ctx, s, frame, start, travel, what)
 		if err != nil {
 			return linearSide{}, err
 		}
@@ -568,7 +627,11 @@ func extrudeChain(ctx context.Context, d *Document, s *sketch.Sketch, ch *sketch
 	if err != nil {
 		return nil, err
 	}
-	sweep, err := d.resolveLinearExtent(ctx, e, frame)
+	start, err := st.startLevel()
+	if err != nil {
+		return nil, err
+	}
+	sweep, err := d.resolveLinearExtent(ctx, e, frame, start)
 	if err != nil {
 		return nil, err
 	}

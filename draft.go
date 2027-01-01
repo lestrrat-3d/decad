@@ -331,7 +331,7 @@ func draftAngle(taper units.Value) (float64, float64, error) {
 // ctx is checked between those steps and polled inside the slab builds; a
 // canceled ctx returns ctx.Err() before the commit. Every gate runs before the
 // document changes.
-func (d *Document) extrudeDraft(ctx context.Context, profile profileRecord, frame r3.Frame, e Extent, alpha, alphaDelta float64, surfaceResult bool) (*Body, error) {
+func (d *Document) extrudeDraft(ctx context.Context, profile profileRecord, frame r3.Frame, e Extent, start extent.Start, alpha, alphaDelta float64, surfaceResult bool) (*Body, error) {
 	switch e.(type) {
 	case Distance, ThroughAll, ToFace, Symmetric, TwoSided:
 	default:
@@ -340,7 +340,7 @@ func (d *Document) extrudeDraft(ctx context.Context, profile profileRecord, fram
 	if surfaceResult {
 		return nil, fmt.Errorf(`%w: this evaluator builds a tapered extrude as a solid only; omit SurfaceResult or the taper (draft SD12)`, ErrUnsupported)
 	}
-	sweep, err := d.resolveLinearExtent(ctx, e, frame)
+	sweep, err := d.resolveLinearExtent(ctx, e, frame, start)
 	if err != nil {
 		return nil, err
 	}
@@ -355,12 +355,12 @@ func (d *Document) extrudeDraft(ctx context.Context, profile profileRecord, fram
 		Z1:         sweep.z1,
 		Z0Delta:    sweep.z0Delta,
 		Z1Delta:    sweep.z1Delta,
-		NearStart:  sweep.z0 == 0,
+		NearStart:  sweep.z0 == start.Z,
 		Taper:      alpha,
 		TaperDelta: alphaDelta,
 		Xform:      r3.Identity(),
 	}
-	body, err := bodyResult(draftrecord.Extrude(ctx, envOf(documentNode(d), ref), base))
+	body, err := bodyResult(draftrecord.Extrude(ctx, envOf(documentNode(d), ref), base, start.Z, start.Delta))
 	if err != nil {
 		return nil, err
 	}

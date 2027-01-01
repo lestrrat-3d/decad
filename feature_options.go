@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/lestrrat-3d/decad/internal/extent"
 	"github.com/lestrrat-3d/decad/internal/featureoption"
 	"github.com/lestrrat-3d/decad/internal/opcommand"
 	"github.com/lestrrat-3d/sketch"
@@ -98,6 +99,29 @@ type extrudeSettings struct {
 	// A composite that computed the taper leaves it empty.
 	taperSubject string
 	surface      bool
+	start        opcommand.Slot[units.Value] // set by StartOffset
+}
+
+// startsOnSketchPlane reports that no start offset moves the sweep off the
+// sketch plane.
+func (s extrudeSettings) startsOnSketchPlane() bool {
+	start, err := s.startLevel()
+	return err == nil && !start.IsSet()
+}
+
+// startLevel reads the start offset. A fault is the StartOffset method's own.
+func (s extrudeSettings) startLevel() (extent.Start, error) {
+	if !s.start.IsSet() {
+		return extent.Start{}, nil
+	}
+	v, err := s.start.Get()
+	if err == nil {
+		var start extent.Start
+		if start, err = extent.StartFrom(v); err == nil {
+			return start, nil
+		}
+	}
+	return extent.Start{}, subjectError(OperationExtrude, "StartOffset", err)
 }
 
 // withTaper returns settings that hold the taper a, as a method of a command

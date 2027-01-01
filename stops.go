@@ -109,7 +109,7 @@ func builtinFaceQuery(sel FaceSelector, what string) (*FaceQuery, error) {
 // a standalone ToFace, whose target face supplies the sense, and ±1 for a
 // TwoSided side (core §8.1). The exact level is the one the stop denotes
 // (extent.ToFaceDenotedLevel), nil when no record proves it.
-func (d *Document) resolveToFace(ctx context.Context, tf ToFace, frame r3.Frame, travel float64, what string) (float64, float64, *big.Rat, producerID, error) {
+func (d *Document) resolveToFace(ctx context.Context, tf ToFace, frame r3.Frame, start extent.Start, travel float64, what string) (float64, float64, *big.Rat, producerID, error) {
 	body, err := d.resolveStopBody(tf.Body, what)
 	if err != nil {
 		return 0, 0, nil, 0, err
@@ -122,7 +122,7 @@ func (d *Document) resolveToFace(ctx context.Context, tf ToFace, frame r3.Frame,
 	if err != nil {
 		return 0, 0, nil, 0, err
 	}
-	stop, delta, err := extent.ToFaceStop(faceNode(face), frame, travel, offset, offsetDelta, what)
+	stop, delta, err := extent.ToFaceStop(faceNode(face), frame, start, travel, offset, offsetDelta, what)
 	if err != nil {
 		return 0, 0, nil, 0, err
 	}
@@ -130,7 +130,7 @@ func (d *Document) resolveToFace(ctx context.Context, tf ToFace, frame r3.Frame,
 	if tf.Offset != (units.Value{}) {
 		offsetExact = extent.ExactConversion(tf.Offset, units.Millimeter)
 	}
-	return stop, delta, extent.ToFaceDenotedLevel(faceNode(face), frame, stop, offsetExact), body.originProducer(), nil
+	return stop, delta, extent.ToFaceDenotedLevel(faceNode(face), frame, stop-start.Z, offsetExact), body.originProducer(), nil
 }
 
 // angularStops is what a ToFaceAngular resolution needs of the revolve's

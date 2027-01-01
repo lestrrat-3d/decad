@@ -40,7 +40,12 @@ import (
 // TwoSided side, whose face must lie on that side. The signed offset
 // displaces the stop along the travel: positive overshoots the face,
 // negative stops short of it. what names the caller in the messages.
-func ToFaceStop(face *topo.Face, frame r3.Frame, travel, offset, offsetDelta float64,
+//
+// start is where the sweep starts: the face's side, the travel sense and the
+// offset gate are read from the start plane, and the returned level counts
+// from the sketch plane as every level does. The messages call the start plane
+// the sketch plane, which it is for the zero Start.
+func ToFaceStop(face *topo.Face, frame r3.Frame, start Start, travel, offset, offsetDelta float64,
 	what string) (float64, float64, error) {
 	pl, ok := face.Surface.(surfacegeom.Plane)
 	if !ok {
@@ -80,20 +85,25 @@ func ToFaceStop(face *topo.Face, frame r3.Frame, travel, offset, offsetDelta flo
 		axial = face.AxialDelta
 	}
 	zFace := pl.Frame.Origin().Sub(frame.Origin()).Dot(n)
-	tol := RelativeStopTolerance(math.Max(pl.Frame.Origin().Len(), frame.Origin().Len()))
-	if math.Abs(zFace) <= tol {
+	scale := math.Max(pl.Frame.Origin().Len(), frame.Origin().Len())
+	if start.IsSet() {
+		scale = math.Max(scale, math.Abs(start.Z))
+	}
+	tol := RelativeStopTolerance(scale)
+	ahead := zFace - start.Z
+	if math.Abs(ahead) <= tol {
 		return 0, 0, fmt.Errorf(`%w: the stop face is coplanar with the sketch plane`, decaderr.ErrDegenerate)
 	}
 	if travel == 0 {
 		travel = 1
-		if zFace < 0 {
+		if ahead < 0 {
 			travel = -1
 		}
-	} else if zFace*travel < 0 {
+	} else if ahead*travel < 0 {
 		return 0, 0, fmt.Errorf(`%w: the stop face lies on the other side of the sketch plane than %s sweeps`, decaderr.ErrDegenerate, what)
 	}
 	stop := zFace + travel*offset
-	if stop*travel <= tol {
+	if (stop-start.Z)*travel <= tol {
 		return 0, 0, fmt.Errorf(`%w: the to-face offset pulls the stop behind the sketch plane`, decaderr.ErrDegenerate)
 	}
 	// The three terms displace the level along the same normal, so they sum:
@@ -110,12 +120,12 @@ func ToFaceStop(face *topo.Face, frame r3.Frame, travel, offset, offsetDelta flo
 // ToFaceDenotedLevel is the exact level a to-face stop denotes, for a stop
 // ToFaceStop resolved at face to the held level stop. It is the face's cap
 // record at its denoted level, carried onto the sweep frame exactly
-// (PlaneStopAt), plus the exact offset along the travel the stop's sign
-// gives. It is nil when the face is no cap record with a denoted level, or
+// (PlaneStopAt), plus the exact offset along the travel, whose sense is the
+// sign of ahead, the stop level less the level the sweep starts from. It is nil when the face is no cap record with a denoted level, or
 // offsetExact is nil. The caller records it through
 // prismplacement.DenoteLevel, which refuses it unless the held stop lies
 // within its displacement.
-func ToFaceDenotedLevel(face *topo.Face, frame r3.Frame, stop float64, offsetExact *big.Rat) *big.Rat {
+func ToFaceDenotedLevel(face *topo.Face, frame r3.Frame, ahead float64, offsetExact *big.Rat) *big.Rat {
 	rec := face.CapRecord
 	if face.Denoted != nil || rec == nil || rec.ZDenoted == nil || !face.HasAxialDelta || offsetExact == nil {
 		return nil
@@ -124,7 +134,7 @@ func ToFaceDenotedLevel(face *topo.Face, frame r3.Frame, stop float64, offsetExa
 	if !ok {
 		return nil
 	}
-	if stop < 0 {
+	if ahead < 0 {
 		return c.Sub(c, offsetExact)
 	}
 	return c.Add(c, offsetExact)
