@@ -295,6 +295,17 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		}
 	}
 	if res.Verdict == boundaryaudit.PairUndecided {
+		// Two records of one set need no mesh: the planar arm could only call them overlapping or leave them open, and
+		// either way the row takes a's volume (agent-docs/interference-design.md §4.1).
+		same, err := analyticBodiesEqual(proofbound.NewWorkBudget(ctx), a, b)
+		if err != nil {
+			return verifyPairOutcome{}, err
+		}
+		if same {
+			return out, out.appendOverlap(ctx, a, b, a.Volume, cfg.Rel)
+		}
+	}
+	if res.Verdict == boundaryaudit.PairUndecided {
 		// The exact planar relation (internal/verifyrun/clearance.go) answers what the
 		// analytic kernel left open — a pair an operand has no carrier model
 		// in, or one its enumeration could not settle — and only ever adds a
