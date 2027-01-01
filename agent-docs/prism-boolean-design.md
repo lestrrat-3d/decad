@@ -10297,9 +10297,16 @@ refuses the record read that mesh, and pay for it then.
 Two kinds of cavity also read the pair's mesh for the faceted floor proof (`meshReadCavity`): a torus cavity in a
 cylinder, and a prism cavity in a revolve whose sweep was snapped to one turn. For them `SectionOutline` reads its local
 and late bounds on that mesh's record, and a `ContactPair`, sweep or `ProvePairSeparated` query that the record leaves
-undecided runs the mesh's checks and asks again on the mesh. The answer names the record: a manifold's faces are mapped
-to the record's own (`cutshape.Pair`), and a sweep's samples likewise. An answer stays undecided where a manifold point
-names an edge or a vertex of the mesh, or a sweep states a contact track.
+undecided runs the mesh's checks and asks again on the mesh. The answer names the record: each face, edge and vertex
+that a manifold, a sweep's event or its contact track names becomes its mate on the record (`cutshape.Names`). An
+answer that names a part without a mate is not taken.
+
+`Verify` reads the record of these two kinds and leaves the mesh's own checks unrun. It marks the mesh as asked for, so
+the first reader that needs the mesh runs those checks and can state what they prove: `bodywire.WriteDisplay` writes
+only a mesh so proven.
+
+`Thread` and `Infill` run on the mesh of these two kinds first (`askCavityMesh`). They size their tool from the body's
+box or rims, which the mesh states otherwise than the record, and another tool can leave the result a wider bound.
 
 **Verify's pairs.** `Verify` reads a pair of such a body on its own shape without the held-mesh reading
 (`heldPairVerdict`), and reads the pairs that stay open again on the mesh Boolean. Meshing the record first would repeat

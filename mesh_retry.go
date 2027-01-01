@@ -87,6 +87,16 @@ func askBooleans(ctx context.Context, b *Body) error {
 	return errAsksMeshes
 }
 
+// askCavityMesh is errAsksMeshes where a command that sizes its tool from b's own box or rims runs on a record that
+// meshReadCavity names. The mesh's box is wider and a moved mesh has faceted rims, so on the record the tool is another
+// one, and the result can state a wider bound.
+func askCavityMesh(ctx context.Context, b *Body) error {
+	if onMeshes(ctx) || !topo.MayAskMeshRecipe(ctx) || b.spare == nil || !meshReadCavity(b) {
+		return nil
+	}
+	return errAsksMeshes
+}
+
 // withoutMeshRun is ctx for a build that a shape put off, which is no part of the command that needs it.
 func withoutMeshRun(ctx context.Context) context.Context {
 	if !onMeshes(ctx) {
@@ -506,7 +516,6 @@ func (b *Body) keepMeshImage(ctx context.Context, out *Body, ref producerID, pla
 			}
 			return placed, err
 		}}
-	out.spare.asked.Store(b.spare.asked.Load()) // the image of a verified body is read as a verified one
 }
 
 // blendFirst reports that b's blends run on its kept mesh first (cutShape.blendFirst).

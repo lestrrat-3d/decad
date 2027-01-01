@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/contactpair"
+	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/sweeprun"
 	"github.com/lestrrat-3d/r3"
 
@@ -228,7 +229,7 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 				return nil, err
 			}
 			var lost bool
-			own := recordNames(meshA, meshB, nodeA, nodeB).Lift(&lost)
+			own := cutshape.NewNames([2]*topo.Body{meshA, nodeA}, [2]*topo.Body{meshB, nodeB}).Lift(&lost)
 			if again = report.LiftSweepReport(seal.Key{}, again, &own); again.Outcome != SweepUndecided && !lost {
 				result = again
 			}
