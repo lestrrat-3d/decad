@@ -36,7 +36,7 @@ var recordFields = map[reflect.Type]string{
 	reflect.TypeFor[revolveinset.Payload]():  "Inset Names made",
 	reflect.TypeFor[revolveseat.Inset]():     "Prism Host Voids Bosses",
 	reflect.TypeFor[revolveseat.Host]():      "Turned Faces",
-	reflect.TypeFor[revolveseat.Part]():      "Turned Tool Discs Host Covers foot centre reach whole Leans box",
+	reflect.TypeFor[revolveseat.Part]():      "Turned Tool Discs Host Covers foot centre reach whole Leans Blurred box",
 	reflect.TypeFor[revolveinset.Bored]():    "Bored Walls",
 	reflect.TypeFor[revolveseat.Bored]():     "Turned Tool Plate Posts Loops Ends",
 	reflect.TypeFor[stackedrecord.Payload](): "Slabs Interfaces Frame Xform SectionDelta Rounded RepeatInsetLocal ClosedShell Upstream " +
