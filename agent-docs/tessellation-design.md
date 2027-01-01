@@ -444,6 +444,11 @@ body in one region reads there only the error of that region.
   the body onto themselves, so each meridian chord's error lies in equal shares
   in its angular intervals. A straight wall of constant radius is also cut into 8
   equal lengths. A free-form generator's error joins `Rest`.
+- **Composite sweeps** (`internal/compositemesh`). The composite keeps each span's cells on the spans' own record, and
+  the volume its station welds swept joins `Rest`. A span whose mesher states no record is one cell. Like a
+  stack's, these cells serve only the Boolean that reads the sweep (`LocatedError.Here`). A placement that restates the
+  kept mesh maps the cells (`LocatedError.Image`) through the inverse of the old placement and then the new one. `r3`
+  inverts by the transpose, so each box also grows by the two placements' orthonormality defect times its reach.
 - **Chamfer cutters** (`topo.AppendTubes`). A cutter's facets each lie within the cutter's bound of the true surface
   they stand for, and moving each true piece straight onto its facet stays within that distance of the facet. So the
   error lies in the points within the bound `β` of the facets. Each facet has one cell, with the volume of its tube,
@@ -1520,6 +1525,9 @@ reading of a part of the mesh subtracts from the mesh's slack only the shares of
 groups it reads no facet of. Line and free-form cells, partial caps, both
 coordinate stages and the section allowance are in no group, so every part owes
 them in full. A mesh placed from kept parts records the same groups.
+
+A composite sweep records its spans' groups on its own facets. A group that loses a facet to a dropped internal cap
+is left out, so its share is owed in full. A placement that restates the kept mesh keeps the groups.
 
 A prism or stacked mesh records one group per circular chord: its wall's two facets and the area between that wall and
 its arc's, rounded down. The arc's wall and the chord's differ by the same area at every height, so the group states

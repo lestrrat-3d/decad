@@ -42,6 +42,9 @@ type Kept struct {
 	// volume is a lower bound on the volume the mesh encloses, 0 for a sheet.
 	volume, coordBound, areaSlack, volSymDiff float64
 	symDiffOK                                 bool
+	// located and slackRuns say where the mesh's errors lie (places).
+	located   *topo.LocatedError
+	slackRuns []topo.SlackRun
 }
 
 // run names the face of the triangles up to end that no run before it names.
@@ -103,6 +106,7 @@ func (a *Assembly) Kept(sp sweeprecord.Payload, counts map[StationKey]int) any {
 		coordMax: a.keep.coordMax, unplaced: a.keep.unplaced, triangles: slices.Clone(a.mesh.Triangles),
 		runs: a.keep.runs, bounds: map[string]float64{}, rooms: a.keep.rooms, volume: a.keep.volume,
 		coordBound: a.mesh.CoordBound, areaSlack: a.mesh.AreaSlack, volSymDiff: a.mesh.VolSymDiff, symDiffOK: a.mesh.SymDiffOK,
+		located: a.mesh.Located, slackRuns: a.mesh.Runs.Stated(a.mesh.Triangles, a.mesh.AreaSlack),
 	}
 	for _, r := range k.runs {
 		k.bounds[r.role] = a.mesh.FaceBound[a.byRole[r.role]]
@@ -231,6 +235,9 @@ func (k *Kept) Place(ctx context.Context, r Request) (*topo.Mesh, bool, error) {
 	if k.all {
 		mesh.AreaSlack = move.AreaSlack(k.areaSlack, edges)
 		mesh.VolSymDiff = move.SymDiff(k.volSymDiff, swept)
+		// The move's own area is in AreaSlack beside the shares, which stay as the source's.
+		mesh.SetSlackRuns(k.slackRuns)
+		mesh.Located = moved(ctx, k.located, mesh, from, to, move, k.volSymDiff)
 	}
 	return mesh, true, nil
 }
