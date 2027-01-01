@@ -73,9 +73,10 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 	var vertexStore []float64
 	faceTrim := map[*topo.Face]float64{}
 	faceAxial := map[*topo.Face]float64{}
+	var section []sectionrecord.Point2 // each vertex's point of the section
 	addVertex := func(p sectionrecord.Point2, z float64, source proofbound.WalkEndBound) int {
 		v := base.Point(p.U, p.V, z)
-		mesh.Vertices = append(mesh.Vertices, v)
+		mesh.Vertices, section = append(mesh.Vertices, v), append(section, p)
 		sample := proofbound.WalkEndBoundAllow(source)
 		if lift > 1 {
 			sample = proofbound.ProductUpper(lift, sample)
@@ -163,7 +164,8 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 		if err != nil {
 			return err
 		}
-		if err := meshbool.FlipCollapsed(ctx, mesh.Vertices, patch.Triangles); err != nil {
+		if err := meshbool.FlipCollapsed(ctx, mesh.Vertices,
+			func(v int) sectionrecord.Point2 { return section[v] }, patch.Triangles); err != nil {
 			return err
 		}
 		for _, tri := range patch.Triangles {

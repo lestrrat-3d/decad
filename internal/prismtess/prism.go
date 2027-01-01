@@ -365,7 +365,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	mesh.Triangles, mesh.Source = topology.Triangles, topology.Sources
 	// The replayed rectangle has no three corners on one line.
 	if !sheet && replay == nil {
-		if err := flipCollapsedCaps(ctx, mesh, capStart, capEnd); err != nil {
+		if err := flipCollapsedCaps(ctx, mesh, topology.Points, capStart, capEnd); err != nil {
 			return nil, err
 		}
 	}
@@ -552,7 +552,9 @@ func setPlanarFacetBounds(mesh *topo.Mesh, trim, axial map[*topo.Face]float64, s
 // flipCollapsedCaps swaps the diagonal beside each cap facet whose stored
 // corners lie on one line (meshbool.FlipCollapsed). Each end is read at its own
 // stored vertices, and every facet keeps its place and its source face.
-func flipCollapsedCaps(ctx context.Context, mesh *topo.Mesh, capStart, capEnd *topo.Face) error {
+func flipCollapsedCaps(ctx context.Context, mesh *topo.Mesh, points []sectionrecord.Point2, capStart, capEnd *topo.Face) error {
+	// Each section point holds two vertices, one at each end.
+	chart := func(v int) sectionrecord.Point2 { return points[v/2] }
 	var at []int
 	var tris [][3]int
 	for _, end := range []*topo.Face{capStart, capEnd} {
@@ -562,7 +564,7 @@ func flipCollapsedCaps(ctx context.Context, mesh *topo.Mesh, capStart, capEnd *t
 				at, tris = append(at, i), append(tris, mesh.Triangles[i])
 			}
 		}
-		if err := meshbool.FlipCollapsed(ctx, mesh.Vertices, tris); err != nil {
+		if err := meshbool.FlipCollapsed(ctx, mesh.Vertices, chart, tris); err != nil {
 			return err
 		}
 		for k, i := range at {

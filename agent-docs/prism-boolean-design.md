@@ -5279,10 +5279,12 @@ own. A planar face is clipped in its plane-local coordinates and holds the
 stored world vertices, so the clipping may join three corners of one line that
 those vertices round to either side of. `meshbool.FlipCollapsed` then swaps the
 diagonal beside each facet whose corners lie on one line to within two float
-steps. It does so only where both new facets are proven, exactly, to turn the
-way the whole face does; otherwise the pair stays. No vertex moves and no
-boundary edge changes, so no bound is charged.
-A prism mesh (`internal/prismtess`) swaps each of its two caps the same way,
+steps. The proof is read in the face's own plane coordinates, where the
+clipping ran, by exact orientation signs: both new facets turn strictly as the
+facet across did, and neither old one turns against it; otherwise the pair
+stays. No vertex moves and no boundary edge changes, and every facet still
+spans vertices of the one face, within their vertex bounds, so no bound is
+charged. A prism mesh (`internal/prismtess`) swaps each of its two caps the same way,
 at that end's own stored vertices, and a stacked mesh (`internal/stackedrecord`) each cap, floor and ceiling patch. A mesh vertex's store is the largest bound any use placing it states,
 as §4.2's body vertex is: a swept wall's two end samples charge the distance
 from the held walk end to the point the wall's record denotes there
