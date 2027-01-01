@@ -10091,7 +10091,23 @@ inset rim, and the build of a result's ordinary shape. The *gap reach* is how fa
 | Apart, for a `Union` | On one axis the gap between those boxes is more than both bounds and the gap reach together, with every rounding against the claim (`measurement.BoxesApart`). |
 | Apart, boxes meeting, for a `Cut` or an `Intersect` | The pair kernel proves the two disjoint, neither in the other, with a lower gap above the gap reach. A pin in a bore it sticks out of is one. |
 | Contained | `pairkernel.Separation` gives a containment certificate whose `BoundaryGapLower` is more than the gap reach. |
+| Contained, touching, for a `Union` or a `Cut` | A full Revolve lies in a straight prism by `revolveseat.Within`, below. It may have flat sides in the prism's caps or flat side walls. |
 | Same solid | Two straight prisms or two full Revolves with the same frame, placement, levels or axis, and curve records, in which no displacement stands between the record and what it denotes (`revolveseat.SamePrism`, `SameRevolve`). Equal floats beside a displacement prove nothing. |
+
+**A Revolve that touches the boundary** (`lyingpair.touching`, `revolveseat.Within`). It is asked only where the rows above leave
+the pair open and the Revolve's box lies in the prism's. Both records are exact, under one placement (coplanar-contact §29.9), and
+every comparison is between exact fractions. So a Revolve that sticks out by any amount, or that leans by rounding, is a miss.
+
+- Across the axis, the circle of the Revolve's largest radius lies strictly inside the section and clear of its holes. For an axis
+  square to a side wall, the prism is replaced by the box `K` that coplanar-contact §29.6 "Parts in a side wall" proves inside it.
+- Along the axis, every meridian point lies between the two levels of the prism or of `K`, or on them. A line counts by its two
+  ends. An arc is on the inner side where its carrier circle is, or where both its ends are and it does not pass the circle's
+  point nearest the level. Its recorded radii must be one, or else its centre and the directions of both ends must be on that side.
+- An arc that touches a level at that point of its circle, as a half ball as deep as the plate does, is a miss. `MoveFace` reads the
+  mesh of that join and refuses a prism's record.
+
+`Within` names the Revolve's flat sides that lie in a level. An `Intersect` of such a pair needs the prism's names on those sides,
+which §29.5 and §29.6 give, so this proof answers none.
 
 ### §2 The answer
 
@@ -10111,7 +10127,8 @@ cannot carry inherited names through a placement.
 
 **Names.** Each face has a role under the new producer and inherits every role of the operand's face it is, in `Upstream` or, for a
 Revolve, in `SourceSideOrigins`. The faces pair up by their order in the two builds, and a pair whose role names differ is a miss.
-Where both operands are the same solid a face inherits from both. No face is named after the operand that left none.
+Where both operands are the same solid a face inherits from both. A face of the prism that holds a flat side of the Revolve inside
+it (§1) inherits the names of that side too, as §11 step 5 has it. No other face is named after the operand that left none.
 
 **Later operations** read the record. One that refuses it runs once more on the ordinary result (Part G §3, "Operations that
 cannot read the record").
@@ -10159,6 +10176,10 @@ Faces that one operation made on its second and later solids carry the solid's n
 - `decad.TestR81ed329bc3e7bafb`: a move whose rounding uses up the distance.
 - `decad.TestR8e79cf6ac42c00fc`: a gap of 1e-6 mm makes the mesh no finer, also after a turn.
 - `apitest.TestR526467f6216789f0`: each answer of §2 against the operand's own readings and roles, also after a placement.
+- `apitest.TestR79d97bf5d0d402be`: turned parts with a flat side in a face of a box or an L, also turned together, and rods flush
+  at both ends: readings, names, and the empty `Cut`.
+- `apitest.TestR9d2acf6c9660b1a3`: a cone that sticks out by 1e-10 and 1e-12 mm is not taken for one that lies inside.
+- `revolveseat.TestRb5a09d44d6feeedb`: how an arc may lie against a level.
 - `apitest.TestR57ccb430bad73ac4`: a ball over a box at gaps of 0, 1e-6 and 0.005 mm.
 - `apitest.TestRf177bda2e81ee2f1`: a tool that sticks out, and two equal discs a step apart.
 - `revolveseat.TestRa11e2018df72d241`: equal records with a displacement are not one solid.

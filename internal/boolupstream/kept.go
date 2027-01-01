@@ -10,8 +10,8 @@ import (
 
 // AttachKept records on result, whose record is that of kept built again, every origin of the face of kept that each of
 // its faces is, own and upstream. twin has the same record as kept and gives its origins too, unless it is nil. The builds
-// of one record list its faces in one order. It reports false, and attaches nothing, where the faces do not pair up.
-func AttachKept(result, kept, twin *topo.Body) bool {
+// of one record list its faces in one order. more are further names for faces of kept. It reports false, and attaches nothing, where the faces do not pair up.
+func AttachKept(result, kept, twin *topo.Body, more map[*topo.Face][]provenance.Ref) bool {
 	if !carries(result.Payload) {
 		return false
 	}
@@ -41,7 +41,7 @@ func AttachKept(result, kept, twin *topo.Body) bool {
 				at[key] = row
 				table = append(table, topo.UpstreamEntry{Roles: roles})
 			}
-			for _, ref := range from[i].AllOrigins() {
+			for _, ref := range slices.Concat(from[i].AllOrigins(), more[from[i]]) {
 				if !slices.Contains(table[row].Origins, ref) {
 					table[row].Origins = append(table[row].Origins, ref)
 				}
