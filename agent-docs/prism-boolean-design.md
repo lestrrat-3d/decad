@@ -7493,8 +7493,9 @@ scene section displacement other than zero is a miss. A scene or audit it
 cannot finish is a miss. The ordinary mesh result
 stays beside the record for the operations that refuse it. The route runs before
 the rebuild from remembered sources (Part G §3), which has no closed cavity. A
-curved tool keeps the mesh result as the body; only the STEP writer takes the
-same cut's record (`prismboolean.TryRoundCavityCut`, step-export-design §9).
+curved tool keeps the mesh result as the body; the STEP writer and the area
+readings alone take the same cut's record (`prismboolean.TryRoundCavityCut`,
+step-export-design §9).
 
 **Displaced operands.** The blind and stacked cut scenes read the held sections.
 Where an operand, the scene or the re-expression carries a section displacement,

@@ -114,6 +114,31 @@ func ExactnessOf(bound float64) Exactness {
 	return Approximate
 }
 
+// Narrower is exact where it states a smaller bound than held and the two intervals meet, and held otherwise. Two
+// intervals that do not meet disprove the exact reading.
+func Narrower(held, exact Measurement) Measurement {
+	if !(exact.Bound.Base() < held.Bound.Base()) ||
+		!IntervalsMeet(held.Value.Base(), held.Bound.Base(), exact.Value.Base(), exact.Bound.Base()) {
+		return held
+	}
+	return exact
+}
+
+// IntervalsMeet reports whether the intervals a within aBound and b within bBound share a point. It compares the stored
+// floats exactly, since a rounded sum of the bounds can close a gap. A value or bound that is NaN, and a value that is
+// infinite, meet nothing; an infinite bound meets every finite value.
+func IntervalsMeet(a, aBound, b, bBound float64) bool {
+	if !FiniteValues(a, b) || math.IsNaN(aBound) || math.IsNaN(bBound) {
+		return false
+	}
+	if math.IsInf(aBound, 1) || math.IsInf(bBound, 1) {
+		return true
+	}
+	gap := proofarith.DyAbs(proofarith.DySubScalar(proofarith.MustDyOf(a), proofarith.MustDyOf(b)))
+	reach := proofarith.DyAdd(proofarith.MustDyOf(aBound), proofarith.MustDyOf(bBound))
+	return proofarith.DyCmp(gap, reach) <= 0
+}
+
 // CubicMillimeters builds a volume measurement whose exactness follows its
 // proven absolute error bound.
 func CubicMillimeters(value, bound float64) Measurement {

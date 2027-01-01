@@ -663,10 +663,19 @@ func (f *Face) Edges() []*Edge {
 // built from straight chords reads that straight piece; a Loft's cap bound
 // covers the curve its profile records.
 func (f *Face) Area() (Measurement, error) {
+	held := f.heldArea()
+	if exact, ok := f.writtenArea(); ok {
+		return measurement.Narrower(held, exact), nil
+	}
+	return held, nil
+}
+
+// heldArea is the area f's own body states for it. The root owns the handle that reads the body's wide bound.
+func (f *Face) heldArea() Measurement {
 	// The patches bound the area the operands have near them, which holds for each face (topo.Body.StatedWide).
 	if f.n.Body != nil {
 		if wide := f.n.Body.StatedWide(context.Background()); wide != nil {
-			return wide.AreaReading(f.n.Area, f.n.AreaBound), nil
+			return wide.AreaReading(f.n.Area, f.n.AreaBound)
 		}
 	}
 	bound := f.n.AreaBound
@@ -679,7 +688,7 @@ func (f *Face) Area() (Measurement, error) {
 		Value:     units.SquareMillimeters(f.n.Area),
 		Exactness: measurement.ExactnessOf(bound),
 		Bound:     units.SquareMillimeters(bound),
-	}, nil
+	}
 }
 
 // Centroid returns the area centroid of a face with a proved certificate.
@@ -916,9 +925,15 @@ func derivedWide(n *topo.Body) *topo.WideBound {
 	return nil
 }
 
-// Area returns the total surface area of the body's boundary.
+// Area returns the total surface area of the body's boundary. A body whose Cut left a
+// round cavity reads it from the exact record of that Cut where that is narrower.
 func (b *Body) Area() (Measurement, error) {
-	return ownNode(b).PublishedArea(context.Background()), nil
+	held := ownNode(b).PublishedArea(context.Background())
+	if record := b.writtenRecord(); record != nil {
+		exact := ownNode(record).PublishedArea(context.Background())
+		return measurement.Narrower(held, exact), nil
+	}
+	return held, nil
 }
 
 // Centroid returns the centroid of the region [Body.Volume] measures, on the
