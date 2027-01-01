@@ -898,7 +898,8 @@ section does not restate its derivation.
 `Verify` also applies the certificate before its planar mesh arm. A pair that every earlier route left undecided and
 that the certificate accepts is not meshed: it gets A's volume as its overlap, under the same tolerance gate. Equal
 sets are neither apart nor touching, so the mesh arm could only call them overlapping or leave them open, and either
-way the row takes this volume. A later read of either body builds the mesh itself.
+way the row takes this volume. A later read of either body builds the mesh itself. Where the context carries a work
+budget (`proofbound.WithWork`), the certificate is not applied early: the mesh arm draws on that budget and may refuse.
 
 Broader equality is staged. A future normalizer may prove harmless
 representation choices equivalent:
