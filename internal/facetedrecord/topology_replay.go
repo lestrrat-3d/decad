@@ -120,6 +120,9 @@ func buildTopologyReplay(ctx context.Context, b *proofbound.WorkBudget, alloc to
 			return err
 		}
 		edge := topobuild.NewEdge(alloc, topo.Edge{Convex: chain.Convex, Length: chain.Length, LengthBound: chain.LengthBound, LengthUnbounded: chain.LengthUnbounded, Curve: curve, RetainedCurve: retained, ChainBound: chain.Bound, Start: start, End: end, Faces: []*topo.Face{faces[chain.Faces[0]], faces[chain.Faces[1]]}})
+		if retained && chain.LengthUnbounded {
+			edge.LengthLater = retainedLength(edge) //nolint:contextcheck // Edge.Length takes no context.
+		}
 		if axial {
 			if _, err := b.StepN(uint64(len(chain.Vertices))); err != nil {
 				return err
