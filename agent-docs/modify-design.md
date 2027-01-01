@@ -2957,8 +2957,8 @@ it as a faceted body.
 of the other, as at a notch's shoulder or a boss root with its upright edge, rounds the odd edges first and then the
 other two as one chain through the arc the odd fillet leaves on the face they share
 (`internal/brepmodify/mixed_corner.go`). The corner is a cylinder, a quarter torus of major radius `2r` and tube
-radius `r`, and a cylinder, tangent all the way, the shape OpenCASCADE builds. A selection may hold further edges and
-corners; every mixed corner must have the same odd wedge. The chain runs on the exact routes where they take it, else
+radius `r`, and a cylinder, tangent all the way, the shape OpenCASCADE builds. A selection may hold further edges of the
+other wedge; exactly one edge is of the odd wedge, and it may end in two mixed corners. The chain runs on the exact routes where they take it, else
 on the faceted view of the first step, so the result may be a faceted body with a bound. On a mesh receiver a
 selection whose remaining edges form more than one tangent chain, such as every edge of the solid, keeps its refusal. The route runs only after
 every other route refuses. Its faces are named under two producers, one for each step.
@@ -2967,8 +2967,9 @@ The wedge is read by `edgewedge.Of`, not by `Edge.IsConvex`, whose walk conventi
 A pocket's mouth corner keeps its refusal: the chain ends at the mouth's other corners, where the face is reflex.
 Between the two steps an edge is taken only on proof that it is what is left of a selected one: the selected edge runs
 exactly along a world axis between exact vertices, and the survivor is held on that line bit for bit, within its ends,
-between planar faces with the same outward normals. Two selected edges never take one survivor, and the joining arc
-shares a vertex with each of its two edges. Anything else, a rotated part among them, is refused.
+between planar faces with the same outward normals. Two selected edges never take one survivor. The joining arc
+borders a face the first step records as its own fillet and shares a vertex with each of its two edges. The selection
+holds one odd edge, so that face is the corner's. Anything else, a rotated part among them, is refused.
 
 `Chamfer` of a mixed corner is refused.
 
