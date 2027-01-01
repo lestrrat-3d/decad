@@ -208,7 +208,44 @@ func (c *FilletCommand) runChainOrRim(ctx context.Context) (*Body, error) {
 	if rim, matched, rimErr := filletArcRim(ctx, c.b, c.sel, c.r); matched || rimErr != nil {
 		return rim, rimErr
 	}
+	if mixed, matched, mixedErr := filletMixedCorner(ctx, c.b, c.sel, c.r); matched || mixedErr != nil {
+		return mixed, mixedErr
+	}
 	return out, err
+}
+
+// filletMixedCorner rounds a selection that holds a corner of two edges of one material wedge and one of the other, the
+// odd edge first and then the others along the arc it leaves (agent-docs/modify-design.md Part R §8.6). It runs only
+// where every other route refuses, so it changes no call that one of them answers.
+func filletMixedCorner(ctx context.Context, b *Body, sel EdgeSelector, r units.Value) (*Body, bool, error) {
+	q, ok := sel.(*EdgeQuery)
+	if !ok || q == nil || b == nil || b.n.Doc == nil || documentHandle(b.n.Doc).requireLive(b) != nil {
+		return nil, false, nil //nolint:nilerr // run reports the selector and the receiver
+	}
+	rmm, rDelta, err := extent.MagnitudeInBounded(r, units.Length, units.Millimeter, "the fillet radius")
+	if err != nil || rDelta != 0 || rmm <= 0 {
+		return nil, false, nil //nolint:nilerr // run reports the radius
+	}
+	matched := false
+	out, err := commitBlend(ctx, OperationFillet, b, blendPick{edges: q},
+		func(ctx context.Context, b *Body, on blendPick, recipe bool) (blended, error) {
+			edges, err := selectBlendEdges(on.edges, b, recipe)
+			if err != nil {
+				return blended{}, err
+			}
+			env := envOf(b.n.Doc, documentHandle(b.n.Doc).producerID(ctx))
+			call := brepmodify.FilletCall{Sel: fmt.Sprint(sel), Edges: edgeNodes(edges), R: rmm, Hooks: modifyHooks()}
+			res, ok, err := brepmodify.MixedCornerFillet(ctx, env, bodyNode(b), call)
+			if err != nil || !ok {
+				return blended{}, cmp.Or(err, ErrUnsupported)
+			}
+			matched = true
+			return blended{Result: res, edges: edges}, nil
+		})
+	if !matched {
+		return nil, false, ctx.Err()
+	}
+	return out, true, err
 }
 
 func filletArcRim(ctx context.Context, b *Body, sel EdgeSelector, r units.Value) (*Body, bool, error) {

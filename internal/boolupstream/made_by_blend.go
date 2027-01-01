@@ -11,13 +11,15 @@ import (
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
-// madeByBlend tells the faces of result that the Fillet or Chamfer of source made
+// MadeByBlend tells the faces of result that the Fillet or Chamfer of source made
 // itself from the faces source had. A new face may lie on the surface of a source
 // face, as a fillet about the axis of a round wall of the same radius does, so its
 // surface does not tell. result's record does: a prism and a rim chamfer record mark
 // this blend's faces alone. A brep record also keeps the marks of earlier blends, and
-// holds those faces and bands under the numbers they have in source.
-func madeByBlend(result, source *topo.Body) func(*topo.Face) bool {
+// holds those faces and bands under the numbers they have in source. The grid edge blend renumbers; it takes only a
+// source with no round wall, so no older mark reaches it, and one at a coinciding number only makes a face count as
+// carried.
+func MadeByBlend(result, source *topo.Body) func(*topo.Face) bool {
 	src, fromBrep := source.Payload.(breprecord.Payload)
 	switch result.Payload.(type) {
 	case prismrecord.Payload, capblend.Payload, capblend.DisplacedPayload:
