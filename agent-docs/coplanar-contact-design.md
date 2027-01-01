@@ -2439,8 +2439,11 @@ The body keeps the ordinary Boolean as its second shape, as in §29.6. The recor
 mesh and export, and point location. The last three Booleans also give every other reader the second shape, because
 mass, contact, point distance, gaps and section outlines read the record's own mesh with wider bounds, or not at all:
 
-- A `Verify` reports from the record and still settles the second shape's checks, so those readers answer after it.
-  It therefore costs what building and checking the second shape costs.
+- A `Verify` reports from the record, and those readers answer after it. Where the box and ball is the only live
+  body, `Verify` does not build the second shape: the first reader that needs it builds it and runs its checks then,
+  also on a copy. A canceled or failed `Verify` changes nothing. A check that refuses there refuses that reader, and the report already given stands, because it came
+  from the exact record.
+- Where there is another live body, or the second shape is already built, `Verify` builds it and settles its checks.
 - `Cut(ball, box)` pairs on the second shape where another body's box meets the ball's box, because a pair read on
   its record is many times slower. `Cut(box, ball)` and `Intersect` always pair on the second shape, because the
   record's mesh states an overlap with a wider bound. The readings of the body itself still come from the record.
