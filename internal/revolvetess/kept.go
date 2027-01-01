@@ -83,7 +83,7 @@ func checkFacets(ctx context.Context, p *revolvePlan, verts []r3.Vec, tris [][3]
 		if err != nil {
 			return nil, err
 		}
-		if proven = g.apart(samples, p.Angular, delta); !proven && delta > coord && g.apart(samples, p.Angular, coord) {
+		if proven = g.apart(samples, p.Angular, delta); !proven && p.rp.Full && delta > coord && g.apart(samples, p.Angular, coord) {
 			proven, delta = true, coord
 		}
 		if proven && p.verify >= VerifyBoundary {
