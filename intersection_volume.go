@@ -84,6 +84,17 @@ func (d *Document) intersectionVolume(ctx context.Context, a, b *Body) (Measurem
 	if err := readOperands(ctx, &a, &b); err != nil {
 		return Measurement{}, err
 	}
+	// A torus cavity is read as the mesh Boolean. On the record, a body inside the void is refused, not found apart.
+	for _, side := range []**Body{&a, &b} {
+		if !torusCavity(*side) {
+			continue
+		}
+		mesh, _, err := (*side).meshShape(ctx)
+		if err != nil {
+			return Measurement{}, err
+		}
+		*side = mesh
+	}
 	// Two crossing balls are answered in closed form, with no body built. A
 	// canceled context or a bad document option takes the build, which reports it.
 	if ctx.Err() == nil && d.gapErr == nil && d.chainErr == nil {

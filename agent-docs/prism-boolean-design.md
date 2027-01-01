@@ -10246,13 +10246,15 @@ reads it. Where `Tessellate` or a later operation meets that section's clearance
 instead.
 
 
-## Part N. Closed cavity in a turned solid
+## Part N. Closed cavity
 
-A `Cut` of a ring torus or a ball by a prism that lies strictly inside it keeps both records
-(`internal/cavityrecord`): the turned solid's face, and the prism's faces turned inward as a void shell. Volume and
-centroid are the turned solid's less the prism's, and the area is the sum of both. The turned solid is a Revolve
-through exactly one turn about an axis along a plane axis; a sweep that does not denote one turn is not admitted. A ring torus turns one whole circle. A ball turns a half disc: one whole arc and one whole line,
-with the arc's centre and ends on the axis.
+A `Cut` of one solid by another that lies strictly inside it keeps both records (`internal/cavityrecord`): the outer
+solid's faces, and the inner solid's faces turned inward as a void shell. Volume and centroid are the outer solid's
+less the inner's, and the area is the sum of both. The pairs are a ring torus or a ball holding a prism, and a cylinder
+(a prism whose section is one whole circle) holding a ring torus. The turned solid is a Revolve
+through exactly one turn about an axis along a plane axis; a sweep that does not denote one turn is not admitted. A
+ring torus turns one whole circle. A ball turns a half disc: one whole arc and one whole line, with the arc's centre
+and ends on the axis.
 
 **Admission.** Neither record holds a displacement. A tool these do not prove inside takes the mesh, and a placement
 proves it again. All coordinates are read as exact rationals through both placed frames.
@@ -10267,9 +10269,23 @@ proves it again. All coordinates are read as exact rationals through both placed
   its distance from the farther level, every point of the prism is within sqrt((d + R)^2 + h^2) of the centre. The
   clearance is the ball's radius, less its frame's stretch, less that reach plus the prism frame's stretch.
 
-The clearance must also exceed 64 times the chord the mesh Boolean of the pair asks of the turned solid. Under a
-thinner wall that mesh can open the cavity to the outside and drop a face, so the record's faces could not be read from
-it. Such a pair takes the mesh route.
+- A cylinder admits a ring torus whose axis is exactly parallel to the cylinder's normal. The torus's centre is mapped
+  into the cylinder's plane coordinates. With d its distance in the plane from the circle's centre, every point of the
+  torus is within d + major + minor of that centre and within the minor radius of the centre's level. The clearance is
+  the least of the circle's radius less that reach and the two level distances less the minor radius, less a charge for
+  both frames' stretch. A tilted torus takes the mesh.
+
+A move composes each operand's placement with its own rounding, so operands placed differently can lose exact
+parallelism under it. The record then refuses the placement, and the command runs again on the kept mesh Boolean.
+
+A moved record's volume is the unmoved one's, charged for the placement's determinant, where that states a tighter bound.
+
+The centroid of a cylinder's cavity is read in rationals and bounded by a distance, which is no wider than the mesh
+Boolean's bound.
+
+The clearance must also exceed 64 times the chord the mesh Boolean of the pair asks of the turned solid, and that of
+the cylinder where it is the outer solid. Under a thinner wall that mesh can open the cavity to the outside and drop a
+face, so the record's faces could not be read from it. Such a pair takes the mesh route.
 
 **Mesh.** The record has no mesh of its own. Every tessellation, export and mesh-based point reading builds the kept
 mesh Boolean result on first use and reads it with the record's faces, so triangles, bounds and refusals are that
@@ -10278,9 +10294,24 @@ result's, whatever was asked before.
 **What reads the mesh of the pair.** The record sets `Partial`, so the mesh Boolean of the operands stays as a recipe beside
 it. `Section`, the motion verifications, `Verify`'s wall, pull and concave-radius surveys and every operation that
 refuses the record read that mesh, and pay for it then.
-For a snapped sweep's cavity, `SectionOutline` reads its local and late bounds on that mesh's record. A `ContactPair`, sweep or
-`ProvePairSeparated` query that the record of a snapped sweep's cavity leaves undecided runs the mesh's checks and asks again on the mesh,
-for the faceted floor proof. It takes only an answer with no manifold, since a manifold would name the mesh's faces.
+Two kinds of cavity also read the pair's mesh for the faceted floor proof (`meshReadCavity`): a torus cavity in a
+cylinder, and a prism cavity in a revolve whose sweep was snapped to one turn. For them `SectionOutline` reads its local
+and late bounds on that mesh's record, and a `ContactPair`, sweep or `ProvePairSeparated` query that the record leaves
+undecided runs the mesh's checks and asks again on the mesh. The answer names the body, and each face, edge and vertex
+that a manifold, a sweep's event or its contact track names becomes its mate on the record (`cutshape.Names`). A part
+without a proven mate keeps the mesh's own name. The one vertex of a full rim is such a part where the two shapes put it
+at different places: that vertex is then none of `Body.Edges()`'s ends, and its position is the mesh's.
+For a torus cavity the mesh answers every `ContactPair` and sweep, decided or not (`meshAnswer`), so a contact at a rim
+names the mesh's vertex. The record answers only where the mesh is refused or fails a check. `IntersectionVolume` reads
+a torus cavity as the mesh too, so a body inside the void is found apart from it. A command that the record refuses runs
+again on the mesh, and the mesh's refusal then stands (`Body.spareIn`): `Intersect` with such a body is `BooleanEmpty`.
+
+`Verify` reads the record of these two kinds and leaves the mesh's own checks unrun. It marks the mesh as asked for, so
+the first reader that needs the mesh runs those checks and can state what they prove: `bodywire.WriteDisplay` writes
+only a mesh so proven.
+
+`Thread` and `Infill` run on the mesh of these two kinds first (`askCavityMesh`). They size their tool from the body's
+box or rims, which the mesh states otherwise than the record, and another tool can leave the result a wider bound.
 
 **Verify's pairs.** `Verify` reads a pair of such a body on its own shape without the held-mesh reading
 (`heldPairVerdict`), and reads the pairs that stay open again on the mesh Boolean. Meshing the record first would repeat

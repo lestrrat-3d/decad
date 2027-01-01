@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/contactpair"
+	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/sweeprun"
 	"github.com/lestrrat-3d/r3"
 
@@ -208,7 +210,29 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 		},
 		Mesher: verifyAllMesher{},
 	}
-	found := sweeprun.NewReport(nodeA, nodeB, pathA, pathB, req)
-	result, err := sweeprun.Pair(ctx, hooks, nodeA, nodeB, pa, pb, req, resolution, found)
+	type nodeSweep = report.SweepReportOf[*topo.Body, *topo.Face, *topo.Edge, *topo.Vertex, *sweepproof.Proof]
+	// A sweep asks a cavity's mesh Boolean as contactNodes does (meshAnswer). Every contact of a sweep on
+	// that mesh is the mesh's own, and the finished report names the record.
+	onMesh := func() (*nodeSweep, error) {
+		meshA, meshB, ok, err := meshPair(ctx, a, b)
+		if err != nil || !ok {
+			return nil, err
+		}
+		onFacets := hooks
+		onFacets.Contact = func(ctx context.Context, poseA, poseB r3.Transform, request ContactRequest) (*nodeContactReport, error) {
+			return contactpair.Classify(ctx, verifyAllMesher{}, meshA, meshB, poseA, poseB, request)
+		}
+		again, err := sweeprun.Pair(ctx, onFacets, meshA, meshB, pa, pb, req, resolution,
+			sweeprun.NewReport(meshA, meshB, pathA, pathB, req))
+		if err != nil {
+			return nil, err
+		}
+		own := cutshape.NewNames([2]*topo.Body{meshA, nodeA}, [2]*topo.Body{meshB, nodeB}).Lift()
+		return report.LiftSweepReport(seal.Key{}, again, &own), nil
+	}
+	result, err := meshAnswer(torusCavity(a) || torusCavity(b), onMesh, func() (*nodeSweep, error) {
+		return sweeprun.Pair(ctx, hooks, nodeA, nodeB, pa, pb, req, resolution,
+			sweeprun.NewReport(nodeA, nodeB, pathA, pathB, req))
+	}, func(r *nodeSweep) bool { return r.Outcome == SweepUndecided })
 	return report.LiftSweepReport(seal.Key{}, result, &handleLift), err
 }

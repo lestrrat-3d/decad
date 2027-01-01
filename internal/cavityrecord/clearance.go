@@ -10,6 +10,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
 )
 
@@ -27,6 +28,91 @@ func clearance(outer revolveplan.Payload, void prismrecord.Payload) (float64, bo
 		return ballClearance(outer, center, radius, void)
 	}
 	return torusClearance(outer, void)
+}
+
+// proven is the clearance of a pair of operands: a turned solid holding a prism (clearance), or a cylinder holding a
+// ring torus (hostClearance). ok is false for any other pair.
+func proven(outer, void topo.Payload) (float64, bool) {
+	switch host := outer.(type) {
+	case revolveplan.Payload:
+		if tool, ok := void.(prismrecord.Payload); ok {
+			return clearance(host, tool)
+		}
+	case prismrecord.Payload:
+		if tool, ok := void.(revolveplan.Payload); ok {
+			return hostClearance(host, tool)
+		}
+	}
+	return 0, false
+}
+
+// hostClearance is a proven distance between the surface of the cylinder that host records and the ring torus that void
+// records, where the torus lies strictly inside it and its axis is exactly parallel to the cylinder's. ok is false where
+// that is not proven, or the pair is of another kind. All coordinates are read as exact rationals in the host's plane.
+func hostClearance(host prismrecord.Payload, void revolveplan.Payload) (float64, bool) {
+	if !exactPrism(host) || len(host.Profile.Holes) != 0 || !wholeTurn(void) {
+		return 0, false
+	}
+	circle, ok1 := circlePrism(host)
+	tube, ok2 := torusCircle(void)
+	if !ok1 || !ok2 {
+		return 0, false
+	}
+	fromHost, hostAt, ok1 := placedPlane(host.Frame, host.Xform)
+	fromTool, toolAt, ok2 := placedPlane(void.Frame, void.Xform)
+	if !ok1 || !ok2 {
+		return 0, false
+	}
+	inverse, ok := invert(fromHost)
+	if !ok {
+		return 0, false
+	}
+	au, av := rat(void.Ax.AU), rat(void.Ax.AV)
+	du, dv := rat(void.Ax.DU), rat(void.Ax.DV)
+	tu, tv := rat(tube.Center.U), rat(tube.Center.V)
+	radius, minor := rat(circle.Radius.Base()), rat(tube.Radius.Base())
+	major := sub(mul(sub(tv, av), du), mul(sub(tu, au), dv))
+	major.Abs(major)
+	if major.Cmp(minor) <= 0 {
+		return 0, false // not a ring torus
+	}
+	// The torus's axis runs along the cylinder's normal.
+	along := apply(inverse, apply(fromTool, vec{du, dv, new(big.Rat)}))
+	if along[0].Sign() != 0 || along[1].Sign() != 0 {
+		return 0, false
+	}
+	height := add(mul(sub(tu, au), du), mul(sub(tv, av), dv))
+	center := apply(fromTool, vec{add(au, mul(du, height)), add(av, mul(dv, height)), new(big.Rat)})
+	for k := range center {
+		center[k] = sub(add(center[k], toolAt[k]), hostAt[k])
+	}
+	// q is the torus's centre in the cylinder's plane coordinates and level.
+	q := apply(inverse, center)
+	wu, wv := sub(q[0], rat(circle.Center.U)), sub(q[1], rat(circle.Center.V))
+	offset := proofbound.RatSqrtUp(add(mul(wu, wu), mul(wv, wv)))
+	if math.IsInf(offset, 0) {
+		return 0, false
+	}
+	reach := add(rat(offset), add(major, minor))
+	gap := sub(radius, reach)
+	for _, level := range []*big.Rat{sub(q[2], rat(host.Z0)), sub(rat(host.Z1), q[2])} {
+		if room := sub(level, minor); room.Cmp(gap) < 0 {
+			gap = room
+		}
+	}
+	// Each placed frame may stretch or shorten a length. With defects a and b of at most a half, (1+b)/(1-a) is at most
+	// 1+2(a+b), so this covers every length above, whichever of the two frames it was read through.
+	hostCharge, err := massmoment.MapChargeOf(fromHost)
+	if err != nil {
+		return 0, false
+	}
+	toolCharge, err := massmoment.MapChargeOf(fromTool)
+	if err != nil {
+		return 0, false
+	}
+	slack := mul(big.NewRat(4, 1), mul(add(rat(hostCharge.Stretch), rat(toolCharge.Stretch)), add(radius, reach)))
+	out := proofbound.RatFloatDown(sub(gap, slack))
+	return out, out > 0
 }
 
 // torusClearance is clearance for a ring torus, one whole circle turned: the corners of the prism are mapped into the

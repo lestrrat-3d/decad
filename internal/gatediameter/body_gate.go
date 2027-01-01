@@ -339,10 +339,13 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 		// sectionDelta included, so the exact model's coverage decides nothing.
 		return handledGate(keptDiameter(budget, body, revolvePoints(budget, payload)))
 	case cavityrecord.Payload:
-		// The cavity stays inside the turned part.
+		// The cavity stays inside the outer solid.
 		outer, _ := payload.Parts()
-		if rp, ok := outer.Record.(revolveplan.Payload); ok {
-			return handledGate(keptDiameter(budget, body, revolvePoints(budget, rp)))
+		switch solid := outer.Record.(type) {
+		case revolveplan.Payload:
+			return handledGate(keptDiameter(budget, body, revolvePoints(budget, solid)))
+		case prismrecord.Payload:
+			return handledGate(keptDiameter(budget, body, prismPoints(budget, solid, nil)))
 		}
 	case revolvebore.Payload:
 		// The bore stays inside the turned part and a post only adds to it.

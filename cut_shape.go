@@ -74,7 +74,7 @@ type cutShape struct {
 	// direct reports that the built cut of such a body is the mesh of its exact faces, or the image of one under exactly
 	// the placement the body's record holds.
 	direct atomic.Bool
-	// asked reports that a Verify of the body returned a report and left the cut unbuilt. Whoever builds it then runs its checks (shapeOf).
+	// asked reports that a Verify of the body returned a report and left this shape unbuilt or unchecked. Whoever builds it then runs its checks (shapeOf).
 	asked atomic.Bool
 	// refused is the Boolean's own refusal of the cut of such a body, nil until a reader has met it. check answers it
 	// among the body's held checks, so that no reader and no verification takes the body for a checked one.
@@ -651,6 +651,9 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 				read[n], live[i] = ownNode(o), ownNode(o)
 			}
 			continue
+		}
+		if b.spare != nil && n == bodyIdentityNode(b) && meshReadCavity(b) {
+			unbuilt = append(unbuilt, b.spare) // a reader of this record's mesh states what the mesh's own checks prove
 		}
 		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxCarved() && !b.meshRead() {
 			continue

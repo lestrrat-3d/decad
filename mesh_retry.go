@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/brepbandmesh"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
+	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -81,6 +82,16 @@ func askMeshes(ctx context.Context, bodies ...*Body) error {
 // on its record.
 func askBooleans(ctx context.Context, b *Body) error {
 	if onMeshes(ctx) || !topo.MayAskMeshRecipe(ctx) || b == nil || b.spare == nil || !b.spare.booleans {
+		return nil
+	}
+	return errAsksMeshes
+}
+
+// askCavityMesh is errAsksMeshes where a command that sizes its tool from b's own box or rims runs on a record that
+// meshReadCavity names. The mesh's box is wider and a moved mesh has faceted rims, so on the record the tool is another
+// one, and the result can state a wider bound.
+func askCavityMesh(ctx context.Context, b *Body) error {
+	if onMeshes(ctx) || !topo.MayAskMeshRecipe(ctx) || b.spare == nil || !meshReadCavity(b) {
 		return nil
 	}
 	return errAsksMeshes
@@ -176,17 +187,19 @@ func orElse[T any](ctx context.Context, run, other func(context.Context) (T, err
 
 // spareIn is the shape an operation under ctx reads of b, a body with a recipe: the private handle of the mesh in a run on
 // meshes, and b itself otherwise or where the recipe is refused. Only the caller gets the mesh, so every other reader of b
-// still sees the record. It returns only a context error.
+// still sees the record. It returns only a context error. Every refusal of a torus cavity's record is read again on the
+// mesh, as one of a body whose Booleans read its mesh is: only the mesh finds a body inside the void apart from it.
 func (b *Body) spareIn(ctx context.Context) (*Body, error) {
+	again := b.spare.booleans || torusCavity(b)
 	if !onMeshes(ctx) {
 		topo.MarkMeshRecipe(ctx)
-		if b.spare.booleans {
+		if again {
 			topo.MarkBooleanRecipe(ctx)
 		}
 		return b, nil
 	}
 	r, ok := ctx.Value(facesRunKey{}).(*facesRun)
-	if ok && b.spare.booleans {
+	if ok && again {
 		r.today.Store(true)
 	}
 	if ok && cutshape.Pocket(ownNode(b)) {
@@ -414,6 +427,13 @@ func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Bo
 		if !ok {
 			var err error
 			if out, err = booleanBodyWith(ctx, op, shapes[0], shapes[1], ref, cfg); err != nil {
+				return nil, err
+			}
+		}
+		// The public Cut reads a tool proven inside its target from the two of them (containedCutQuantities). A cavity
+		// record is such a pair, so its recipe reads it too: without it every later operation states the mesh's volume.
+		if _, cavity := ownNode(b).ReadPayload().(cavityrecord.Payload); cavity {
+			if err := containedCutQuantities(ctx, out, shapes[0], shapes[1]); err != nil {
 				return nil, err
 			}
 		}

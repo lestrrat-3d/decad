@@ -10,6 +10,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/contactpair"
+	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/planarband"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
@@ -230,17 +231,17 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 	return contactpair.ProveSeparated(ctx, verifyAllMesher{}, meshA, meshB, poseA, poseB, req)
 }
 
-// meshPair returns a and b with each cavity record of a snapped sweep replaced by its mesh Boolean, whose checks it
-// runs: Verify of a cavity record reads the record and leaves them. The faceted floor proof reads that mesh and no
-// record. ok is false where neither body is such a record with a mesh whose checks pass. A cavity of a sweep stated as
-// one turn keeps the record's answer, since building its mesh costs far more than the query.
+// meshPair returns a and b with each cavity record that meshReadCavity names replaced by its mesh Boolean, whose checks
+// it runs: Verify of a cavity record reads the record and leaves them. The faceted floor proof reads that mesh and no
+// record. ok is false where neither body is such a record with a mesh whose checks pass. A prism cavity in a revolve
+// whose sweep was stated as one turn keeps the record's answer, since building its mesh costs far more than the query.
 func meshPair(ctx context.Context, a, b *Body) (*topo.Body, *topo.Body, bool, error) {
 	var nodes [2]*topo.Body
 	found := false
 	for i, body := range [2]*Body{a, b} {
 		o := body.proven(ctx)
 		mesh, cavity := o, false
-		if snappedCavity(o) {
+		if meshReadCavity(o) {
 			var err error
 			if mesh, cavity, err = o.meshShape(ctx); err != nil {
 				return nil, nil, false, err
@@ -255,6 +256,30 @@ func meshPair(ctx context.Context, a, b *Body) (*topo.Body, *topo.Body, bool, er
 		nodes[i] = ownNode(o)
 	}
 	return nodes[0], nodes[1], found, nil
+}
+
+// meshAnswer asks a contact or sweep query on the record of a cavity and on its mesh Boolean (meshPair). For a torus
+// cavity (always) the mesh's answer is the one: a contact at a full rim names the rim's one vertex, which the record can
+// put at another place than the mesh. For any other the mesh is asked where the record leaves the query undecided.
+// onMesh gives nil where there is no mesh to ask, and the record then answers.
+func meshAnswer[R any](always bool, onMesh, onRecord func() (*R, error), undecided func(*R) bool) (*R, error) {
+	if always {
+		if found, err := onMesh(); err != nil || found != nil {
+			return found, err
+		}
+	}
+	found, err := onRecord()
+	if err != nil || always || !undecided(found) {
+		return found, err
+	}
+	again, err := onMesh()
+	if err != nil {
+		return nil, err
+	}
+	if again == nil || undecided(again) {
+		return found, nil
+	}
+	return again, nil
 }
 
 // contactNodes is ContactPair's answer in node form: the sweeps read it
@@ -310,25 +335,22 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 	if report, ok := a.pairReports.Load(key); ok {
 		return cloneNodeContactReport(report), nil
 	}
-	found, err := contactpair.Classify(ctx, verifyAllMesher{}, nodeA, nodeB, poseA, poseB, req)
-	if err != nil {
-		return nil, err
-	}
-	if found.Relation == ContactUndecided {
+	onMesh := func() (*nodeContactReport, error) {
 		meshA, meshB, ok, err := meshPair(ctx, a, b)
+		if err != nil || !ok {
+			return nil, err
+		}
+		again, err := contactpair.Classify(ctx, verifyAllMesher{}, meshA, meshB, poseA, poseB, req)
 		if err != nil {
 			return nil, err
 		}
-		if ok {
-			again, err := contactpair.Classify(ctx, verifyAllMesher{}, meshA, meshB, poseA, poseB, req)
-			if err != nil {
-				return nil, err
-			}
-			// A manifold would name the mesh's faces, which are not the body's.
-			if again.Relation != ContactUndecided && again.Manifold == nil {
-				found = again
-			}
-		}
+		return cutshape.NewNames([2]*topo.Body{meshA, nodeA}, [2]*topo.Body{meshB, nodeB}).Lift().Report(again), nil
+	}
+	found, err := meshAnswer(torusCavity(a) || torusCavity(b), onMesh, func() (*nodeContactReport, error) {
+		return contactpair.Classify(ctx, verifyAllMesher{}, nodeA, nodeB, poseA, poseB, req)
+	}, func(r *nodeContactReport) bool { return r.Relation == ContactUndecided })
+	if err != nil {
+		return nil, err
 	}
 	a.pairReports.Store(key, found, pairReportMemoCap)
 	return cloneNodeContactReport(found), nil
@@ -389,12 +411,23 @@ func cloneNodeContactReport(r *nodeContactReport) *nodeContactReport {
 	return &out
 }
 
-// snappedCavity reports whether b is a cavity record cut from a revolve whose stated sweep was recorded as one turn.
-func snappedCavity(b *Body) bool {
+// meshReadCavity reports whether b is a cavity record whose queries read its mesh Boolean too: a solid holding a ring
+// torus, whose record states no facet bounds, or one cut from a revolve whose stated sweep was recorded as one turn.
+func meshReadCavity(b *Body) bool {
 	record, ok := ownNode(b).ReadPayload().(cavityrecord.Payload)
 	if !ok {
 		return false
 	}
-	outer, ok := record.Outer.Record.(revolveplan.Payload)
-	return ok && outer.Den.Snapped
+	outer, turned := record.Outer.Record.(revolveplan.Payload)
+	return turned && outer.Den.Snapped || torusCavity(b)
+}
+
+// torusCavity reports whether b is the record of a solid that holds a ring torus.
+func torusCavity(b *Body) bool {
+	record, ok := ownNode(b).ReadPayload().(cavityrecord.Payload)
+	if !ok {
+		return false
+	}
+	_, torus := record.Void.Record.(revolveplan.Payload)
+	return torus
 }

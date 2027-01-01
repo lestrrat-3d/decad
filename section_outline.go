@@ -181,9 +181,9 @@ func (b *Body) SectionOutline(ctx context.Context, plane r3.Frame, tol units.Val
 	scale = max(scale, o.X, o.Y, o.Z, -o.X, -o.Y, -o.Z)
 	bound := surface
 	// A cavity record states no mesh. The local and late bounds read the facets' own record, which is the record of
-	// the mesh Boolean that its meshes come from. Only a snapped sweep's cavity is read this way (snappedCavity).
+	// the mesh Boolean that its meshes come from. meshReadCavity names the cavities read this way.
 	record := b
-	if snappedCavity(b) {
+	if meshReadCavity(b) {
 		mesh, cavity, err := b.meshShape(ctx)
 		if err != nil {
 			return SectionOutline{}, err
