@@ -947,3 +947,55 @@ func weldPinches(step func() error, tris [][3]int, links map[int]map[int][]int) 
 	}
 	return false, nil
 }
+
+// FlipCollapsed rewrites, in place, each facet of one planar face's triangulation whose three distinct corners lie on one
+// line to within flatUlps float steps of verts: it swaps the diagonal it shares with the facet across its longest edge.
+// A cap clipped in plane-local coordinates may hold such a facet, and the rounding of verts can turn it over. No vertex
+// moves and no boundary edge changes. tris must be wound alike. A facet whose longest edge no other facet shares, or
+// whose swap would leave a facet on one line, stays.
+func FlipCollapsed(ctx context.Context, verts []r3.Vec, tris [][3]int) error {
+	probe := &StitchedMesh{Verts: verts}
+	var across map[[2]int]int // each directed edge's facet; built at the first collapsed facet
+	put := func(t int) {
+		for k := range 3 {
+			across[[2]int{tris[t][k], tris[t][(k+1)%3]}] = t
+		}
+	}
+	for again := true; again; {
+		again = false
+		for t := range tris {
+			if t%256 == 0 {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+			}
+			if !probe.collapsed(tris[t], true) {
+				continue
+			}
+			if across == nil {
+				across = make(map[[2]int]int, 3*len(tris))
+				for i := range tris {
+					put(i)
+				}
+			}
+			k, _ := needleEdge(verts, tris[t])
+			x, y, b := tris[t][k], tris[t][(k+1)%3], tris[t][(k+2)%3]
+			n, ok := across[[2]int{y, x}]
+			if !ok {
+				continue
+			}
+			d := tris[n][0] + tris[n][1] + tris[n][2] - x - y
+			first, second := [3]int{b, x, d}, [3]int{y, b, d}
+			if probe.collapsed(first, true) || probe.collapsed(second, true) {
+				continue
+			}
+			delete(across, [2]int{x, y})
+			delete(across, [2]int{y, x})
+			tris[t], tris[n] = first, second
+			put(t)
+			put(n)
+			again = true // a neighbour passed over may now have a facet to swap with
+		}
+	}
+	return nil
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/meshbool"
 	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
@@ -289,8 +290,14 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		if err != nil {
 			return nil, err
 		}
+		for i, tri := range tris {
+			tris[i] = [3]int{meshIdx[tri[0]], meshIdx[tri[1]], meshIdx[tri[2]]}
+		}
+		if err := meshbool.FlipCollapsed(ctx, mesh.Vertices, tris); err != nil {
+			return nil, err
+		}
 		for _, tri := range tris {
-			a, b, c := meshIdx[tri[0]], meshIdx[tri[1]], meshIdx[tri[2]]
+			a, b, c := tri[0], tri[1], tri[2]
 			if !f.Outward {
 				b, c = c, b
 			}

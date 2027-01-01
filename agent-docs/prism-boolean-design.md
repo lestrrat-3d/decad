@@ -5275,7 +5275,11 @@ swept over its height — `Σ_walls h · E_wall`, tessellation §5's prism term
 applied per wall — plus each wall's section band over its height where
 `delta > 0`, each planar face's level displacement times its area, and
 `sweptVolumeAllow` over the store maximum. Planar faces chord nothing of their
-own. A mesh vertex's store is the largest bound any use placing it states,
+own. A planar face is clipped in its plane-local coordinates and holds the
+stored world vertices, so the clipping may join three corners of one line that
+those vertices round to either side of. `meshbool.FlipCollapsed` then swaps the
+diagonal beside each facet whose corners lie on one line to within two float
+steps. No vertex moves and no boundary edge changes, so no bound is charged. A mesh vertex's store is the largest bound any use placing it states,
 as §4.2's body vertex is: a swept wall's two end samples charge the distance
 from the held walk end to the point the wall's record denotes there
 (`boundarywalk.DenotedStartBound` and `DenotedEndBound`), which adds an arc's
