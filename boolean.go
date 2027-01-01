@@ -700,7 +700,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	hooks.Partial, hooks.FinerMesh, hooks.MitreOnMesh, hooks.BlendOnMesh = &partial, &finer, &mitre, &blendOnMesh
 	hooks.BlendFirst = &blendFirst
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}
-	hooks.Inset = !cfg.matchingFaces && d.defersBoolean(ctx)
+	hooks.Inset = !cfg.matchingFaces && (d.defersBoolean(ctx) || d.stagesPipe(ctx, op, a, b))
 	ofStored := false
 	if !cfg.ordinary && !onMeshes(ctx) && (a.finerSpare() || b.finerSpare()) {
 		hooks.StoredMeshes, hooks.OfStored = storedMeshes(a, b), &ofStored
@@ -761,6 +761,20 @@ func (b *Body) turnedHoles() bool {
 func (b *Body) joinedPipe() bool {
 	_, ok := ownNode(b).ReadPayload().(pipejoin.Payload)
 	return ok
+}
+
+// severalPipes reports that b's own shape is the record of several bent bars on one prism. It is in root to read b's own
+// node.
+func (b *Body) severalPipes() bool {
+	p, ok := ownNode(b).ReadPayload().(pipejoin.Payload)
+	return ok && len(p.More) > 0
+}
+
+// stagesPipe reports that op is a step of a Union of several bodies whose pair a bent bar's record may take
+// (agent-docs/coplanar-contact-design.md §29.7). Other records are not kept in such a step. It is in root to read the
+// bodies' own nodes, and pipejoin.Pair reads what they are.
+func (d *Document) stagesPipe(ctx context.Context, op meshbool.OperationKind, a, b *Body) bool {
+	return op == meshbool.OpUnion && d.n.StagesBuild(ctx) && pipejoin.Pair(ownNode(a), ownNode(b))
 }
 
 // sewnRecord reports that b's own shape is one of the records of parts sewn together at their flat faces: a prism or
@@ -841,7 +855,7 @@ func extendRecord(ctx context.Context, op meshbool.OperationKind, target, tool *
 		first, second = second, first
 	}
 	switch {
-	case cfg.matchingFaces || second.cut != nil || !d.n.DefersBuild(ctx):
+	case cfg.matchingFaces || second.cut != nil || !d.n.DefersBuild(ctx) && !d.stagesPipe(ctx, op, first, second):
 		return nil, nil //nolint:nilnil // the caller takes the ordinary route
 	case op == meshbool.OpCut && first.turnedHoles():
 	case op == meshbool.OpCut && first.joinedPipe():
@@ -959,7 +973,8 @@ func (b *Body) keepBoolean(ctx context.Context, op meshbool.OperationKind, x, y 
 	b.cut = &cutShape{values: ctx, room: math.Inf(1),
 		build: func(ctx context.Context) (*Body, error) {
 			// A build under private identities takes no such record.
-			ctx = topo.WithTransientIDs(topo.WithProducer(ctx, ref), x.n.Doc)
+			ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), x.n.Doc)
+			defer release()
 			out, err := booleanBodyWith(ctx, op, x, y, ref, cfg)
 			if err == nil && op == meshbool.OpCut {
 				err = containedCutQuantities(ctx, out, x, y)

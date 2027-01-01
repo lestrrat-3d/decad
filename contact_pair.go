@@ -224,7 +224,7 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 	if err != nil || proven || req.SupportBand != (units.Value{}) {
 		return proven, err
 	}
-	meshA, meshB, ok, err := meshPair(ctx, a, b)
+	meshA, meshB, ok, err := meshPair(ctx, a, b, req.HeldChord)
 	if err != nil || !ok {
 		return false, err
 	}
@@ -235,7 +235,8 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 // it runs: Verify of a cavity record reads the record and leaves them. The faceted floor proof reads that mesh and no
 // record. ok is false where neither body is such a record with a mesh whose checks pass. A prism cavity in a revolve
 // whose sweep was stated as one turn keeps the record's answer, since building its mesh costs far more than the query.
-func meshPair(ctx context.Context, a, b *Body) (*topo.Body, *topo.Body, bool, error) {
+// A record of several bent bars without a mesh at chord is replaced too (chordNode).
+func meshPair(ctx context.Context, a, b *Body, chord units.Value) (*topo.Body, *topo.Body, bool, error) {
 	var nodes [2]*topo.Body
 	found := false
 	for i, body := range [2]*Body{a, b} {
@@ -254,6 +255,13 @@ func meshPair(ctx context.Context, a, b *Body) (*topo.Body, *topo.Body, bool, er
 			o, found = mesh, true
 		}
 		nodes[i] = ownNode(o)
+		if o == body && body.severalPipes() {
+			var err error
+			if nodes[i], err = chordNode(ctx, body, chord); err != nil {
+				return nil, nil, false, err
+			}
+			found = found || nodes[i] != ownNode(body)
+		}
 	}
 	return nodes[0], nodes[1], found, nil
 }
@@ -336,13 +344,17 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 		return cloneNodeContactReport(report), nil
 	}
 	onMesh := func() (*nodeContactReport, error) {
-		meshA, meshB, ok, err := meshPair(ctx, a, b)
+		meshA, meshB, ok, err := meshPair(ctx, a, b, req.HeldChord)
 		if err != nil || !ok {
 			return nil, err
 		}
 		again, err := contactpair.Classify(ctx, verifyAllMesher{}, meshA, meshB, poseA, poseB, req)
 		if err != nil {
 			return nil, err
+		}
+		// A manifold read on a bar record's mesh names that mesh's faces. Where the body's cannot be named, the record answers.
+		if again.Manifold != nil && !ownPipeFaces(again.Manifold, [2]*Body{a, b}, [2]*topo.Body{meshA, meshB}) {
+			return nil, nil //nolint:nilnil // meshAnswer reads a nil report as no mesh answer, and asks the record
 		}
 		return cutshape.NewNames([2]*topo.Body{meshA, nodeA}, [2]*topo.Body{meshB, nodeB}).Lift().Report(again), nil
 	}
@@ -354,6 +366,35 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 	}
 	a.pairReports.Store(key, found, pairReportMemoCap)
 	return cloneNodeContactReport(found), nil
+}
+
+// ownPipeFaces puts the faces of bodies in place of the faces that m, a manifold read on nodes, names, on each side that
+// is a record of several bent bars; cutshape.Names names every other side. It reports false where it cannot: the
+// record's faces must match its mesh's, and a mesh's edge or vertex has no counterpart. It is in root because it maps a body's node to the private shape read for it.
+func ownPipeFaces(m *nodeContactManifold, bodies [2]*Body, nodes [2]*topo.Body) bool {
+	for side, b := range bodies {
+		if nodes[side] == ownNode(b) || !b.severalPipes() {
+			continue
+		}
+		own, ok := cutshape.Pair(nodes[side], ownNode(b))
+		if !ok {
+			return false
+		}
+		for i := range m.Points {
+			face, feature := &m.Points[i].FaceA, &m.Points[i].FeatureA
+			if side == 1 {
+				face, feature = &m.Points[i].FaceB, &m.Points[i].FeatureB
+			}
+			if feature.Edge != nil || feature.Vertex != nil {
+				return false
+			}
+			*face = own[*face]
+			if feature.Face != nil {
+				feature.Face = own[feature.Face]
+			}
+		}
+	}
+	return true
 }
 
 // The contact vocabulary with topology nodes as the face, edge, vertex and

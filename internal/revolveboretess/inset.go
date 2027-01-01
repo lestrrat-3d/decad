@@ -66,9 +66,9 @@ func Inset(ctx context.Context, body *topo.Body, p revolveinset.Payload, chord f
 // Join meshes a joined pipe (agent-docs/coplanar-contact-design.md §29.7) from the meshes of its parts, as Inset does for
 // holes. The bore's mesh alone is turned over.
 func Join(ctx context.Context, body *topo.Body, p pipejoin.Payload, of pipejoin.Parts, meshes []*topo.Mesh) (*topo.Mesh, error) {
-	parts, pipe := make([]sewnPart, len(meshes)), len(p.Prisms)
+	parts, pipe, bars := make([]sewnPart, len(meshes)), len(p.Prisms), p.Bars()
 	for i, mesh := range meshes {
-		parts[i] = sewnPart{body: of.Bodies[i], mesh: mesh, turned: i > pipe}
+		parts[i] = sewnPart{body: of.Bodies[i], mesh: mesh, turned: i >= pipe+len(bars)}
 	}
 	// The hosts are the prisms and then each end run of the pipe that the bore opens.
 	var hosts []host
@@ -77,12 +77,16 @@ func Join(ctx context.Context, body *topo.Body, p pipejoin.Payload, of pipejoin.
 		hosts = append(hosts, hostOf(i, prism, [2]*topo.Face{roles[pipejoin.Caps[0]], roles[pipejoin.Caps[1]]}))
 	}
 	ends := topobuild.FacesByRole(of.Bodies[pipe])
-	for end, foot := range p.Feet {
-		if foot.Prism >= 0 {
-			parts[pipe].discs = append(parts[pipe].discs, seatedDisc{of.Discs[end], foot.Prism, foot.Cap})
+	for i, bar := range bars {
+		for end, foot := range bar.Feet {
+			if foot.Prism >= 0 {
+				parts[pipe+i].discs = append(parts[pipe+i].discs, seatedDisc{of.Discs[i][end], foot.Prism, foot.Cap})
+			}
 		}
+	}
+	for end := range p.Feet {
 		if p.Bore == nil {
-			continue
+			break
 		}
 		at, c := p.Mouth(end)
 		if at == pipe {

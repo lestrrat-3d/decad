@@ -200,7 +200,14 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 	if err := validateRestSpeed(req.RestSpeed); err != nil {
 		return nil, err
 	}
-	nodeA, nodeB := provenNode(ctx, a), provenNode(ctx, b)
+	nodeA, err := chordNode(ctx, a, req.HeldChord)
+	if err != nil {
+		return nil, err
+	}
+	nodeB, err := chordNode(ctx, b, req.HeldChord)
+	if err != nil {
+		return nil, err
+	}
 	if err := topo.RequireHeldChecksPassed(ctx, nodeA, nodeB); err != nil {
 		return nil, err
 	}
@@ -214,8 +221,9 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 	// A sweep asks a cavity's mesh Boolean as contactNodes does (meshAnswer). Every contact of a sweep on
 	// that mesh is the mesh's own, and the finished report names the record.
 	onMesh := func() (*nodeSweep, error) {
-		meshA, meshB, ok, err := meshPair(ctx, a, b)
-		if err != nil || !ok {
+		meshA, meshB, ok, err := meshPair(ctx, a, b, req.HeldChord)
+		// The sweep already reads a bar record's mesh (chordNode), so only a cavity's mesh is another one to ask.
+		if err != nil || !ok || meshA == nodeA && meshB == nodeB {
 			return nil, err
 		}
 		onFacets := hooks

@@ -124,12 +124,14 @@ func Prisms(payload topo.Payload) ([]prismrecord.Payload, float64, bool) {
 		return runs, proofbound.AbsSumUpper(pl.SectionDelta, pl.AxialDelta()), true
 	}
 	if pl, ok := payload.(pipejoin.Payload); ok {
-		// The prisms and the pipe's straight runs are parts of the body (agent-docs/coplanar-contact-design.md §29.7).
+		// The prisms and the bars' straight runs are parts of the body (agent-docs/coplanar-contact-design.md §29.7).
 		// A bore lies strictly inside the pipe, so it leaves their convex hull, and with it the diameter, as it was.
 		witnesses, displacement := slices.Clone(pl.Prisms), 0.0
-		for _, span := range pl.Pipe.Spans {
-			if !span.Arc && !span.Axial {
-				witnesses = append(witnesses, span.Prism)
+		for _, bar := range pl.Bars() {
+			for _, span := range bar.Pipe.Spans {
+				if !span.Arc && !span.Axial {
+					witnesses = append(witnesses, span.Prism)
+				}
 			}
 		}
 		for _, run := range witnesses {

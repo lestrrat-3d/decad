@@ -2139,18 +2139,39 @@ The bar's own build proves its runs clear of each other. The two parts therefore
 Volume and first moments add up. The area is that of the faces left when each disc is taken out of both the cap and the bar.
 The prisms and the bar's straight runs are parts of the body, so their stations bound its diameter from below.
 
+**Several bars on one prism** (`Payload.More`, `Payload.standBar`). A record of one prism without a bore takes further bars,
+in either operand order.
+
+- Each bar stands on that prism by the same admission as the first one.
+- Every run of the new bar is strictly apart from every run of each bar held before, along one of the prism's three axes,
+  both extents taken with their bounds. Only the held runs count: what a foot drops lies in the prism. Runs that are apart
+  but not along such an axis take the route they took before.
+- The feet on one cap are then apart, and the cap opens once for all of them.
+
+Volume, first moments and areas add up as for one bar. Such a record takes no bore and no second prism.
+A `Union` of three or more bodies in one call joins them two at a time, and its steps keep this record alone
+(`Document.stagesPipe`). The second shape of such a step is built under private identities once the call has ended
+(`topo.WithRecipeIDs`), or inside the call where a later step reads it.
+
+The record's mesh has a finest chord, past which the audits of a bend refuse it. A reader at a finer chord reads the second
+shape instead (`Body.pipesMesh`), whose refusal states the floor it may retry at. `SectionOutline` slices that shape, because
+its slab bounds are of its facets. A contact or a sweep reads it too where `HeldChord` is zero or too fine for the record
+(`chordNode`), and a contact point names the body's own faces (`ownPipeFaces`). `Verify` finds no check to run on
+the record, so such a reader first runs those of the second shape (`Body.pipesOrdinary`), and keeps the record's own answer
+or refusal where one of them fails.
+
 A tube, a foot on a side wall, a stacked plate, a third prism, or a foot that hangs over an edge or covers part of a hole has
 no such record and takes the route it took before.
 
 **The shell from below** (`pipejoin.Line`). An inward `Shell` that removes one face of the record builds a lined record
-(`Payload.Wall` is the thickness `t`) where the record has one prism and one bar standing on the prism's end cap, no bore,
-and the removed face is the prism's start cap. It reads the body's own record, ahead of the second shape below.
+(`Payload.Wall` is the thickness `t`) where the record has one prism and one or more bars, each with one end on the prism's
+end cap and the other one free, no bore, and the removed face is the prism's start cap. It reads the body's own record, ahead of the second shape below.
 
-- The thickness converts without a bound, and the bar's radius less `t` is positive and exact as a float.
-- The free end's run is straight and longer than `t`, and its level moved in by `t` is a float.
-- The prism's share is the shell of the prism with a round post of the bar's radius and height `2t` on the foot
-  (`stackedshell.Bosses`), so every condition of that shell holds: a rectangular outline, the post clear inside the
-  outline inset by `t`, round through holes clear of it.
+- The thickness converts without a bound, and each bar's radius less `t` is positive and exact as a float.
+- Each free end's run is straight and longer than `t`, and its level moved in by `t` is a float.
+- The prism's share is the shell of the prism with a round post of the bar's radius and height `2t` on each foot
+  (`stackedshell.Bosses`), so every condition of that shell holds: a rectangular outline, the posts clear of each other and
+  inside the outline inset by `t`, round through holes clear of them.
 
 The cavity is every point at least `t` inside the solid's kept faces. Inside the bar that is the sweep of the circle of
 radius `r − t` along the bar's own path, ending `t` short of the free end. At the foot the reentrant circle of radius `r`
@@ -2160,8 +2181,9 @@ radius `r − t` in the cap's plane for every first run, however short. The post
 inside it, to the turned wall of the cavity's run. Volume and first moments are the post's shell less the post and its
 cavity, plus the bar less the cavity's run.
 
-The mesh sews the three parts at the foot's two circles. All three take the greatest count of chords that any has on a
-circle there, and each run's corners move onto the host's, a rounding apart. The mass readings read the mesh.
+The mesh sews the prism's share and each bar's two runs at the two circles of its foot. All three take the greatest count of
+chords that any has on a circle there. The prism's share has one chord tolerance for all feet, so it takes the finest that a
+foot asks for, and the runs of the other feet follow its count. Each run's corners move onto the host's, a rounding apart. The mass readings read the mesh.
 
 **Later operations.** The body keeps the ordinary Boolean result as its second shape, as in §29.6, and every later operation
 reads that one. `LocatePoint` reads the two operands through `boolchain.RecordedOperands`, and the mesh where they leave the
