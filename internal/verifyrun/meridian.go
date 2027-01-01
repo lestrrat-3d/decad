@@ -83,7 +83,7 @@ func frameLift(f r3.Frame, xf r3.Transform) ([3][3]*big.Rat, [3]*big.Rat, bool) 
 // and a partial sweep lies in the full revolution of that region.
 func revolveMeridian(p revolveplan.Payload) (meridian, bool) {
 	ax := p.Ax
-	if p.SurfaceResult || p.SectionDelta != 0 || ax.AUBound != 0 || ax.AVBound != 0 || ax.DUBound != 0 || ax.DVBound != 0 ||
+	if p.SurfaceResult || p.OutlineDelta() != 0 || ax.AUBound != 0 || ax.AVBound != 0 || ax.DUBound != 0 || ax.DVBound != 0 ||
 		ax.RadialAdmitAllow != 0 || ax.Snap != (revolveaxis.SnapAllow{}) {
 		return meridian{}, false
 	}

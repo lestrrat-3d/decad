@@ -37,7 +37,7 @@ func readClosedSurface(ctx context.Context, body, face any) (closedstep.Coverage
 		return closedstep.Coverage{}, false, nil
 	}
 	rp, ok := ownNode(b).ReadPayload().(revolveplan.Payload)
-	if !ok || !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole ||
+	if !ok || !rp.Full || rp.SurfaceResult || rp.OutlineDelta() != 0 || rp.SectionWhole ||
 		!rp.Xform.IsValid() || !proofbound.FiniteVec(rp.Xform.Translation()) ||
 		rp.Ax.AUBound != 0 || rp.Ax.AVBound != 0 || rp.Ax.DUBound != 0 || rp.Ax.DVBound != 0 ||
 		rp.Ax.RadialAdmitAllow != 0 || rp.Ax.Snap != (revolveaxis.SnapAllow{}) {

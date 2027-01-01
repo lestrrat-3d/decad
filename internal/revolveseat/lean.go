@@ -45,7 +45,7 @@ func (in Inset) near(rp revolveplan.Payload) (revolveplan.Payload, *lean, bool) 
 	miss := func() (revolveplan.Payload, *lean, bool) { return revolveplan.Payload{}, nil, false }
 	basis, round := rp.Basis(), rp.Lift().BasisRound(rp.Basis())
 	anchor, ok := rp.Lift().ExactAnchor()
-	if !ok || !ExactPrism(in.Prism) || !plainRevolve(rp) || [3]float64(round[1:]) != ([3]float64{}) {
+	if !ok || !ExactPrism(in.Prism) || !plainRevolve(rp) || rp.ArcShift != 0 || [3]float64(round[1:]) != ([3]float64{}) {
 		return miss()
 	}
 	at := in.Prism.PlacementOperand()

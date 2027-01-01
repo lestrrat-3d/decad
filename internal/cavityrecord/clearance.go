@@ -358,7 +358,7 @@ func torusClearance(outer revolveplan.Payload, void prismrecord.Payload) (float6
 // wholeTurn reports whether p is a solid Revolve through exactly one turn (Full also holds for a sweep short of a
 // turn), about an axis along a plane axis, without a displacement.
 func wholeTurn(p revolveplan.Payload) bool {
-	return p.Full && p.Den.OneTurn() && !p.SurfaceResult && p.SectionDelta == 0 && !p.SectionWhole && p.OriginRest == (r3.Vec{}) &&
+	return p.Full && p.Den.OneTurn() && !p.SurfaceResult && p.OutlineDelta() == 0 && !p.SectionWhole && p.OriginRest == (r3.Vec{}) &&
 		len(p.BlendSegs) == 0 && p.BlendKind == "" && !p.DraftCircleCaps && !p.DraftCircleShellRoles &&
 		len(p.Profile.Holes) == 0 &&
 		p.Ax.AUBound == 0 && p.Ax.AVBound == 0 && p.Ax.DUBound == 0 && p.Ax.DVBound == 0 &&

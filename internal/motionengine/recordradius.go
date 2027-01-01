@@ -54,7 +54,7 @@ func moverRecordRadius(ctx context.Context, b *topo.Body) float64 {
 		if err != nil {
 			return math.Inf(1)
 		}
-		coordUpper = proofbound.AbsSumUpper(coordUpper, pl.SectionDelta)
+		coordUpper = proofbound.AbsSumUpper(coordUpper, pl.OutlineDelta())
 		return motionbound.RevolveRecordRadius(pl.Frame, coordUpper, pl.Ax.AU, pl.Ax.AUBound, pl.Ax.AV, pl.Ax.AVBound)
 	default:
 		return math.Inf(1)

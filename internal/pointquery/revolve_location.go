@@ -137,7 +137,7 @@ func (ax revolveAxis) rho(q planePoint) *big.Rat {
 // admission allowance and zero snap allowance.
 func exactRevolveAxis(rp revolveplan.Payload) (revolveAxis, bool) {
 	ax := rp.Ax
-	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || !rp.Den.OneTurn() ||
+	if !rp.Full || rp.SurfaceResult || rp.OutlineDelta() != 0 || !rp.Den.OneTurn() ||
 		ax.AUBound != 0 || ax.AVBound != 0 || ax.DUBound != 0 || ax.DVBound != 0 ||
 		ax.RadialAdmitAllow != 0 || ax.Snap != (revolveaxis.SnapAllow{}) {
 		return revolveAxis{}, false

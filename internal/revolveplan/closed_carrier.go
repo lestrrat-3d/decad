@@ -27,7 +27,7 @@ func (rp Payload) CompleteRing(ctx context.Context) (CompleteRingRecord, bool, e
 	if err := ctx.Err(); err != nil {
 		return CompleteRingRecord{}, false, err
 	}
-	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole ||
+	if !rp.Full || rp.SurfaceResult || rp.OutlineDelta() != 0 || rp.SectionWhole ||
 		!rp.Xform.IsValid() || !proofbound.FiniteVec(rp.Xform.Translation()) ||
 		rp.Xform.Basis() != r3.Identity().Basis() ||
 		rp.Ax.AUBound != 0 || rp.Ax.AVBound != 0 || rp.Ax.DUBound != 0 || rp.Ax.DVBound != 0 ||

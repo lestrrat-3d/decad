@@ -22,7 +22,7 @@ import (
 // junctionOf finds a circle that actually joins two consecutive walls of the
 // void. The returned segment starts at the junction.
 func junctionOf(rp revolveplan.Payload, body *topo.Body, discs [2]int, circle surfacegeom.Circle3) (int, bool) {
-	if rp.SectionDelta != 0 || len(rp.Profile.Holes) != 0 {
+	if rp.OutlineDelta() != 0 || len(rp.Profile.Holes) != 0 {
 		return 0, false
 	}
 	segs := rp.Profile.Outer.Segments

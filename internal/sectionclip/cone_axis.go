@@ -17,7 +17,7 @@ import (
 // All comparisons use their exact recorded binary values. An inexact radius
 // is represented by a bounded polygon with a certified two-sided displacement.
 func CardinalConeSection(rp revolvePayload, plane r3.Frame) (profileRecord, []planePoint, float64, bool) {
-	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 ||
+	if !rp.Full || rp.SurfaceResult || rp.OutlineDelta() != 0 ||
 		len(rp.Profile.Holes) != 0 || len(rp.Profile.Outer.Segments) != 3 ||
 		!box.CardinalBasis(rp.Frame.U(), rp.Frame.V(), rp.Frame.N()) ||
 		!box.CardinalBasis(plane.U(), plane.V(), plane.N()) ||

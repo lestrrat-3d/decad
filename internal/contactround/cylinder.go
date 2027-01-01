@@ -98,7 +98,7 @@ func CylinderAtPose(b *topo.Body, pose r3.Transform) (CylinderProof, bool) {
 func RevolvedCylinderAtPose(b *topo.Body, pose r3.Transform) (CylinderProof, bool) {
 	rp, ok := b.Payload.(revolveplan.Payload)
 	if !ok || !b.Solid || b.Kind != topo.BodySolid || rp.SurfaceResult || !rp.Full ||
-		rp.SectionDelta != 0 || !pairbox.RectangularProfile(rp.Profile) ||
+		rp.OutlineDelta() != 0 || !pairbox.RectangularProfile(rp.Profile) ||
 		!pairbox.CardinalBasis(rp.Frame.U(), rp.Frame.V(), rp.Frame.N()) ||
 		!pairbox.SignedAxisTransform(rp.Xform) || !pairbox.SignedAxisTransform(pose) ||
 		!proofbound.FiniteVec(rp.Frame.Origin()) ||

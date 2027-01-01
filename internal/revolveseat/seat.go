@@ -50,7 +50,8 @@ func (s Seat) CapSegment() int { return len(s.Clipped.Profile.Outer.Segments) - 
 // containment is not proven; the caller then keeps its own path.
 func Prepare(ctx context.Context, host, prism *topo.Body) (Seat, bool, error) {
 	rp, pp, ok := operands(host, prism)
-	if !ok {
+	// The seat's charges are read off the recorded walls, which a shifted arc is not on.
+	if !ok || rp.ArcShift != 0 {
 		return Seat{}, false, nil
 	}
 	m, ok := readMeridian(rp)
@@ -110,7 +111,8 @@ func Prepare(ctx context.Context, host, prism *topo.Body) (Seat, bool, error) {
 }
 
 // plainRevolve reports a full solid Revolve with an exact axis, no hole, blend or draft roles, and no section
-// displacement beyond cut rounding.
+// displacement beyond cut rounding. It does not ask for an unshifted meridian: a route that keeps a Revolve carries
+// ArcShift, and every other one refuses it itself.
 func plainRevolve(rp revolveplan.Payload) bool {
 	return rp.Full && !rp.SurfaceResult && !rp.SectionWhole && (rp.SectionDelta == 0 || rp.SectionCutsOnly) &&
 		len(rp.Profile.Holes) == 0 && len(rp.Profile.Outer.Segments) <= maxSegments &&

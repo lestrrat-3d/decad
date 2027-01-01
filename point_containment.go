@@ -228,7 +228,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 		}
 		return [...]pointquery.Location{pointquery.Inside, pointquery.OnBoundary, pointquery.Outside}[record.Side(p)+1], true, nil
 	case revolvePayload:
-		if record.Full && !record.SurfaceResult && record.SectionDelta > 0 {
+		if record.Full && !record.SurfaceResult && record.OutlineDelta() > 0 {
 			return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 		}
 		// A ring's Union leaves a point on one of its arcs' chords to its operands, which a mesh result read. So does half a

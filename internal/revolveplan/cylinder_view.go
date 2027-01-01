@@ -161,7 +161,7 @@ func exactRadius(rim, axisAt float64) (float64, bool) {
 // axis along one of the plane's own axes, with every axis bound, the radial
 // admission allowance and every snap allowance zero.
 func (rp Payload) axisReading() (along, across func(sectionrecord.Point2) float64, axisAt float64, onV, ok bool) {
-	if !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.SectionWhole || rp.OriginRest != (r3.Vec{}) ||
+	if !rp.Full || rp.SurfaceResult || rp.OutlineDelta() != 0 || rp.SectionWhole || rp.OriginRest != (r3.Vec{}) ||
 		len(rp.BlendSegs) != 0 || rp.DraftCircleCaps || rp.DraftCircleShellRoles {
 		return nil, nil, 0, false, false
 	}

@@ -17,7 +17,7 @@ func SamePrism(p, q prismrecord.Payload) bool {
 
 // SameRevolve reports whether p and q are one record of an exact full Revolve, so that both state one solid.
 func SameRevolve(p, q revolveplan.Payload) bool {
-	return p.Frame == q.Frame && p.Xform == q.Xform && p.Ax == q.Ax && p.SectionDelta == 0 && q.SectionDelta == 0 &&
+	return p.Frame == q.Frame && p.Xform == q.Xform && p.Ax == q.Ax && p.OutlineDelta() == 0 && q.OutlineDelta() == 0 &&
 		p.Den.OneTurn() && q.Den.OneTurn() && plainRevolve(p) && plainRevolve(q) && sameProfile(p.Profile, q.Profile)
 }
 

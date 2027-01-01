@@ -135,7 +135,7 @@ func partialRevolve(body *topo.Body) (revolveplan.Payload, bool) {
 	}
 	full := rp
 	full.Full = true
-	return rp, plainRevolve(full) && rp.SectionDelta == 0
+	return rp, plainRevolve(full) && rp.OutlineDelta() == 0
 }
 
 // capNames are the names of target's cap at its sweep's Phi0 and of the one at Phi1. A Sweep that runs against its

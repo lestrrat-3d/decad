@@ -53,12 +53,11 @@ func (rp Payload) ExtentAlongContext(ctx context.Context, g r3.Vec) (float64, fl
 // coordinate as the one it denotes. A through-all stop instead consumes the
 // bounded reading and charges the displacement to its own level (stops.go).
 func (rp Payload) extentAlongWork(ctx context.Context, g r3.Vec, work *freeform.FreeformWork) (float64, float64, error) {
-	// A reversed arc's ArcShift moves no operation's reading of the recorded meridian, this one included.
 	lo, hi, bound, err := rp.extentBoundedAlongProfile(ctx, g, work, nil)
 	if err != nil {
 		return 0, 0, err
 	}
-	if bound != 0 {
+	if bound = rp.withShift(bound); bound != 0 {
 		return 0, 0, fmt.Errorf(`%w: the revolved solid's extent along this direction is known only to a proven displacement of %v mm; this reading has no bound to widen`, decaderr.ErrUnsupported, bound)
 	}
 	return lo, hi, nil

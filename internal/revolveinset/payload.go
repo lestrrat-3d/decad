@@ -103,7 +103,7 @@ func (p Payload) Placed(ctx context.Context, env topo.Env, composed r3.Transform
 // volume. With f2 the sum of the squares of the lift's entries, no length grows by more than √f2, and no volume by more than
 // (f2/3)^1.5.
 func sideways(body *topo.Body, rp revolveplan.Payload) error {
-	charge, err := revolveaxis.ChargeOf(rp.Profile, rp.Ax, rp.SectionDelta, freeform.NewFreeformWork())
+	charge, err := revolveaxis.ChargeOf(rp.Profile, rp.Ax, rp.OutlineDelta(), freeform.NewFreeformWork())
 	if err != nil {
 		return err
 	}

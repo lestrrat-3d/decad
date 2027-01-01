@@ -142,7 +142,7 @@ func rimGapAt(t roundTool, k int, g, h *big.Rat, ulo, uhi, blo, bhi [3]*big.Rat)
 // number taken exactly from its record.
 func roundToolOf(tool *topo.Body) (roundTool, bool) {
 	rp, ok := tool.Payload.(revolveplan.Payload)
-	if !ok || !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.OriginRest != (r3.Vec{}) ||
+	if !ok || !rp.Full || rp.SurfaceResult || rp.OutlineDelta() != 0 || rp.OriginRest != (r3.Vec{}) ||
 		rp.Xform != r3.Identity() || len(rp.Profile.Holes) != 0 {
 		return roundTool{}, false
 	}

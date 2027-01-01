@@ -19,7 +19,7 @@ import (
 // shaft. It takes host's own mesh and makes anew the strips of the wall that a mouth meets. tol is as for Build.
 func BuildTurned(ctx context.Context, m boredshaft.Model, host *topo.Body, wall int, tol []float64) (*Mesh, error) {
 	turned, ok := host.Payload.(revolveplan.Payload)
-	if !ok || turned.SectionDelta != 0 {
+	if !ok || turned.OutlineDelta() != 0 {
 		return nil, declined("the solid is not a plain turned one")
 	}
 	b, err := turnedBuilder(ctx, m, turned, tol)

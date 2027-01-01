@@ -31,7 +31,7 @@ import (
 // homogeneous ratio of the meridian.
 func PointConeSource(b *topo.Body) (*facetedrecord.PointConeLimit, bool) {
 	rp, ok := b.Payload.(Payload)
-	if !ok || !rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || rp.Xform != r3.Identity() ||
+	if !ok || !rp.Full || rp.SurfaceResult || rp.OutlineDelta() != 0 || rp.Xform != r3.Identity() ||
 		len(rp.Profile.Holes) != 0 || len(rp.Profile.Outer.Segments) != 3 {
 		return nil, false
 	}

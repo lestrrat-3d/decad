@@ -63,7 +63,7 @@ func thickenRadialOf(ax revolveaxis.Frame) (thickenRadial, error) {
 // by offsetting its recorded meridian and spinning the annulus through the
 // sheet's own interval (agent-docs/surface-design.md §16.5).
 func Revolve(ctx context.Context, env topo.Env, rp revolveplan.Payload, side Side, tmm, tDelta float64) (*topo.Body, error) {
-	if !rp.SurfaceResult || rp.SectionDelta != 0 || len(rp.Profile.Holes) != 0 {
+	if !rp.SurfaceResult || rp.OutlineDelta() != 0 || len(rp.Profile.Holes) != 0 {
 		return nil, fmt.Errorf(`%w: this revolve sheet has no admitted Thicken section`, decaderr.ErrUnsupported)
 	}
 	radial, err := thickenRadialOf(rp.Ax)

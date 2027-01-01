@@ -359,7 +359,7 @@ func readTurn(budget *proofbound.WorkBudget, rp revolveplan.Payload) (reading, e
 // readBend reads the axis and the ends of a partial turn. The section must lie strictly on one side of the axis.
 func readBend(rp revolveplan.Payload) (*turnReading, bool) {
 	ax := rp.Ax
-	if rp.Full || rp.SurfaceResult || rp.SectionDelta != 0 || ax.RadialAdmitAllow != 0 || ax.RadialLower <= 0 ||
+	if rp.Full || rp.SurfaceResult || rp.OutlineDelta() != 0 || ax.RadialAdmitAllow != 0 || ax.RadialLower <= 0 ||
 		ax.Snap != (revolveaxis.SnapAllow{}) || !rp.Den.Phi0.Valid() || !rp.Den.Phi1.Valid() {
 		return nil, false
 	}

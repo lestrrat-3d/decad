@@ -116,7 +116,7 @@ func Prism(b *topo.Body, pp prismrecord.Payload, pull r3.Vec, allow float64) ver
 // decided from the recorded meridian, in exact numbers (alongAxis). The pull may
 // turn by up to turn, as Prism's by allow.
 func Revolve(b *topo.Body, rp revolveplan.Payload, pull r3.Vec, turn float64) verifypublish.UndercutSurvey[*topo.Face] {
-	if rp.SectionDelta != 0 {
+	if rp.OutlineDelta() != 0 {
 		// The survey reads the recorded meridian's own tangents as exact, and a
 		// displaced meridian's tangents only sit within its displacement of the
 		// denoted ones: a planar wall recorded off a rounded miter tilts by an

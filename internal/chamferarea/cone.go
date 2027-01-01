@@ -23,7 +23,7 @@ func coneOf(b *topo.Body) (cone, bool) {
 	var c cone
 	p, ok := b.Payload.(revolveplan.Payload)
 	if !ok || !b.Solid || !p.Full || !p.Den.OneTurn() || p.SurfaceResult || p.Xform != r3.Identity() || p.OriginRest != (r3.Vec{}) ||
-		p.SectionDelta != 0 || p.Carriers != nil || !signedAxes(p.Frame) || len(p.Profile.Holes) != 0 ||
+		p.OutlineDelta() != 0 || p.Carriers != nil || !signedAxes(p.Frame) || len(p.Profile.Holes) != 0 ||
 		len(p.Profile.Outer.Segments) != 3 {
 		return c, false
 	}

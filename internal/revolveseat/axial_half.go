@@ -31,7 +31,7 @@ func AxialHalf(ctx context.Context, op meshbool.OperationKind, target, tool *top
 		return none, false, nil
 	}
 	rp, ok := target.Payload.(revolveplan.Payload)
-	if !ok || !plainRevolve(rp) || rp.SectionDelta != 0 || rp.OriginRest != (r3.Vec{}) {
+	if !ok || !plainRevolve(rp) || rp.OutlineDelta() != 0 || rp.OriginRest != (r3.Vec{}) {
 		return none, false, nil
 	}
 	pp, ok := tool.Payload.(prismrecord.Payload)

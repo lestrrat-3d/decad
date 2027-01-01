@@ -253,7 +253,7 @@ type meridian struct {
 
 func meridianOf(rp revolveplan.Payload) (*meridian, bool) {
 	ax := rp.Ax
-	if rp.SectionDelta != 0 || rp.SectionWhole || rp.SurfaceResult || rp.OriginRest != (r3.Vec{}) ||
+	if rp.OutlineDelta() != 0 || rp.SectionWhole || rp.SurfaceResult || rp.OriginRest != (r3.Vec{}) ||
 		ax.AUBound != 0 || ax.AVBound != 0 || ax.DUBound != 0 || ax.DVBound != 0 {
 		return nil, false
 	}
