@@ -119,3 +119,11 @@ func heightFraction(verts []r3.Vec, low, high [2]int, box Box) float64 {
 	}
 	return min(1, max(0, covered))
 }
+
+// Stated is the runs r records for tris under the total slack, or nil where Charge would not read them.
+func (r *SlackRuns) Stated(tris [][3]int, slack float64) []SlackRun {
+	if r == nil || len(tris) != r.n || &tris[0] != r.first || !(slack >= r.total) {
+		return nil
+	}
+	return r.runs
+}

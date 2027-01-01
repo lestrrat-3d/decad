@@ -40,6 +40,7 @@ type Assembly struct {
 	coordinateBound float64
 	xform           r3.Transform // the placement of every span
 	keep            *keeper
+	places          places
 	// JointGap is how far the pieces of a rounded path may lie apart at a joint, beyond their own bounds.
 	JointGap float64
 }
@@ -177,14 +178,17 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 		}
 	}
 	a.coordinateBound = max(a.coordinateBound, proofbound.AbsSumUpper(spanCoordinateBound, maxMove))
+	at := make([]int, len(piece.Triangles))
 	for t, triangle := range piece.Triangles {
 		if err := a.budget.Step(); err != nil {
 			return err
 		}
 		face := faces[piece.Source[t]]
 		if face == nil {
+			at[t] = -1
 			continue
 		}
+		at[t] = len(a.mesh.Triangles)
 		topobuild.AddTriangle(a.mesh, [3]int{local[triangle[0]], local[triangle[1]], local[triangle[2]]}, face)
 		if a.keep != nil {
 			a.keep.triangle(roles[piece.Source[t]])
@@ -204,6 +208,7 @@ func (a *Assembly) Append(ctx context.Context, i int, span sweeprecord.SpanPaylo
 			proofbound.PerturbedAreaUpper(piece.Vertices, piece.Triangles, maxMove))
 		a.mesh.AreaSlack = proofbound.AbsSumUpper(a.mesh.AreaSlack, piece.AreaSlack, areaMove)
 		a.mesh.VolSymDiff = proofbound.AbsSumUpper(a.mesh.VolSymDiff, piece.VolSymDiff, volumeMove)
+		a.places.add(piece, at, local, volumeMove)
 	}
 	return nil
 }
@@ -294,6 +299,12 @@ func (a *Assembly) AfterBodyAudit(ctx context.Context) error {
 		a.keep.rooms, a.keep.volume = append(a.keep.rooms, room), volume
 	}
 	a.mesh.SymDiffOK = a.verifyAll && !a.surface
+	if a.verifyAll {
+		a.mesh.SetSlackRuns(a.places.runs)
+	}
+	if a.mesh.SymDiffOK {
+		a.mesh.Located = a.places.located(a.mesh)
+	}
 	return nil
 }
 
