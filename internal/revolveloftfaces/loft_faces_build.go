@@ -112,7 +112,7 @@ func BuildLoftFaces(ctx context.Context, env topo.Env, sections []LoftFacesSecti
 // patch on each wall cell in place of its two triangles. The change is exact
 // (proofbound.CellTwistVolume), and ruled.unruled bounds what that solid and the true
 // one disagree on. The reading is taken only where it lies inside the one body
-// states already.
+// states already, and a work limit leaves that one. Only cancellation is an error.
 func readRuled(ctx context.Context, body *topo.Body, sections []BoundsSection, mesh facetedrecord.Payload, ruled ruledGap) error {
 	n := len(sections[0].Ring)
 	volume, moment := new(big.Rat), proofbound.RatV3{new(big.Rat), new(big.Rat), new(big.Rat)}
@@ -139,8 +139,11 @@ func readRuled(ctx context.Context, body *topo.Body, sections []BoundsSection, m
 	}
 	held := heldmass.Held{Verts: mesh.Verts, Tris: mesh.Tris}
 	r, ok, err := heldmass.Changed(ctx, held, volume, moment, new(big.Rat).SetFloat64(ruled.unruled), topo.BoxOf(mesh.Verts...).Grown(mesh.MeshBound))
+	if cerr := ctx.Err(); cerr != nil {
+		return cerr
+	}
 	if err != nil || !ok {
-		return err
+		return nil //nolint:nilerr // the body keeps the reading of its held mesh
 	}
 	heldmass.Inside(body, r, ruled.wide)
 	return nil

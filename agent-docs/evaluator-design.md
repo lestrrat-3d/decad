@@ -2384,6 +2384,21 @@ then costs the chording of the hole, and not that of every other round face.
   surface area the same way (`heldmass.MappedArea`), which matters where a closed
   form gave it (prism-boolean Part T).
 
+### A contained operand
+
+Where one operand of an `Intersect` lies wholly inside the other, the true result is that operand
+(`booleaneval.containedOperand`). Two facts show it on the held meshes:
+
+- `meshbool.CloseArea` is zero, so every facet of both operands lies on the side of the other true body that its held
+  mesh shows ("Area from the operands", unclear parts).
+- The held result is that operand's mesh, facet for facet with equal corners, and its rounding moved nothing. Its
+  boundary is then inside the other operand, and no part of the other's boundary is inside it.
+
+The result takes the operand's volume, centroid, area and box, each where it is tighter. Its record takes the
+operand's volume error, area slack and located error, so a later Boolean does not pay for the other operand again. The
+step runs only where the volume errors are located and no work budget is carried. A work limit leaves the ordinary
+reading.
+
 ### Facts carried to the next cut
 
 A cut changes the facets near its contact and copies the rest. The result keeps a record of what its stitch left

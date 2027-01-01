@@ -1620,20 +1620,26 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 		// The mesh's own bound moves the edges it holds. The true bodies can meet where it holds none, but only in
 		// the close parts. Copies and later Booleans read the record, not the body's stated area.
 		payload.AreaSlack = proofbound.AbsSumUpper(payload.AreaSlack, unclear)
-		if op == meshbool.OpIntersect {
+		// The Boolean stands without this read, so only cancellation stops it here. Under a carried work budget it is
+		// left out: its steps could run out what a later step needs.
+		if op == meshbool.OpIntersect && proofbound.CarriedWork(ctx) == nil {
 			moved := proofbound.AbsSumUpper(roundVol, stitched.RoundingAreaBound(), stitched.MoveArea, stitched.Move)
 			k, err := containedOperand(proofbound.NewWorkBudget(ctx), unclear, moved, ma, mb, stitched)
-			if err != nil {
-				return Evaluation{}, err
+			if cerr := ctx.Err(); cerr != nil {
+				return Evaluation{}, cerr
 			}
-			if k >= 0 {
-				// The result is operand k: its mesh stands for it with that operand's own errors alone.
-				contained = []*topo.Body{a, b}[k]
+			if err == nil && k >= 0 {
 				m, sym := []*topo.Mesh{ma, mb}[k], []float64{symA, symB}[k]
-				payload.VolSymDiff, payload.AreaSlack = sym, m.AreaSlack
-				payload.Located = m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff).Moved(payload.Verts, payload.Tris, sym, 0)
-				if volume, volumeBound, volumeRat, err = VolumeReading(ctx, audit, sym); err != nil {
-					return Evaluation{}, err
+				v, dv, rat, err := VolumeReading(ctx, audit, sym)
+				if cerr := ctx.Err(); cerr != nil {
+					return Evaluation{}, cerr
+				}
+				if err == nil {
+					// The result is operand k: its mesh stands for it with that operand's own errors alone.
+					contained = []*topo.Body{a, b}[k]
+					volume, volumeBound, volumeRat = v, dv, rat
+					payload.VolSymDiff, payload.AreaSlack = sym, m.AreaSlack
+					payload.Located = m.Located.Of(m.Vertices, m.Triangles, m.VolSymDiff).Moved(payload.Verts, payload.Tris, sym, 0)
 				}
 			}
 		}
