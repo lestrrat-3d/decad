@@ -300,10 +300,15 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 		s, profiles, err := sectionclip.StackSection(ctx, operand.Proxy, operand.Slabs, plane)
 		return uprightSection(ctx, b, plane, s, profiles, err)
 	}
-	// A bore past its tool's ends has no section of its record; the mesh Boolean of the pair does.
-	if bore, isBore := payload.(revolvebore.Payload); isBore && bore.Candidate.Overrun && b.spare != nil && b.cut == nil {
-		if s, ps, answered, err := spareSection(ctx, b, plane); answered || err != nil {
-			return s, ps, err
+	// A bore past its tool's ends has no section of its record. Its mesh Boolean reads one from the Cut's history,
+	// which reads no mesh, so the mesh's held checks do not gate it.
+	if bore, isBore := payload.(revolvebore.Payload); isBore && bore.Candidate.Overrun && b.spare != nil {
+		mesh, err := b.shapeOf(ctx, b.spare)
+		if err != nil {
+			return nil, nil, err
+		}
+		if mesh != b {
+			return booleanHistorySection(ctx, mesh, plane)
 		}
 	}
 	if !ok || pp.Z0Delta != 0 || pp.Z1Delta != 0 {

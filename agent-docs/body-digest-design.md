@@ -35,7 +35,8 @@ interface and struct field, exported or not, except:
   `occupancy.Record.grid` (an index of `Sites`, built from them by every constructor), the `BoxBound` of a `Stitch`,
   `Unstitch` or `PatchEdges` payload (worked out from the payload's other fields by its one builder),
   `topo.Edge.LengthLater` (a length computed on request from cuts the payload holds),
-  `topo.MeshPlaneSlab.memo` (the distance the slab's own frame, corners and diameter give) and
+  `revolvebore.Candidate.Overrun` (whether the tool of the recorded `Cut` ran past the ends, which the walk of that
+  operand states), `topo.MeshPlaneSlab.memo` (the distance the slab's own frame, corners and diameter give) and
   `loftrecord.Payload.placementPairing` (a pairing a placement would compute again from the records beside it);
 - the lazily built pieces of an `occupancy.Leaf` (`pieces`, `inner`). The leaf's `key` prints every number they are built
   from, and the digest reads `key`;
