@@ -178,11 +178,12 @@ func (c *Container) Remove() error {
 		return fmt.Errorf(`%w: the root container cannot be removed`, ErrDegenerate)
 	}
 	d := c.doc
+	d.n.LiveMu.Lock()
+	defer d.n.LiveMu.Unlock()
+	// Under LiveMu, which BeginRun takes, so no run starts before the removal.
 	if err := d.requireRunIdle("Container.Remove"); err != nil {
 		return err
 	}
-	d.n.LiveMu.Lock()
-	defer d.n.LiveMu.Unlock()
 	if err := c.requirePresentLocked(); err != nil {
 		return err
 	}
