@@ -85,6 +85,10 @@ type WallKernel struct {
 	ContainOnly []SurveyElem // boundary for containment only (on-axis chords)
 	Verts       [][2]float64
 	Alpha       float64
+	// AngleSlack is how far, in radians, a placed angle may lie from the drawn one. A disk that spans only within it of
+	// the allowance sets angleClose, and the survey is then undecided. Zero reads the drawn angles.
+	AngleSlack float64
+	angleClose bool
 	// draftTrig holds certified ±(π−alpha) values in candidate order.
 	DraftTrig  [2]struct{ sin, cos proofbound.BoundedScalar }
 	WedgeS     proofbound.BoundedScalar // value 0 = no wedge
@@ -295,6 +299,9 @@ func (k *WallKernel) RunBudget(budget *proofbound.WorkBudget) (WallSurveyOut, er
 		return WallSurveyOut{}, nil
 	}
 	out.SubTolFar = k.SubTolFar
+	if k.angleClose {
+		return WallSurveyOut{}, nil
+	}
 	return out, nil
 }
 
@@ -445,7 +452,8 @@ func (k *WallKernel) validate(c DiskCand, budget *proofbound.WorkBudget) (diskRe
 	// declared line — not the arithmetic — is what decides that wall, and a
 	// straddle needs a dihedral within a femtoradian of the declared line.
 	need := k.spanNeed()
-	for i := 0; i < len(contacts) && !spanning; i++ {
+	certain, near := spanning, false
+	for i := 0; i < len(contacts) && !certain; i++ {
 		for j := i; j < len(contacts); j++ {
 			if err := WallBudgetStep(budget); err != nil {
 				return diskRead{}, false, err
@@ -453,12 +461,21 @@ func (k *WallKernel) validate(c DiskCand, budget *proofbound.WorkBudget) (diskRe
 			// A pair spans unless its own interval is PROVEN short of the
 			// threshold, the same reject-only posture the two guards above
 			// take.
-			if opposed(contacts[i].dir, contacts[j].dir, need) {
-				spanning = true
+			opposite := opposed(contacts[i].dir, contacts[j].dir, need)
+			spanning = spanning || opposite
+			if k.AngleSlack == 0 {
+				certain = opposite
+			} else {
+				past := MaxAngleBetween(contacts[i].dir, contacts[j].dir) - need.Value
+				certain = past > k.AngleSlack
+				near = near || math.Abs(past) <= k.AngleSlack
+			}
+			if certain {
 				break
 			}
 		}
 	}
+	k.angleClose = k.angleClose || (near && !certain)
 	if !spanning {
 		return diskRead{empty: true}, true, nil
 	}

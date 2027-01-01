@@ -218,25 +218,30 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 		var err error
 		switch pl := b.Payload.(type) {
 		case prismrecord.Payload:
+			defect := proofbound.PlacementDefect(pl.Frame, pl.Xform)
 			reading, readErr := wallsurvey.PrismWall(budget, pl.Profile,
 				survey2d.PrismHeight{Z0: pl.Z0, Z1: pl.Z1, Z0Delta: pl.Z0Delta, Z1Delta: pl.Z1Delta},
-				pl.SectionDelta, cfg.AllowRad)
+				pl.SectionDelta, cfg.AllowRad, angleSlack(defect))
 			out, err = wallOutcome{reading: reading.Reading, bound: reading.Bound,
 				ok: reading.OK, reason: reading.Reason}, readErr
-			out = placedWall(out, pl.Frame, pl.Xform)
+			out = placedWall(out, defect)
 		case revolveplan.Payload:
+			defect := proofbound.PlacementDefect(pl.Frame, pl.Xform)
 			reading, readErr := wallsurvey.RevolveWall(budget, wallsurvey.RevolveRecord{
 				Profile: pl.Profile, Axis: pl.Ax, SectionDelta: pl.OutlineDelta(),
-				Full: pl.Full, Phi0: pl.Phi0, Phi1: pl.Phi1, AngularDelta: pl.AngularDelta(),
+				Full: pl.Full, Phi0: pl.Phi0, Phi1: pl.Phi1, AngularDelta: pl.AngularDelta(), AngleSlack: angleSlack(defect),
 			}, cfg.AllowRad)
 			out, err = wallOutcome{reading: reading.Reading, bound: reading.Bound,
 				ok: reading.OK, reason: reading.Reason}, readErr
-			out = placedWall(out, pl.Frame, pl.Xform)
+			out = placedWall(out, defect)
 		case cupwall.Payload:
 			view := pl.View()
-			wall, wallErr := cupwall.Evaluate(budget, cupWallInput(view), cfg.AllowRad, cupWallOperations(ctx, len(view.Merged) > 0))
+			defect := proofbound.PlacementDefect(view.Frame, view.Xform)
+			input := cupWallInput(view)
+			input.AngleSlack = angleSlack(defect)
+			wall, wallErr := cupwall.Evaluate(budget, input, cfg.AllowRad, cupWallOperations(ctx, len(view.Merged) > 0))
 			out, err = wallOutcome{reading: wall.Reading, bound: wall.Bound, ok: wall.OK}, wallErr
-			out = placedWall(out, view.Frame, view.Xform)
+			out = placedWall(out, defect)
 		case capblend.Payload:
 			// DX9 (agent-docs/modify-design.md Part R Table DX): a cap blend is not
 			// one constant section at one height, so the existing 2D
@@ -251,7 +256,7 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 		case breprecord.Payload, stackedrecord.Payload, revolveinset.Payload:
 			if bp, ok := pl.(breprecord.Payload); ok {
 				if shell, known := bp.ProvenShell(); known {
-					out = roundedShellWall(shell, bp.Xform)
+					out, err = roundedShellWall(shell, bp.Xform)
 					break
 				}
 			}
@@ -363,21 +368,37 @@ func largestCoordinate(b *topo.Body) float64 {
 // roundedShellWall is the wall of a rounded shell of a block. It is exactly the
 // shell's thickness where the record's map is an exact isometry, and carries
 // the map's departure from one as a bound otherwise.
-func roundedShellWall(shell breprecord.RoundedShell, xform r3.Transform) wallOutcome {
+func roundedShellWall(shell breprecord.RoundedShell, xform r3.Transform) (wallOutcome, error) {
+	linear, err := massmoment.PlaneMap(shell.Frame, xform)
+	if err != nil {
+		return wallOutcome{}, err
+	}
+	charge, err := massmoment.MapChargeOf(linear)
+	if err != nil {
+		return wallOutcome{}, err
+	}
 	thickness := shell.Shell.Thickness
-	return placedWall(wallOutcome{reading: &thickness, ok: true}, shell.Frame, xform)
+	return wallOutcome{reading: &thickness, bound: charge.LengthBound(thickness, 0), ok: true}, nil
 }
 
-// placedWall widens a wall read off a record as drawn by what the map that places the record, xform after frame's basis,
-// can stretch it. An exact isometry leaves the reading as it is, and so does a proven absence or an exact zero. A record
-// placed by no nearly rigid map is undecided.
-func placedWall(out wallOutcome, frame r3.Frame, xform r3.Transform) wallOutcome {
-	if !out.ok || out.reading == nil {
-		return out
+// angleSlack is how far, in radians, a map of that placement defect may move an angle between two drawn directions,
+// with the rounding of one angle reading. Zero for an exact isometry.
+func angleSlack(defect float64) float64 {
+	if defect == 0 {
+		return 0
 	}
-	defect := proofbound.PlacementDefect(frame, xform)
+	return survey2d.AngleReadGuard + 2*defect
+}
+
+// placedWall widens a wall read off a record as drawn by what the map that places the record, of that placement
+// defect, can stretch it. An exact isometry leaves the reading as it is, and so does a proven absence or an exact zero.
+// A record placed by no nearly rigid map is undecided.
+func placedWall(out wallOutcome, defect float64) wallOutcome {
 	if math.IsInf(defect, 1) {
 		return wallOutcome{}
+	}
+	if !out.ok || out.reading == nil {
+		return out
 	}
 	out.bound = massmoment.MapCharge{Stretch: defect}.LengthBound(*out.reading, out.bound)
 	return out

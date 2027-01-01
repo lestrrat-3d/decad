@@ -22,7 +22,7 @@ type AxisClassifier interface {
 // allowance, the on-axis cap edge (dihedral = the sweep itself) included.
 func WallReading(
 	budget *proofbound.WorkBudget, loops [][]survey2d.SideWalk, carriers [][]int, classify AxisClassifier,
-	full bool, phi0, phi1, angularDelta, alpha float64,
+	full bool, phi0, phi1, angularDelta, alpha, slack float64,
 ) (survey2d.WallReading, error) {
 	if err := survey2d.WallBudgetErr(budget); err != nil {
 		return survey2d.WallReading{}, err
@@ -66,6 +66,13 @@ func WallReading(
 	var verts [][2]float64
 	pinch := false
 	axisTouch := false
+	// unsure records a corner that the placement may take across the allowance.
+	unsure := false
+	junction := func(inU, inV, outU, outV float64) {
+		at, near := survey2d.JunctionReading(inU, inV, outU, outV, alpha, slack)
+		pinch = pinch || (at && !near)
+		unsure = unsure || near
+	}
 	for loopIndex, loop := range loops {
 		n := len(loop)
 		single := n == 1 && loop[0].Closed
@@ -126,23 +133,20 @@ func WallReading(
 			nextAxis := kinds[(i+1)%n]
 			switch {
 			case !prevAxis:
-				if survey2d.JunctionPinch(prev.TanOutU, prev.TanOutV, w.TanInU, w.TanInV, alpha) {
-					pinch = true
-				}
+				junction(prev.TanOutU, prev.TanOutV, w.TanInU, w.TanInV)
 			case full:
 				// The walk continues as its own mirror image across the axis:
 				// the dihedral there is the corner the symmetrized section
 				// shows (a cone's apex reads its full apex angle).
-				if survey2d.JunctionPinch(-w.TanInU, w.TanInV, w.TanInU, w.TanInV, alpha) {
-					pinch = true
-				}
+				junction(-w.TanInU, w.TanInV, w.TanInU, w.TanInV)
 			}
 			if nextAxis && full {
-				if survey2d.JunctionPinch(w.TanOutU, w.TanOutV, -w.TanOutU, w.TanOutV, alpha) {
-					pinch = true
-				}
+				junction(w.TanOutU, w.TanOutV, -w.TanOutU, w.TanOutV)
 			}
 		}
+	}
+	if unsure && !pinch {
+		return survey2d.WallReading{}, nil
 	}
 	wedgeS := proofbound.ExactScalar(0)
 	wedgeSpans := false
@@ -179,11 +183,15 @@ func WallReading(
 			return survey2d.WallReading{}, nil
 		}
 		wedgeSpans = dphi <= alpha+survey2d.SurvAngTol
+		if slack > 0 && math.Abs(dphi-(alpha+survey2d.SurvAngTol)) <= slack+dphiBS.Bound {
+			return survey2d.WallReading{}, nil
+		}
 	}
 	k, err := survey2d.NewWallKernelBudget(budget, elems, containOnly, verts, alpha, wedgeS, wedgeSpans, math.Inf(1))
 	if err != nil {
 		return survey2d.WallReading{}, err
 	}
+	k.AngleSlack = slack
 	out, err := k.RunBudget(budget)
 	if err != nil {
 		return survey2d.WallReading{}, err

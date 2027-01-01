@@ -43,11 +43,20 @@ func MirrorElem(e SurveyElem) SurveyElem {
 // JunctionPinch reports a material corner whose dihedral fits the allowance.
 // Such a wedge pinches an allowance-qualified wall to exact zero.
 func JunctionPinch(inU, inV, outU, outV, alpha float64) bool {
+	pinch, _ := JunctionReading(inU, inV, outU, outV, alpha, 0)
+	return pinch
+}
+
+// JunctionReading is JunctionPinch for a corner whose placed dihedral may differ from the drawn one by slack
+// radians. near reports that the dihedral lies that close to the allowance, so pinch does not decide the placed corner.
+// A zero slack is never near.
+func JunctionReading(inU, inV, outU, outV, alpha, slack float64) (pinch, near bool) {
 	cross := inU*outV - inV*outU
 	dot := inU*outU + inV*outV
 	turn := math.Atan2(cross, dot)
 	delta := math.Pi - turn
-	return delta <= alpha+SurvAngTol
+	line := alpha + SurvAngTol
+	return delta <= line, slack > 0 && math.Abs(delta-line) <= slack
 }
 
 // WallReading is a prism section's bounded minimum wall diameter. A nil
@@ -67,7 +76,7 @@ type PrismHeight struct {
 // PrismWallReading measures a prism from neutral section walks and axial
 // levels with proven displacement bounds. The budget must not be nil.
 func PrismWallReading(
-	budget *proofbound.WorkBudget, loops [][]SideWalk, height PrismHeight, alpha float64,
+	budget *proofbound.WorkBudget, loops [][]SideWalk, height PrismHeight, alpha, slack float64,
 ) (WallReading, error) {
 	if err := WallBudgetErr(budget); err != nil {
 		return WallReading{}, err
@@ -75,7 +84,7 @@ func PrismWallReading(
 	h := height.Z1 - height.Z0
 	var elems []SurveyElem
 	var verts [][2]float64
-	pinch := false
+	pinch, unsure := false, false
 	for _, loop := range loops {
 		single := len(loop) == 1 && loop[0].Closed
 		for i, w := range loop {
@@ -92,15 +101,20 @@ func PrismWallReading(
 			}
 			verts = append(verts, [2]float64{w.StartU, w.StartV})
 			prev := loop[(i+len(loop)-1)%len(loop)]
-			if JunctionPinch(prev.TanOutU, prev.TanOutV, w.TanInU, w.TanInV, alpha) {
-				pinch = true
-			}
+			at, near := JunctionReading(prev.TanOutU, prev.TanOutV, w.TanInU, w.TanInV, alpha, slack)
+			pinch = pinch || (at && !near)
+			unsure = unsure || near
 		}
+	}
+	// A corner that the placement may take across the allowance decides nothing, unless another corner pinches anyway.
+	if unsure && !pinch {
+		return WallReading{}, nil
 	}
 	k, err := NewWallKernelBudget(budget, elems, nil, verts, alpha, proofbound.ExactScalar(0), false, h)
 	if err != nil {
 		return WallReading{}, err
 	}
+	k.AngleSlack = slack
 	out, err := k.RunBudget(budget)
 	if err != nil {
 		return WallReading{}, err

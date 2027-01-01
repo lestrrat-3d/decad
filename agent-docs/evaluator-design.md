@@ -2910,7 +2910,8 @@ with that bound. A crossing is never dropped on doubt.
   reading's bound (payload verification §4.1). The prism, revolve and cup wall
   readings are each charged what the map that places the record can stretch them
   (`proofbound.PlacementDefect`), so a wall of a turned body or of a tilted sketch
-  plane does not read exact. A solid Sweep along lines and
+  plane does not read exact. The same map may move an angle. A corner, a pair of contacts or a cap wedge that lies
+  that close to the draft allowance leaves the wall undecided. A solid Sweep along lines and
   arcs reads the least radius over the prism or Revolve of each run, the runs
   joining tangentially; a path that misses the given one and a run a later Cut
   rebuilt stay undecided. A straight prism with turned holes
