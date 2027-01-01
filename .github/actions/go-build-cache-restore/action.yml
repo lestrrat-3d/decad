@@ -34,6 +34,12 @@ inputs:
       empty, the key covers go.mod and go.sum alone.
     required: false
     default: ""
+  daily:
+    description: >-
+      "true" adds the UTC date to the key, so the first run on main of each day
+      saves a fresh snapshot. For a job whose sources change too often to key on.
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -44,10 +50,14 @@ runs:
       env:
         CACHE_NAME: ${{ inputs.name }}
         CACHE_SOURCES: ${{ inputs.sources }}
+        CACHE_DAILY: ${{ inputs.daily }}
       run: |
         mapfile -t specs < <(printf '%s\n' "$CACHE_SOURCES" | sed '/^[[:space:]]*$/d')
         hash="$(git ls-files -s -- go.mod go.sum "${specs[@]}" | sha256sum | cut -c1-32)"
         prefix="go-build-${RUNNER_OS}-${RUNNER_ARCH}-${CACHE_NAME}-$(go env GOVERSION)-"
+        if [ "$CACHE_DAILY" = "true" ]; then
+          hash="${hash}-$(date -u +%Y%m%d)"
+        fi
         dir="$(go env GOCACHE)"
         marker="${RUNNER_TEMP}/go-build-cache.marker"
         {
