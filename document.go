@@ -251,6 +251,9 @@ func (d *Document) commitOperationSpanPrefixTransformIn(ctx context.Context, c *
 	consumed ...*Body) error {
 	publicOperands(ctx, inputs, consumed, produced)
 	inheritHeldChecks(ctx, inputs, produced)
+	if stage := outputStageOf(ctx, d); stage != nil {
+		return stage.hold(ctx, c, inputs, produced)
+	}
 	if journal := unionFoldJournalOf(ctx, d); journal != nil {
 		if transform != nil {
 			return fmt.Errorf("%w: a staged transform has no publication record", ErrUnsupported)
@@ -344,6 +347,9 @@ func (d *Document) commitOperationManyFacesIn(ctx context.Context, c *Container,
 	inputs []OperationInput, produced []*Body, faceSuccessors map[*Face]FaceHistory, span producerID, consumed ...*Body) error {
 	publicOperands(ctx, inputs, consumed, produced...)
 	inheritHeldChecks(ctx, inputs, produced...)
+	if stage := outputStageOf(ctx, d); stage != nil {
+		return stage.hold(ctx, c, inputs, produced...)
+	}
 	if !operationHistoryInputs(ctx, inputs) {
 		if err := ctx.Err(); err != nil {
 			return err

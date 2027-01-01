@@ -177,6 +177,9 @@ linters:
             - github.com/lestrrat-3d/decad.Patterned
             - github.com/lestrrat-3d/decad.PathPattern
             - github.com/lestrrat-3d/decad.Arrange
+            - github.com/lestrrat-3d/decad.CopyEach
+            - github.com/lestrrat-3d/decad.MirroredCopyEach
+            - github.com/lestrrat-3d/decad.PatternCopiesEach
             - github.com/lestrrat-3d/decad.Hole
             - github.com/lestrrat-3d/decad.HoleShaped
             - github.com/lestrrat-3d/decad.Boss

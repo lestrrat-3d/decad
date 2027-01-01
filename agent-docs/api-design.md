@@ -943,7 +943,8 @@ Every operation has this form, the placement family included. `Transform(b, t).D
 `Copy(b).Place(p).Do(ctx)` copies one under a rigid motion (§8). `Mirrored`, `MirroredJoin`, `MirroredCopy`,
 `ScaledAt`, `QuarterTurn`, `Stretch`, `PatternCopies`, `Patterned`, `PathPattern` and `Arrange` take their
 mandatory inputs the same way, and `agent-docs/mirror-pattern-design.md`, `agent-docs/path-pattern-design.md` and
-`agent-docs/arrange-design.md` own their rules.
+`agent-docs/arrange-design.md` own their rules. `CopyEach`, `MirroredCopyEach` and `PatternCopiesEach` copy, mirror or
+pattern several bodies as one operation (`agent-docs/mirror-pattern-design.md` §4.7).
 
 **A query keeps the function form.** A query method takes `ctx` first when it
 takes one and its options last, as functional options (`option/v3`):

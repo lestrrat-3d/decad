@@ -15,19 +15,19 @@
 #   shard 0:  711.48s over 26 tests
 #   shard 1:  728.47s over 308 tests
 #   shard 2:  585.90s over 265 tests
-#   shard 3:  408.48s over 303 tests
+#   shard 3:  409.50s over 305 tests
 #   shard 4:  645.69s over 358 tests
-#   shard 5:  617.37s over 275 tests
+#   shard 5:  619.75s over 276 tests
 #   shard 6:  625.99s over 274 tests
 #   shard 7:  538.78s over 284 tests
 #   shard 8:  483.23s over 277 tests
 #   shard 9:  779.04s over 282 tests
 #   shard 10:  461.15s over 274 tests
 #   shard 11:  456.02s over 270 tests
-#   shard 12:  807.94s over 320 tests
+#   shard 12:  808.34s over 321 tests
 #   shard 13:  539.52s over 255 tests
 #   shard 14:  530.67s over 260 tests
-#   shard 15:  405.21s over 586 tests
+#   shard 15:  437.91s over 640 tests
 #
 0	180.00	TestRb444afeb02ef6ccb
 0	91.90	TestR0418ac4c8a31f045
@@ -4698,3 +4698,13 @@
 15	4.70	TestR65e8e3859c145159
 15	1.36	TestR7c6e2c37992fbe3b
 15	3.84	TestR8313fd49c36f1c50
+15	0.04	TestReda2d24f0c2f03ec
+15	0.04	TestRf049c29a033466a3
+15	0.04	TestRd63d0db291bb4739
+15	0.02	TestRe7ae06275fa886ed
+15	0.07	TestR74d8b1f47e027f93
+15	0.03	TestR459261d4373f61e2
+15	0.01	TestRf53ebb79d554c309
+15	1.76	TestR5c0e1f7ab2d94c36
+15	0.05	TestR2b7d4e90a1c6f358
+15	0.21	TestR9f3a6c21d08b47e5

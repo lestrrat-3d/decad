@@ -293,8 +293,11 @@ func (s pairedHistorySource) authenticated(body *Body) bool {
 		return false
 	}
 	op := s.h.producers[body]
-	return op != nil && op.doc == s.h.doc && op.matchesIdentitySeal() && slices.Contains(s.h.operations, op) &&
-		len(op.outputs) == 1 && op.outputs[0] == body
+	if op == nil || op.doc != s.h.doc || !op.matchesIdentitySeal() || !slices.Contains(s.h.operations, op) {
+		return false
+	}
+	_, ok := op.eachOf(body)
+	return ok
 }
 
 func (s pairedHistorySource) BooleanProducer(body *topo.Body) (meshbool.OperationKind, []*topo.Body, bool) {
@@ -340,8 +343,9 @@ func (s pairedHistorySource) UnchangedCopy(image, source *topo.Body) bool {
 		return false
 	}
 	op := s.h.producers[handle]
-	return op.kind == OperationCopy && len(op.inputs) == 1 &&
-		op.inputs[0] == (OperationInput{Body: bodyHandle(source), Role: operationRoleSource, Use: InputReferenced})
+	inputs, _ := op.eachOf(handle)
+	return op.kind == OperationCopy && len(inputs) == 1 &&
+		inputs[0] == (OperationInput{Body: bodyHandle(source), Role: operationRoleSource, Use: InputReferenced})
 }
 
 // pairedCutContinuation uses distributivity of regularized difference over
@@ -539,7 +543,7 @@ func regroupCommonStockUnion(ctx context.Context, d *Document, a, b *Body, cfg b
 		return nil, 0, false, nil
 	}
 	h := d.historyAt(ctx)
-	if slices.Index(h.operations, h.producers[a.public()]) > slices.Index(h.operations, h.producers[b.public()]) {
+	if h.madeAfter(a.public(), b.public()) {
 		a, b = b, a
 	}
 	src := pairedHistorySource{h: h}
@@ -732,12 +736,16 @@ func (h historyProducers) PlacementMove(n *topo.Body) (pointquery.Move, bool) {
 	h.d.n.LiveMu.RLock()
 	defer h.d.n.LiveMu.RUnlock()
 	op := h.d.producers[bodyHandle(n)]
-	if op == nil || len(op.inputs) == 0 || len(op.outputs) != 1 || op.outputs[0] != bodyHandle(n) {
+	if op == nil {
+		return pointquery.Move{}, false
+	}
+	inputs, ok := op.eachOf(bodyHandle(n))
+	if !ok || len(inputs) == 0 {
 		return pointquery.Move{}, false
 	}
 	move := pointquery.Move{Mirrored: op.kind == OperationMirrored || op.kind == OperationMirroredCopy,
 		Copied: op.kind == OperationCopy || op.kind == OperationMirroredCopy}
-	in := op.inputs[0] // the source, before the body that a mirror plane names
+	in := inputs[0] // the source, before the body that a mirror plane names
 	if !move.Mirrored && !move.Copied && !movesRigidly(op.kind) || in.Body == nil || in.Role != operationRoleSource ||
 		in.Body.n.Doc != n.Doc {
 		return pointquery.Move{}, false
@@ -772,11 +780,14 @@ func (h historyProducers) ExactShiftProducer(n *topo.Body) (*topo.Body, [3]*big.
 	h.d.n.LiveMu.RLock()
 	defer h.d.n.LiveMu.RUnlock()
 	op := h.d.producers[bodyHandle(n)]
-	if op == nil || op.kind != OperationCopy || len(op.inputs) != 1 || len(op.outputs) != 1 ||
-		op.outputs[0] != bodyHandle(n) {
+	if op == nil || op.kind != OperationCopy {
 		return nil, [3]*big.Rat{}, false
 	}
-	in := op.inputs[0]
+	inputs, ok := op.eachOf(bodyHandle(n))
+	if !ok || len(inputs) != 1 {
+		return nil, [3]*big.Rat{}, false
+	}
+	in := inputs[0]
 	if in.Body == nil || in.Use != InputReferenced || in.Role != operationRoleSource || in.Body.n.Doc != n.Doc ||
 		len(n.OperationWarnings) != 0 || n.PrivateShift != nil {
 		return nil, [3]*big.Rat{}, false
@@ -791,4 +802,14 @@ func (h historyProducers) ExactShiftProducer(n *topo.Body) (*topo.Body, [3]*big.
 		return nil, [3]*big.Rat{}, false
 	}
 	return lineage.Source, lineage.Exact.Translation(), true
+}
+
+// madeAfter reports whether a was made after b: by a later operation, or as a
+// later output of the same one.
+func (h *OperationHistory) madeAfter(a, b *Body) bool {
+	pa, pb := h.producers[a], h.producers[b]
+	if pa != nil && pa == pb {
+		return slices.Index(pa.outputs, a) > slices.Index(pa.outputs, b)
+	}
+	return slices.Index(h.operations, pa) > slices.Index(h.operations, pb)
 }

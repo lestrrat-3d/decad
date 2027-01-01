@@ -29,7 +29,11 @@ func (d *Document) captureSTL(b *Body, liveNodes iter.Seq[*topo.Body]) (prismrec
 			return zero, false, ErrUnsupported
 		}
 		op := d.producers[cur]
-		if op == nil || op.doc != &d.n || len(op.outputs) != 1 || len(op.seal.outputs) != 1 || op.outputs[0] != cur {
+		if op == nil || op.doc != &d.n || len(op.outputs) != len(op.seal.outputs) {
+			return zero, false, ErrUnsupported
+		}
+		inputs, made := op.eachOf(cur)
+		if !made {
 			return zero, false, ErrUnsupported
 		}
 		if op.kind == OperationExtrude {
@@ -38,13 +42,13 @@ func (d *Document) captureSTL(b *Body, liveNodes iter.Seq[*topo.Body]) (prismrec
 			}
 			break
 		}
-		if source != nil || op.kind != OperationMirroredCopy || len(op.inputs) != 1 || len(op.seal.inputs) != 1 ||
-			op.inputs[0].Role != operationRoleSource || op.inputs[0].Use != InputReferenced ||
-			op.inputs[0].Body == nil || op.inputs[0].Body == cur || op.inputs[0].Body.placement != nil ||
+		if source != nil || op.kind != OperationMirroredCopy || len(inputs) != 1 || len(op.seal.inputs) != len(op.inputs) ||
+			inputs[0].Role != operationRoleSource || inputs[0].Use != InputReferenced ||
+			inputs[0].Body == nil || inputs[0].Body == cur || inputs[0].Body.placement != nil ||
 			!op.matchesIdentitySeal() {
 			return zero, false, ErrUnsupported
 		}
-		cur = op.inputs[0].Body
+		cur = inputs[0].Body
 		source = bodyIdentityNode(cur)
 	}
 	live, ancestor := false, source == nil

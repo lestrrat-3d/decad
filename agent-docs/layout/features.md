@@ -41,6 +41,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `turned_rim.go` | Countersink rim blends. §29.6. |
 | `path_pattern.go` | The `PathPattern` command, its `PathCount` and `PathSpacing` stations and `Follow` and `FollowAbout`: gates, path sampling through `internal/pathsample/`, then one `Copy` per instance. See path-pattern design. |
 | `prism_placement.go` | Shared source records and deferred world geometry for exact prism copies. See mirror-pattern §4.6. |
+| `several.go` | `CopyEach`, `MirroredCopyEach` and `PatternCopiesEach`: the single-body build per body with its publication held, then one operation. In root for the commit and the retry on meshes. See mirror-pattern §4.7. |
 | `pattern.go` | The `PatternCopies` and `Patterned` commands, pattern specs, admission, Copy/Union fallback and publication; `internal/patternassembly/` plans frame-keeping instances and disjoint groups. See mirror-pattern §4.3, §6. |
 | `surface.go` | The sheet refusal of Table X. See surface §2–§4, §7, §11. |
 | `feature_options.go` | Shared settings of the sketch-fed commands: `SurfaceResult`, the extrude taper, the constructor nil faults and the section operands. See command-api §4, §6 and surface §4. |

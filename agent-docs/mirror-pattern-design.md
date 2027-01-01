@@ -355,6 +355,31 @@ moves the section record before building. An ordinary copy composes its world mo
 Geometry uses the original body node, so liveness, selectors and history keep their existing identities.
 Build steps and transient operations retain eager evaluation. See evaluator §8 for the geometry adapter.
 
+### 4.7 Several bodies in one call
+
+```go
+func CopyEach(bodies []*Body) *CopyEachCommand                          // Place; Do returns ([]*Body, error)
+func MirroredCopyEach(bodies []*Body, plane MirrorPlane) *MirroredCopyEachCommand
+func PatternCopiesEach(bodies []*Body, spec PatternSpec) *PatternCopiesEachCommand
+```
+
+They copy, mirror or pattern several bodies in one call, as one mirror, pattern or copy feature of a CAD system
+does. The input is any non-empty list of distinct live bodies of one document; the bodies may be of any class the
+single-body call takes, and each keeps its own container. Every source stays live. Joins stay with [Union].
+
+Each result is the single-body result. `several.go` runs the single-body implementation once per body, in list
+order, each with its own retry on meshes (`runOnShapes`) and under the producer identity that calls made one
+after another would take. The commit holds each publication back (`outputStage`), and the call then publishes all
+of them together. A gate, a refusal or a cancellation of any body therefore leaves the document unchanged; the
+error names the body's index. `CopyEach` and `MirroredCopyEach` return the copy of `bodies[k]` at `k`.
+`PatternCopiesEach` returns instance `i` of `bodies[k]` at `(i−1)·len(bodies)+k`. An empty list, a nil body or a
+body named twice is `ErrDegenerate`.
+
+The history holds one operation of kind `OperationCopy`, `OperationMirroredCopy` or `OperationPatternCopies`.
+Its inputs are the sources in list order, then the `MirrorFace` plane body once where there is one. A history
+reader asks `Operation.eachOf` what one output's own call would have recorded: for the copy and mirror kinds it
+pairs output `k` with input `k`.
+
 ## 5. The mirror join
 
 ### 5.1 Admission
