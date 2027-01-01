@@ -171,6 +171,10 @@ func locatePair(budget *proofbound.WorkBudget, ma, mb *topo.Mesh) (locatedPair, 
 	if err := budget.SpendWork(uint64(len(ea.Cells) + len(eb.Cells))); err != nil {
 		return locatedPair{}, err
 	}
+	if !boxA.Meets(boxB) {
+		// Each error lies in its own operand's box, a record's Rest too, so none of it is in the other operand.
+		inA, inB = 0, 0
+	}
 	out := locatedPair{near: proofbound.AbsSumUpper(inA, inB)}
 	ca, restA := recorded(ea, ma, boxA)
 	cb, restB := recorded(eb, mb, boxB)

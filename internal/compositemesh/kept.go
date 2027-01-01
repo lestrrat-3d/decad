@@ -237,9 +237,7 @@ func (k *Kept) Place(ctx context.Context, r Request) (*topo.Mesh, bool, error) {
 		mesh.VolSymDiff = move.SymDiff(k.volSymDiff, swept)
 		// The move's own area is in AreaSlack beside the shares, which stay as the source's.
 		mesh.SetSlackRuns(k.slackRuns)
-		off := proofbound.AbsSumUpper(move.Shift, k.coordBound, coord)
-		factor := proofbound.AbsSumUpper(1, proofbound.ProductUpper(8, move.Stretch))
-		mesh.Located = moved(ctx, k.located, mesh, from, to, off, factor, k.volSymDiff)
+		mesh.Located = moved(ctx, k.located, mesh, from, to, move, k.volSymDiff)
 	}
 	return mesh, true, nil
 }

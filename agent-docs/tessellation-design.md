@@ -445,8 +445,10 @@ body in one region reads there only the error of that region.
   in its angular intervals. A straight wall of constant radius is also cut into 8
   equal lengths. A free-form generator's error joins `Rest`.
 - **Composite sweeps** (`internal/compositemesh`). The composite keeps each span's cells on the spans' own record, and
-  the volume its station welds swept joins `Rest`. A span whose mesher states no record is one cell. A placement that
-  restates the kept mesh maps the cells (`LocatedError.Image`).
+  the volume its station welds swept joins `Rest`. A span whose mesher states no record is one cell. Like a
+  stack's, these cells serve only the Boolean that reads the sweep (`LocatedError.Here`). A placement that restates the
+  kept mesh maps the cells (`LocatedError.Image`) through the inverse of the old placement and then the new one. `r3`
+  inverts by the transpose, so each box also grows by the two placements' orthonormality defect times its reach.
 - **Chamfer cutters** (`topo.AppendTubes`). A cutter's facets each lie within the cutter's bound of the true surface
   they stand for, and moving each true piece straight onto its facet stays within that distance of the facet. So the
   error lies in the points within the bound `β` of the facets. Each facet has one cell, with the volume of its tube,

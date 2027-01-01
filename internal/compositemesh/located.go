@@ -3,6 +3,7 @@ package compositemesh
 import (
 	"context"
 
+	"github.com/lestrrat-3d/decad/internal/keptmesh"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -76,33 +77,49 @@ func (p *places) addRun(run topo.SlackRun, at, vertex []int) {
 	flush()
 }
 
-// located is the composite mesh's error record, nil where the cells pass the ceiling.
+// located is the composite mesh's error record, nil where the cells pass the ceiling. It serves only the operation that
+// reads this mesh (topo.LocatedError.Here): the spans' cells and the rest, added up again through a later record, could
+// exceed the mesh's one figure, and the rest would reach past the mesh's box.
 func (p *places) located(m *topo.Mesh) *topo.LocatedError {
-	return topo.NewLocatedError(m.Vertices, m.Triangles, m.VolSymDiff, p.cells, p.rest)
+	e := topo.NewLocatedError(m.Vertices, m.Triangles, m.VolSymDiff, p.cells, p.rest)
+	if e != nil {
+		e.Here = true
+	}
+	return e
 }
 
-// moved restates source, the record of a mesh placed by from, for mesh, that mesh placed by to. off is how far a vertex
-// of either may lie from its exact place, factor the most the move scales a volume and volume the source's total. It is
-// nil where the record cannot be carried.
+// moved restates source, the record of a mesh placed by from, for mesh, that mesh placed by to. move is that move and
+// volume the source's total. It is nil where the record cannot be carried.
+//
+// The exact map L = to·from⁻¹ carries the source's mesh and body along together, so it carries each part of the error
+// from its cell to the cell's image. What the vertices' shift sweeps beyond that is in the total, and joins Rest.
 func moved(ctx context.Context, source *topo.LocatedError, mesh *topo.Mesh, from, to r3.Transform,
-	off, factor, volume float64) *topo.LocatedError {
-	relative, err := from.Inverse()
-	if err == nil {
-		relative, err = relative.Then(to)
-	}
-	if err != nil {
-		return nil
-	}
+	move keptmesh.Move, volume float64) *topo.LocatedError {
 	least := proof.FloatRat(volume)
-	if least == nil {
+	back, err := from.Inverse()
+	if err != nil || least == nil {
 		return nil
 	}
+	point := func(p r3.Vec) r3.Vec { return to.Apply(back.ApplyDir(p.Sub(from.Translation()))) }
+	// |det L| is at most this (keptmesh.Move.SymDiff).
+	factor := proofbound.AbsSumUpper(1, proofbound.ProductUpper(8, move.Stretch))
 	e, err := source.Image(proofbound.NewWorkBudget(ctx), mesh.Vertices, mesh.Triangles, mesh.VolSymDiff,
-		relative.Apply, func(b topo.Box) float64 {
-			return proofbound.AbsSumUpper(off, topo.MapMiss(b, relative.Translation(), 1))
-		}, factor, least)
+		point, func(b topo.Box) float64 { return pointMiss(b, from.Translation(), to.Translation(), move.Stretch) }, factor, least)
 	if err != nil {
 		return nil
 	}
 	return e
+}
+
+// pointMiss bounds how far moved's point lands from the exact image under to·from⁻¹ for every point p of b. out and in
+// are the translations of from and to, and stretch is at least the sum of the two defects keptmesh.Move charges.
+//
+// Let A and B be the linear parts and r = p − out, no longer than R, the sum of the magnitudes. AᵀA = I + E with
+// |E| ≤ stretch and ≤ 1/2, so the transpose the inverse holds differs from A⁻¹ by |E·A⁻¹| ≤ 2·stretch, which costs
+// 2·stretch·R. B makes that at most 4·stretch·R. The rest is rounding: of r, of Aᵀ·r, which B again at most doubles,
+// and of the last map. Each is a few float operations on terms of at most 4·R and |in| in all, far under 2⁻⁴⁰ of them.
+func pointMiss(b topo.Box, out, in r3.Vec, stretch float64) float64 {
+	reach := proofbound.AbsSumUpper(max(-b.Lo.X, b.Hi.X), max(-b.Lo.Y, b.Hi.Y), max(-b.Lo.Z, b.Hi.Z), out.X, out.Y, out.Z)
+	return proofbound.AbsSumUpper(proofbound.ProductUpper(proofbound.ProductUpper(4, stretch), reach),
+		proofbound.ProductUpper(0x1p-40, proofbound.AbsSumUpper(proofbound.ProductUpper(4, reach), in.X, in.Y, in.Z)))
 }
