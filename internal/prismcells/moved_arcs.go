@@ -2,88 +2,386 @@ package prismcells
 
 import (
 	"math"
+	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/sketch"
 )
 
-// MovedArcs bounds how far the arrangement of a and b moves when each arc of b, the second operand's outer loop, is up
-// to shift from the arc it denotes (ArcRadiusShift); every other wall is exact. A cut on a moved arc travels by the
-// shift over the sine of the crossing angle (CrossingCharge), and a coincident span the result keeps holds its gap.
-// ok is false, and the caller misses, where a cut has no charge, a span leaves the selected boundary, or a moved arc
-// comes within shift of a wall of a that the arrangement neither cut nor joined it to, so that a cell could appear or
-// vanish (NearMissClear). The returned distance is at least shift.
-func (d SceneDelta) MovedArcs(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles, selected []*sketch.Profile,
-	a, b momentinput.LoopRecord, shift float64) (float64, bool, error) {
-	arcs := momentinput.LoopRecord{}
-	var index []int
-	for i, segment := range b.Segments {
-		if _, ok := segment.(ArcSeg); ok {
-			arcs.Segments, index = append(arcs.Segments, segment), append(index, i)
+// WallShift is what MovedWalls is told of one wall. By bounds how far the wall lies from the one it denotes
+// (ArcRadiusShift). Axis marks a wall that lies exactly on the line both operands are turned about.
+type WallShift struct {
+	By   float64
+	Axis bool
+}
+
+// MovedWalls bounds how far the arrangement of a and b, the two operands' outer loops, moves where shiftsA and shiftsB
+// say how far each of their walls lies from the one it denotes. The returned distance is at least every shift. ok is false, and the caller misses, where the cells read from the held walls are not proven to be
+// those of the denoted ones up to that distance.
+//
+// Both loops lie on one side of the axis, so no point beyond a wall on it belongs to either operand, and such a wall
+// bounds nothing there. What the other operand does beside it is the other operand's own corner, which its shift already
+// bounds. Of the remaining walls it reads every pair, one of each operand, of which at least one is shifted. Let d be the sum of their shifts.
+// The denoted walls can only meet at a point within d of both held walls, so each pair must be one of these:
+//
+//   - apart: the held walls stay more than d apart, so the denoted ones do not meet;
+//   - met at a vertex of the arrangement, whether it cut a wall there or both walls end there. meetingOf bounds how far
+//     every such point near the vertex lies from it, and otherCrossing proves that there is none elsewhere;
+//   - one carrier with a shared span, which is charged its gap and d.
+//
+// A vertex and a span must also lie on the boundary of the selected cells. A cell that appears or vanishes there then
+// lies within the charge of the result's boundary. Away from it nothing would state such a cell, as where an empty
+// result has a touch.
+func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles, selected []*sketch.Profile,
+	a, b momentinput.LoopRecord, shiftsA, shiftsB []WallShift) (float64, bool, error) {
+	shift := func(o Origin) WallShift {
+		shifts := shiftsA
+		if o.IsB {
+			shifts = shiftsB
 		}
+		if o.Hole >= 0 || o.Segment >= len(shifts) {
+			return WallShift{}
+		}
+		return shifts[o.Segment]
+	}
+	moved := 0.0
+	for _, shifts := range [2][]WallShift{shiftsA, shiftsB} {
+		for _, s := range shifts {
+			moved = max(moved, s.By)
+		}
+	}
+	if moved == 0 {
+		return 0, true, nil
+	}
+	// displaced is the two walls' displacements, both zero for a pair that needs no reading. A wall that only its walk
+	// displaced is charged by ChargeCrossings. Beside a shifted one it adds to the sum.
+	displaced := func(x, y Origin) (float64, float64) {
+		dx, dy := shift(x), shift(y)
+		if dx.Axis || dy.Axis || dx.By == 0 && dy.By == 0 {
+			return 0, 0
+		}
+		walk := func(o Origin) float64 {
+			if o.IsB {
+				return d.B
+			}
+			return d.A
+		}
+		return plus(dx.By, walk(x)), plus(dy.By, walk(y))
 	}
 	coincident, ok, err := crossOperandEdges(budget, tags, profiles)
 	if err != nil || !ok {
 		return 0, false, err
 	}
-	d.origins, d.cells, d.shared = tags, profiles, coincident
-	moved := shift
-	// Only a span on a circle holds a moved arc; two straight walls are where they were read.
-	if round := coincident.round(); len(round.Spans) > 0 {
-		moved = proofbound.AbsSumUpper(round.Gap(), shift)
-		onBoundary, err := round.OnBoundary(budget, selected)
-		if err != nil || !onBoundary {
-			return 0, false, err
+	pairOf := func(x, y Origin) [2]int {
+		if x.IsB {
+			x, y = y, x
 		}
+		return [2]int{x.Segment, y.Segment}
 	}
-	split, err := HasSplitBoundary(budget, profiles)
+	spans := coincident.where(func(named, losing sketch.Entity) bool {
+		dx, dy := displaced(tags[named], tags[losing])
+		return dx != 0 || dy != 0
+	})
+	joined := map[[2]int]bool{}
+	for _, span := range spans.Spans {
+		x, y := tags[span.Named], tags[span.Losing]
+		dx, dy := displaced(x, y)
+		moved = max(moved, plus(spans.Gap(), plus(dx, dy)))
+		joined[pairOf(x, y)] = true
+	}
+	if ok, err := spans.OnBoundary(budget, selected); err != nil || !ok {
+		return 0, false, err
+	}
+
+	vertices, ok, err := arrangedVertices(budget, profiles)
+	if err != nil || !ok {
+		return 0, false, err
+	}
+	boundary, err := boundaryVertices(budget, selected)
 	if err != nil {
 		return 0, false, err
 	}
-	if split {
-		crossing, ok, err := crossingCharge(budget, tags, profiles, func(o Origin) float64 {
-			if o.IsB && o.Segment < len(b.Segments) {
-				if _, arc := b.Segments[o.Segment].(ArcSeg); arc {
-					return shift
+	met := map[[2]int][]meeting{}
+	for at, ends := range vertices {
+		for i := range ends {
+			for j := i + 1; j < len(ends); j++ {
+				if err := budget.Step(); err != nil {
+					return 0, false, err
+				}
+				p, q := ends[i], ends[j]
+				if p.edge.Entity == q.edge.Entity || coincident.JoinedAt(p.edge.Entity, q.edge.Entity, at) || recordedCorner(tags, p, q) {
+					continue
+				}
+				x, okX := tags[p.edge.Entity]
+				y, okY := tags[q.edge.Entity]
+				if !okX || !okY {
+					return 0, false, nil
+				}
+				dx, dy := displaced(x, y)
+				if dx == 0 && dy == 0 {
+					continue
+				}
+				m, ok := meetingOf(p, q, dx, dy)
+				if !ok || !boundary[at] {
+					return 0, false, nil
+				}
+				moved = max(moved, m.charge)
+				if x.IsB != y.IsB {
+					met[pairOf(x, y)] = append(met[pairOf(x, y)], m)
 				}
 			}
-			return 0
-		})
-		if err != nil || !ok {
-			return 0, false, err
 		}
-		moved = max(moved, crossing)
 	}
-	met, err := d.metSegments(budget)
-	if err != nil {
-		return 0, false, err
-	}
-	clear, err := NearMissClear(budget, []momentinput.LoopRecord{a}, arcs, shift,
-		func(_, segment, arc int) bool {
-			// NearMissClear reads an arc as its whole circle, so the swept boxes are tried first.
-			return met[[2]int{segment, index[arc]}] || sweptApart(a.Segments[segment], arcs.Segments[arc], shift)
-		})
-	if err != nil || !clear {
-		return 0, false, err
+
+	for i, wallA := range a.Segments {
+		for j, wallB := range b.Segments {
+			if err := budget.Step(); err != nil {
+				return 0, false, err
+			}
+			dx, dy := displaced(Origin{Hole: -1, Segment: i}, Origin{IsB: true, Hole: -1, Segment: j})
+			if dx == 0 && dy == 0 {
+				continue
+			}
+			sum := plus(dx, dy)
+			pair := [2]int{i, j}
+			clear := false
+			switch {
+			case joined[pair]:
+				clear = len(met[pair]) == 0 && endsApart(wallA, wallB, sum)
+			case len(met[pair]) > 0:
+				clear = otherCrossing(wallA, wallB, met[pair], sum)
+			default:
+				clear = wallsApart(wallA, wallB, sum)
+			}
+			if !clear {
+				return 0, false, nil
+			}
+		}
 	}
 	return moved, true, nil
 }
 
-// round is the part of r that lies on circle carriers.
-func (r CoincidentReading) round() CoincidentReading {
+// plus is the sum of two displacements, rounded up, and exactly the other where one is zero.
+func plus(a, b float64) float64 {
+	if a == 0 || b == 0 {
+		return a + b
+	}
+	return proofbound.AbsSumUpper(a, b)
+}
+
+// where is the part of r whose spans' two entities, named first, keep holds.
+func (r CoincidentReading) where(keep func(named, losing sketch.Entity) bool) CoincidentReading {
 	out := CoincidentReading{Edges: map[edgeSpan]Coincidence{}}
 	for _, span := range r.Spans {
-		if _, line := span.Named.(*sketch.Line); !line {
+		if keep(span.Named, span.Losing) {
 			out.Spans = append(out.Spans, span)
 		}
 	}
 	for key, edge := range r.Edges {
-		if _, line := key.entity.(*sketch.Line); !line {
+		if keep(key.entity, edge.Partner) {
 			out.Edges[key] = edge
 		}
 	}
 	return out
+}
+
+// boundaryVertices is the vertices at the ends of the edges that exactly one of the selected cells walks.
+func boundaryVertices(budget *proofbound.WorkBudget, selected []*sketch.Profile) (map[[2]float64]bool, error) {
+	count, ends := map[edgeSpan]int{}, map[edgeSpan][][2]float64{}
+	for _, p := range selected {
+		for _, loop := range append([][]sketch.BoundaryEdge{p.Outer}, p.Holes...) {
+			for _, e := range loop {
+				if err := budget.Step(); err != nil {
+					return nil, err
+				}
+				k := edgeSpan{entity: e.Entity, t0: e.TStart, t1: e.TEnd}
+				count[k]++
+				if n := len(e.Polyline); n > 0 {
+					ends[k] = [][2]float64{e.Polyline[0], e.Polyline[n-1]}
+				}
+			}
+		}
+	}
+	out := map[[2]float64]bool{}
+	for k, n := range count {
+		if n != 1 {
+			continue
+		}
+		for _, at := range ends[k] {
+			out[at] = true
+		}
+	}
+	return out, nil
+}
+
+// meeting is a vertex where two walls meet: every point near it that lies within the walls' displacements of both
+// carriers is within reach of at. charge is what the result is charged for it.
+type meeting struct {
+	at            [2]*big.Rat
+	reach, charge float64
+}
+
+// meetingOf is junctionChargeDeltas for walls within d1 and d2 of the ones they denote, at a vertex the arrangement need
+// not have computed. Where a wall ends there by itself, its recorded corner can lie off the other carrier, since sketch
+// joins points that agree to round-off, so the corner's distance from each carrier adds to that carrier's displacement.
+func meetingOf(a, b vertexEnd, d1, d2 float64) (meeting, bool) {
+	at, pointErr, err := junctionPoint(a, b)
+	if err != nil {
+		return meeting{}, false
+	}
+	if !cutAt(a.edge, a.seg, a.t) || !cutAt(b.edge, b.seg, b.t) {
+		g1, ok1 := carrierGap(at, a.seg)
+		g2, ok2 := carrierGap(at, b.seg)
+		if !ok1 || !ok2 {
+			return meeting{}, false
+		}
+		d1, d2 = plus(d1, g1), plus(d2, g2)
+	}
+	charge, ok := junctionChargeAt(a.seg, b.seg, at, pointErr, d1, d2)
+	return meeting{at: at, reach: plus(charge, pointErr), charge: charge}, ok
+}
+
+// carrierGap bounds the distance from p to seg's carrier.
+func carrierGap(p [2]*big.Rat, seg CurveSegment) (float64, bool) {
+	c, err := carrierOf(seg)
+	if err != nil {
+		return 0, false
+	}
+	if c.line {
+		line, ok := seg.(LineSeg)
+		if !ok {
+			return 0, false
+		}
+		start, ok := floatRats(line.Start.U, line.Start.V)
+		length := dot(c.du, c.dv, c.du, c.dv)
+		if !ok || length.Sign() == 0 {
+			return 0, false
+		}
+		off := cross(c.du, c.dv, new(big.Rat).Sub(p[0], start[0]), new(big.Rat).Sub(p[1], start[1]))
+		return proofbound.RatSqrtUp(off.Quo(off.Mul(off, off), length)), true
+	}
+	from := squaredGap(p[:], []*big.Rat{c.cu, c.cv})
+	// | |p-C| - R | = | |p-C|^2 - R^2 | / (|p-C| + R), with each length of the sum taken down.
+	sum := new(big.Rat).Add(proofarith.FloatRat(proofbound.RatSqrtDown(from)), proofarith.FloatRat(proofbound.RatSqrtDown(c.r2)))
+	if sum.Sign() <= 0 {
+		return 0, false
+	}
+	off := from.Sub(from, c.r2)
+	return proofbound.RatFloatUp(off.Quo(off.Abs(off), sum)), true
+}
+
+// otherCrossing reports that two walls a and b, which meet at the given vertices, come within displaced, the sum of
+// their displacements, of each other nowhere else.
+//
+// Two lines cross once. A line and a circle, and two circles, are symmetric about the line through a centre square to
+// the line, or through both centres. Along either carrier, half of it on each side of that line, the distance to the
+// other carrier's centre only grows or only falls. So the points near both carriers form one piece about each of their
+// two crossings, each the other's mirror image, and a meeting's reach holds the whole piece it is in. The second piece
+// is either that of another vertex, or its image of the first vertex must lie clear of one of the two walls.
+func otherCrossing(a, b momentinput.CurveSegment, met []meeting, displaced float64) bool {
+	for i, m := range met {
+		for _, other := range met[:i] {
+			apart, ok := floatRats(plus(m.reach, other.reach))
+			if ok && squaredGap(m.at[:], other.at[:]).Cmp(apart[0].Mul(apart[0], apart[0])) > 0 {
+				return true
+			}
+		}
+	}
+	x, errX := carrierOf(a)
+	y, errY := carrierOf(b)
+	if errX != nil || errY != nil {
+		return false
+	}
+	if x.line && y.line {
+		return true
+	}
+	if y.line {
+		x, y = y, x
+	}
+	// The axis of symmetry runs through y's centre, square to (nu, nv).
+	nu, nv := x.du, x.dv
+	if !x.line {
+		nu, nv = new(big.Rat).Sub(x.cv, y.cv), new(big.Rat).Sub(y.cu, x.cu)
+	}
+	length := dot(nu, nv, nu, nv)
+	if length.Sign() == 0 {
+		return false
+	}
+	at := met[0].at
+	twice := dot(new(big.Rat).Sub(at[0], y.cu), new(big.Rat).Sub(at[1], y.cv), nu, nv)
+	twice.Quo(twice.Add(twice, twice), length)
+	image := []*big.Rat{
+		new(big.Rat).Sub(at[0], new(big.Rat).Mul(twice, nu)),
+		new(big.Rat).Sub(at[1], new(big.Rat).Mul(twice, nv)),
+	}
+	reach := plus(met[0].reach, displaced)
+	return offWall(image, a, reach) || offWall(image, b, reach)
+}
+
+// offWall reports that p lies more than reach from every point of the wall. A whole circle, and a piece of one that no
+// ArcSeg records, answer false.
+func offWall(p []*big.Rat, wall momentinput.CurveSegment, reach float64) bool {
+	part, ok := clearPartOf(wall)
+	r, okR := floatRats(reach)
+	if !ok || !okR {
+		return false
+	}
+	if part.low == nil {
+		return segmentGap(p, part.a, part.b).Cmp(r[0].Mul(r[0], r[0])) > 0
+	}
+	arc, ok := wall.(ArcSeg)
+	if !ok {
+		return false
+	}
+	ends, ok := floatRats(arc.Start.U, arc.Start.V, arc.End.U, arc.End.V)
+	if !ok {
+		return false
+	}
+	from := func(q []*big.Rat) [2]*big.Rat {
+		return [2]*big.Rat{new(big.Rat).Sub(q[0], part.a[0]), new(big.Rat).Sub(q[1], part.a[1])}
+	}
+	if onCCWArc(from(p), from(ends[:2]), from(ends[2:])) || ratCross(from(ends[:2]), from(ends[2:])).Sign() == 0 && ratDot(from(ends[:2]), from(ends[2:])).Sign() > 0 {
+		return false
+	}
+	// Outside the angles the arc turns through, its nearest point is an end, which its two radii place.
+	r[0].Add(r[0], new(big.Rat).Sub(part.high, part.low))
+	r[0].Mul(r[0], r[0])
+	return squaredGap(p, ends[:2]).Cmp(r[0]) > 0 && squaredGap(p, ends[2:]).Cmp(r[0]) > 0
+}
+
+// endsApart reports that two walls that share a span come within displaced of each other only along their spans: two
+// arcs of one circle can also come near each other end to end. An end that lies on the other wall is in a span.
+func endsApart(a, b momentinput.CurveSegment, displaced float64) bool {
+	x, okX := a.(ArcSeg)
+	y, okY := b.(ArcSeg)
+	if !okX || !okY {
+		return true // two lines, or an arc and a whole circle
+	}
+	apart := func(p momentinput.Point2, wall ArcSeg) bool {
+		r, ok := floatRats(p.U, p.V, wall.Center.U, wall.Center.V, wall.Start.U, wall.Start.V, wall.End.U, wall.End.V)
+		if !ok {
+			return false
+		}
+		from := func(q []*big.Rat) [2]*big.Rat {
+			return [2]*big.Rat{new(big.Rat).Sub(q[0], r[2]), new(big.Rat).Sub(q[1], r[3])}
+		}
+		return onCCWArc(from(r[:2]), from(r[4:6]), from(r[6:])) || offWall(r[:2], wall, displaced)
+	}
+	return apart(x.Start, y) && apart(x.End, y) && apart(y.Start, x) && apart(y.End, x)
+}
+
+// wallsApart reports that two walls stay more than displaced apart. A wide arc is read as its whole circle, so the boxes
+// the walls sweep are tried first.
+func wallsApart(a, b momentinput.CurveSegment, displaced float64) bool {
+	if sweptApart(a, b, displaced) {
+		return true
+	}
+	x, okX := clearPartOf(a)
+	y, okY := clearPartOf(b)
+	g, okG := floatRats(displaced)
+	return okX && okY && okG && partsClear(x, y, g[0])
 }
 
 // sweptApart reports whether the boxes of the two segments, an arc's over the angles it turns through, stay more than

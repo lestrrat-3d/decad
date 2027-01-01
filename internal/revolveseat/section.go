@@ -97,11 +97,17 @@ func section(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body, qu
 	}
 	low, _ := order(ratOf(span.Z0), span.Low)
 	_, high := order(ratOf(span.Z1), span.High)
-	band, side, ok := m.reach(new(big.Rat).Sub(low, l.room()), new(big.Rat).Add(high, l.room()))
+	// A wall of the Revolve can also lie rp.ArcShift off the one it denotes.
+	room := ratOf(rp.ArcShift)
+	if room == nil {
+		return sectioned{}, false, false, nil
+	}
+	room.Add(room, l.room())
+	band, side, ok := m.reach(new(big.Rat).Sub(low, room), new(big.Rat).Add(high, room))
 	if !ok {
 		return sectioned{}, false, false, nil
 	}
-	band = new(big.Rat).Add(band, l.room())
+	band = new(big.Rat).Add(band, room)
 	// A circle about the axis is the stand-in's own outer wall, in any operation.
 	circle, isCircle := pp.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
 	isCircle = isCircle && len(walls) == 1 && walls[0].circle && walls[0].c.norm2().Sign() == 0
@@ -456,6 +462,7 @@ func (m meridian) standIn(ctx context.Context, rp revolveplan.Payload, z0, z1, i
 	}
 	out.Ax, out.RadialProof, out.AxisVec = ax, ax.RadialProof, rp.AxisVec
 	out.SourceSideOrigins, out.SectionCutsOnly, out.Carriers = nil, false, nil
+	out.ArcShift, out.ShiftedLines = 0, false
 	return out, true, nil
 }
 

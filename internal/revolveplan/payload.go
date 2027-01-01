@@ -118,11 +118,15 @@ type Payload struct {
 	// coordinates or converting the size left a difference. Only the measurement readings charge it: the recorded
 	// meridian is what every operation and gate reads, so SectionDelta stays zero.
 	BlendDelta float64
-	// ArcShift bounds how far an arc of this meridian lies from the arc it was reversed from, where a Boolean walked a
-	// mirrored operand backwards (prismcells.ArcRadiusShift). It is a displacement beside SectionDelta and BlendDelta,
-	// so the measurement readings add it to the larger of the two. No operation or gate reads it: the recorded meridian
-	// is what they read. A record built from this one keeps it.
+	// ArcShift bounds how far an arc of this meridian, and every corner on one, lies from the one it denotes, where a
+	// Boolean walked a mirrored operand backwards (prismcells.ArcRadiusShift). It is a displacement beside SectionDelta
+	// and BlendDelta, so the measurement readings add it to the larger of the two. A later Boolean about the axis and a
+	// junction blend carry it on with what their own cuts and feet make of it. No other operation or gate reads it: the
+	// recorded meridian is what they read.
 	ArcShift float64
+	// ShiftedLines says that ArcShift also bounds a line of this meridian off the axis: a chamfer's bevel ends on a
+	// shifted arc. Without it every line lies on the line it denotes.
+	ShiftedLines bool
 	// RadialProof belongs to this exact profile and resolved axis. A path
 	// replacing either must clear it; placement alone preserves both.
 	RadialProof bool
@@ -314,6 +318,9 @@ func (rp Payload) blendCharge() float64 {
 func (rp Payload) withShift(delta float64) float64 {
 	if rp.ArcShift == 0 {
 		return delta
+	}
+	if delta == 0 {
+		return rp.ArcShift
 	}
 	return proofbound.AbsSumUpper(delta, rp.ArcShift)
 }
