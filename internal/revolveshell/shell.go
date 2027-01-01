@@ -53,10 +53,10 @@ func Shell(ctx context.Context, env topo.Env, b *topo.Body, rp revolveplan.Paylo
 	startCap, endCap *topo.Face, removed []*topo.Face, s float64, t units.Value, tmm, tDelta, tol float64) (*topo.Body, error) {
 	budget := proofbound.NewWorkBudget(ctx)
 	// A meridian with a shifted arc is offset only as a closed full turn: the displacement proof reads each arc's walk
-	// over the shift. A removed face's rim cut reads the removed walk too, and a shifted line has no proof at all.
+	// over the shift. A removed face's rim cut reads the removed walk too, and a moved centre or line has no proof at all.
 	shiftRefusal := fmt.Errorf(`%w: this evaluator's revolve shell has no bound for a meridian whose arcs lie up to %v mm off their own`,
 		decaderr.ErrUnsupported, rp.ArcShift)
-	if rp.ArcShift != 0 && (len(removed) != 0 || !rp.Full || rp.ShiftedLines) {
+	if rp.ArcShift != 0 && (len(removed) != 0 || !rp.Full || !rp.ShiftIsRadial()) {
 		return nil, shiftRefusal
 	}
 	// A displaced meridian is offset only where its record says how far each corner is from the exact one.
