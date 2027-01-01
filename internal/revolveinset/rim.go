@@ -69,6 +69,10 @@ func (p Payload) RimBlended(ctx context.Context, env topo.Env, edges []*topo.Edg
 		for n < len(corners) && corners[n].part == part {
 			n++
 		}
+		// An arc-walled blend's tool holds rounded feet that its own record does not bound.
+		blurred := p.Voids[part].Blurred || slices.ContainsFunc(corners[:n], func(at rimCorner) bool {
+			return !at.junction && arcWalled(p.Voids[part].Turned.Profile.Outer.Segments, at.segment)
+		})
 		tool, move, ok, err := p.rimTool(ctx, env, p.Voids[part].Turned, holes[part].Body, corners[:n], kind, corner)
 		if err != nil || !ok {
 			return nil, false, false, err
@@ -81,6 +85,7 @@ func (p Payload) RimBlended(ctx context.Context, env topo.Env, edges []*topo.Edg
 		}
 		last := in.Voids[len(in.Voids)-1]
 		unnamed(&last.Turned, env.Ref)
+		last.Blurred = blurred && (p.Voids[part].Blurred || move > 0)
 		unnamed(&last.Tool, env.Ref)
 		in.Voids = slices.Insert(in.Voids[:len(in.Voids)-1], part, last)
 		next.Inset = in

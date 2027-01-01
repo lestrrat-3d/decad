@@ -221,9 +221,11 @@ func readInset(budget *proofbound.WorkBudget, in revolveinset.Payload) (reading,
 		return nil, err
 	}
 	for _, v := range in.Voids {
-		hole, err := readRevolve(budget, v.Tool)
-		if err != nil {
-			return nil, err
+		var hole reading = unread{}
+		if !v.Blurred {
+			if hole, err = readRevolve(budget, v.Tool); err != nil {
+				return nil, err
+			}
 		}
 		out.holes = append(out.holes, hole)
 	}

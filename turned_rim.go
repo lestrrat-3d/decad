@@ -6,8 +6,10 @@ import (
 	"math"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
+	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -66,7 +68,7 @@ func blendTurnedRim(ctx context.Context, kind OperationKind, b *Body, q *EdgeQue
 	out := bodyHandle(n)
 	out.keepOwnMesh(evalCtx, ref)
 	if arced {
-		out.preferMeshBlend(b, q, blend, ref)
+		out.preferMeshBlend(b, q, edges, blend, ref)
 	}
 	return commitModifyResult(ctx, kind, b, out)
 }
@@ -106,8 +108,10 @@ func (b *Body) keepOwnMesh(ctx context.Context, ref producerID) {
 // preferMeshBlend makes the second shape of b, a record of an arc-walled rim blend of from, the same blend on from's
 // mesh. So a later operation that reads a mesh reads the one it would read without the record, whose checks and facet
 // counts it is known to pass. Where that blend is refused, as after a turn that leaves no mesh edge to read, the record's
-// own mesh stands. It is in root because the second shape is a field of Body.
-func (b *Body) preferMeshBlend(from *Body, q *EdgeQuery, blend blendFunc, ref producerID) {
+// own mesh stands. It stands too where the mesh blend is not the record's: it takes an edge that is no counterpart of
+// taken, the edges of from that the record blends, or a warning says it moved geometry. It is in root because the second
+// shape is a field of Body.
+func (b *Body) preferMeshBlend(from *Body, q *EdgeQuery, taken []*Edge, blend blendFunc, ref producerID) {
 	own := b.cut.build
 	onMesh := func(ctx context.Context) (*Body, error) {
 		mesh, err := from.operandIn(ctx)
@@ -124,7 +128,11 @@ func (b *Body) preferMeshBlend(from *Body, q *EdgeQuery, blend blendFunc, ref pr
 		if err != nil {
 			return nil, err
 		}
-		if next.committed != nil || next.Span > 1 || next.Body.Origin != b.n.Origin {
+		// A rim may be several edges on the mesh, so the two are not matched one to one.
+		mates, proven := cutshape.NewEdgeMates(ownNode(from), ownNode(mesh)).Of(edgeNodes(taken))
+		other := func(e *Edge) bool { return !mates[edgeNode(e)] }
+		if next.committed != nil || next.Span > 1 || next.Body.Origin != b.n.Origin ||
+			!boolchain.WarningsMoveNoGeometry(next.Body) || !proven || slices.ContainsFunc(next.edges, other) {
 			return nil, ErrUnsupported
 		}
 		if err := boolupstream.AttachBlended(ctx, next.Body, bodyNode(mesh)); err != nil {
