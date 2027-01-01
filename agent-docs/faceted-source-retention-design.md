@@ -826,24 +826,27 @@ A retained rim whose chain bounds no length states `LengthLater`
 (`internal/facetedrecord/edge_length.go`), which only `Edge.Length` reads. It is
 a reading of the retained curve and the two vertices, never of the chords.
 
-| Retained curve | Length | Bound |
-|---|---|---|
-| `Line3` | the distance between the two held vertices | the two vertex bounds, since each true corner lies within its bound and the rim between them is straight |
-| `Circle3` of a cylinder | `2πr`, `r` the cylinder tag's radius | the enclosure of π and the float rounding |
-| `Arc3` of a cylinder | `r·θ`, `θ` the sweep counter-clockwise about `Axis` from the start vertex to the end vertex | each end angle moves by at most `asin(δ/r) ≤ x + x³`, `x = δ/r`, for a true corner within `δ` of its vertex |
+The rules of §10.1 name a curve within a tolerance: a plane and a cylinder
+within `10⁻¹²` of parallel read as a `Line3`. That names a curve and does not
+measure it, since such a rim is a long ellipse that vertex bounds cannot limit.
+A length is read only where the two tags meet in the curve exactly, with no
+stated displacement or departure on either.
 
-The circle rows need a face whose tag is a `Cylinder` of exactly the circle's
-radius, whose axis and the curve's `Axis` are one coordinate axis, and that
-states no displacement. The centre of the circle then has the cylinder origin's
-two other coordinates exactly. A `Sphere` face or a face with an `ExtentDelta`
-declines. An arc declines where `x > 1/2` or where the two end uncertainties
-could carry the sweep across zero or a whole turn. A body or vertex that states
-a wide bound declines. A declined rim refuses `Length` as a rim with no retained
-curve does. Circles that a sphere states, ellipses, tilted axes and
-`CylinderCrossing` rims of a mesh result are not read.
+| Retained curve | Faces | Length | Bound |
+|---|---|---|---|
+| `Line3` | at least one `Cylinder` along a coordinate axis; the other a cylinder along it, or a `Plane` whose normal has no component along it | the distance between the two held vertices | the two vertex bounds, since each true corner lies within its bound and the rim between them is straight |
+| `Circle3` | a `Cylinder` of exactly the circle's radius and a `Plane`, whose axis, normal and curve `Axis` are one coordinate axis | `2πr` | the enclosure of π and the float rounding |
+| `Arc3` | as for `Circle3` | `r·θ`, `θ` the sweep counter-clockwise about `Axis` from the start vertex to the end vertex | each end angle moves by at most `asin(δ/r) ≤ x + x³`, `x = δ/r`, for a true corner within `δ` of its vertex |
+
+An arc declines where `x > 1/2` or where the two end uncertainties could carry
+the sweep across zero or a whole turn. A body or vertex that states a wide bound
+declines. A declined rim refuses `Length` as a rim with no retained curve does.
+Circles that a sphere or torus states, ellipses, tilted axes and rims of a mesh
+result with no analytic curve are not read.
 
 Tests drill a plate and notch a rod through the mesh path and compare each rim
-with the closed form, and require a cross bore's rim to keep refusing.
+with the closed form, require a cross bore's rim to keep refusing, and require a
+plane and cylinder that are only nearly parallel to read no length.
 
 ## 11. Why the hint helps a later Boolean, and its limit
 

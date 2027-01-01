@@ -14,9 +14,10 @@ import (
 
 // retainedLength is the later length reading of a retained rim whose chord chain bounds no length
 // (agent-docs/faceted-source-retention-design.md §10.7). e is the edge as built: its retained curve, its two vertices
-// and its two faces. A Line3 rim is the segment between its true corners. A Circle3 or Arc3 rim is read where one face
-// is a cylinder of the circle's radius whose axis is a coordinate axis, and the other face is not a sphere: a whole
-// circle, or the sweep between its true corners. Every other rim, and a body that states a wide bound, reads nothing.
+// and its two faces. The edge-curve rules name a curve within a tolerance, which is enough to name it and not to
+// measure it: a nearly parallel pair meets in a curve that vertex bounds cannot limit. A length is read only where the
+// two tags meet in that line or circle exactly (exactSupport). Every other rim, and a body that states a wide bound,
+// reads nothing.
 func retainedLength(e *topo.Edge) func() (proofbound.BoundedScalar, bool) {
 	return func() (proofbound.BoundedScalar, bool) {
 		none := proofbound.BoundedScalar{}
@@ -32,10 +33,12 @@ func retainedLength(e *topo.Edge) func() (proofbound.BoundedScalar, bool) {
 		var ok bool
 		switch c := e.Curve.(type) {
 		case surfacegeom.Line3:
-			length, ok = lineLength(e.Start, e.End)
+			if straightSupport(e) {
+				length, ok = lineLength(e.Start, e.End)
+			}
 		case surfacegeom.Circle3:
 			var radius *big.Rat
-			if _, _, radius, ok = rimCylinder(e, c.Axis, c.Radius.Base()); ok {
+			if _, _, radius, ok = circleSupport(e, c.Axis, c.Radius.Base()); ok {
 				length = proofbound.IntervalScale(proofbound.TwoPiInterval(), radius)
 			}
 		case surfacegeom.Arc3:
@@ -93,45 +96,84 @@ func lineLength(start, end *topo.Vertex) (proofbound.RatInterval, bool) {
 	return proofbound.Interval(low, new(big.Rat).Add(new(big.Rat).SetFloat64(hi), slack)), true
 }
 
-// rimCylinder finds the cylinder face that states e's circle exactly: its radius is the circle's, and its axis and the
-// circle's axis are one coordinate axis. It returns that axis' index (0, 1, 2 for X, Y, Z), the exact coordinates of a
-// point on the cylinder's axis and the exact radius in millimetres. A sphere face, or a face that states a
-// displacement other than a plane's along its normal, declines.
-func rimCylinder(e *topo.Edge, axis r3.Vec, held float64) (int, [3]*big.Rat, *big.Rat, bool) {
+// exactTag reports whether f's tag is the surface the face lies on, with no stated displacement.
+func exactTag(f *topo.Face) bool {
+	return !tagDeparts(f) && f.ExtentDelta == 0 && (!f.HasAxialDelta || f.AxialDelta == 0)
+}
+
+// straightSupport reports whether e's two tags meet exactly in lines: every face is a cylinder along one coordinate
+// axis or a plane whose normal has no component along it, and at least one is a cylinder.
+func straightSupport(e *topo.Edge) bool {
+	if len(e.Faces) != 2 {
+		return false
+	}
+	k := -1
+	for _, f := range e.Faces {
+		if cyl, ok := f.Surface.(surfacegeom.Cylinder); ok {
+			j, ok := coordinateAxis(cyl.Axis)
+			if !ok || (k >= 0 && j != k) {
+				return false
+			}
+			k = j
+		}
+	}
+	if k < 0 {
+		return false
+	}
+	for _, f := range e.Faces {
+		if !exactTag(f) {
+			return false
+		}
+		switch s := f.Surface.(type) {
+		case surfacegeom.Cylinder:
+		case surfacegeom.Plane:
+			n := s.Frame.N()
+			if [3]float64{n.X, n.Y, n.Z}[k] != 0 {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// circleSupport finds the cylinder and the plane that meet exactly in e's circle: the cylinder's radius is the
+// circle's, and the cylinder's axis, the plane's normal and the circle's axis are one coordinate axis. It returns that
+// axis' index (0, 1, 2 for X, Y, Z), the exact coordinates of a point on the cylinder's axis and the exact radius in
+// millimetres.
+func circleSupport(e *topo.Edge, axis r3.Vec, held float64) (int, [3]*big.Rat, *big.Rat, bool) {
 	var origin [3]*big.Rat
 	k, ok := coordinateAxis(axis)
 	if !ok || len(e.Faces) != 2 {
 		return 0, origin, nil, false
 	}
-	for _, f := range e.Faces {
-		if _, sphere := f.Surface.(surfacegeom.Sphere); sphere || f.ExtentDelta != 0 {
-			return 0, origin, nil, false
-		}
+	a, b := e.Faces[0], e.Faces[1]
+	if _, ok := a.Surface.(surfacegeom.Cylinder); !ok {
+		a, b = b, a
 	}
-	for _, f := range e.Faces {
-		cyl, ok := f.Surface.(surfacegeom.Cylinder)
-		if !ok || (f.HasAxialDelta && f.AxialDelta != 0) {
-			continue
-		}
-		if j, ok := coordinateAxis(cyl.Axis); !ok || j != k {
-			continue
-		}
-		radius, ok := stitchflux.RatMillimetres(cyl.Radius)
-		if !ok || radius.Sign() <= 0 {
-			continue
-		}
-		// The circle rules publish the cylinder's radius as a float of millimetres, so any other radius is not this
-		// cylinder's circle.
-		if r, _ := radius.Float64(); r != held {
-			continue
-		}
-		origin, ok = exactPoint(cyl.Origin)
-		if !ok {
-			continue
-		}
-		return k, origin, radius, true
+	cyl, cok := a.Surface.(surfacegeom.Cylinder)
+	plane, pok := b.Surface.(surfacegeom.Plane)
+	if !cok || !pok || !exactTag(a) || !exactTag(b) {
+		return 0, origin, nil, false
 	}
-	return 0, origin, nil, false
+	if j, ok := coordinateAxis(cyl.Axis); !ok || j != k {
+		return 0, origin, nil, false
+	}
+	if j, ok := coordinateAxis(plane.Frame.N()); !ok || j != k {
+		return 0, origin, nil, false
+	}
+	radius, ok := stitchflux.RatMillimetres(cyl.Radius)
+	if !ok || radius.Sign() <= 0 {
+		return 0, origin, nil, false
+	}
+	// The circle rules publish the cylinder's radius as a float of millimetres, so any other radius is not this
+	// cylinder's circle.
+	if r, _ := radius.Float64(); r != held {
+		return 0, origin, nil, false
+	}
+	origin, ok = exactPoint(cyl.Origin)
+	return k, origin, radius, ok
 }
 
 // coordinateAxis is the index of the coordinate axis v lies exactly along, in either sense.
@@ -151,7 +193,7 @@ func coordinateAxis(v r3.Vec) (int, bool) {
 // two corners could carry across zero or a whole turn declines.
 func arcLength(e *topo.Edge, arc surfacegeom.Arc3) (proofbound.RatInterval, bool) {
 	none := proofbound.RatInterval{}
-	k, origin, radius, ok := rimCylinder(e, arc.Axis, arc.Radius.Base())
+	k, origin, radius, ok := circleSupport(e, arc.Axis, arc.Radius.Base())
 	if !ok {
 		return none, false
 	}
