@@ -587,7 +587,9 @@ under an in-plane motion of the section:
     route of `prismcells.TryAnalytic` reads the record
     (`UnionZIntervalMatchesShared`, `CutZIntervalSpansShared`), and only where
     both operands still hold the frame and placement the motion started from,
-    with no axial shift. Every other route compares the ranges alone. A copy against the receiver, against another instance, or under
+    with no axial shift. Every other route compares the ranges alone. Under
+    carried work (`proofbound.WithWork`) that route compares them alone too,
+    so no trial spends the budget the mesh path needs. A copy against the receiver, against another instance, or under
     another pattern stays unproven. So do copies transformed after patterning,
     twice-patterned copies, `Patterned` groups and stacked receivers, whose
     record is dropped or never written.
