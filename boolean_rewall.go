@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -94,22 +93,25 @@ func noCoarser(b, old *Body) bool {
 	return ok && was && p.MeshBound <= q.MeshBound
 }
 
-// addedChecks lists out's held checks that neither operand carried.
-func addedChecks(out, a, b *Body) []*topo.HeldCheck {
-	inherited := slices.Concat(bodyNode(a).UnrunChecks(), bodyNode(b).UnrunChecks())
-	var added []*topo.HeldCheck
-	for _, c := range bodyNode(out).UnrunChecks() {
-		if !slices.Contains(inherited, c) {
-			added = append(added, c)
+// inheritedChecks is the set of held checks the two operands carry.
+func inheritedChecks(a, b *Body) map[*topo.HeldCheck]struct{} {
+	inherited := map[*topo.HeldCheck]struct{}{}
+	for _, operand := range [2]*Body{a, b} {
+		for _, c := range bodyNode(operand).UnrunChecks() {
+			inherited[c] = struct{}{}
 		}
 	}
-	return added
+	return inherited
 }
 
 // addedChecksPass runs every check out added. A replacement is taken only when Verify would find nothing new to refuse,
 // and each check keeps its answer, so Verify does not run it again.
 func addedChecksPass(ctx context.Context, out, a, b *Body) bool {
-	for _, c := range addedChecks(out, a, b) {
+	inherited := inheritedChecks(a, b)
+	for _, c := range bodyNode(out).UnrunChecks() {
+		if _, ok := inherited[c]; ok {
+			continue
+		}
 		if c.Run(ctx) != nil {
 			return false
 		}
@@ -118,16 +120,26 @@ func addedChecksPass(ctx context.Context, out, a, b *Body) bool {
 }
 
 // refusedWall is the chain-depth refusal out added, when every refusal it added is one and they name one faceted
-// operand.
+// operand. It reads the operands' checks only where out states a refusal, so a result with none costs one pass over its
+// own checks.
 func refusedWall(a, b, out *Body) (*meshbool.CoarseHeldContactError, bool) {
+	var refused []*topo.HeldCheck
+	for _, c := range bodyNode(out).UnrunChecks() {
+		if c.Refusal() != nil {
+			refused = append(refused, c)
+		}
+	}
+	if len(refused) == 0 {
+		return nil, false
+	}
+	inherited := inheritedChecks(a, b)
 	var found *meshbool.CoarseHeldContactError
-	for _, c := range addedChecks(out, a, b) {
-		err := c.Refusal()
-		if err == nil {
+	for _, c := range refused {
+		if _, ok := inherited[c]; ok {
 			continue
 		}
 		var held *meshbool.CoarseHeldContactError
-		if !errors.As(err, &held) || found != nil && held.Operand != found.Operand {
+		if !errors.As(c.Refusal(), &held) || found != nil && held.Operand != found.Operand {
 			return nil, false
 		}
 		if found == nil || held.Gate < found.Gate {
