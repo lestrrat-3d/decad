@@ -216,6 +216,12 @@ func ClassifyPlanarHinted(a, b *PlanarSolid, hint PlanarHint, poll func() error)
 // proofs but does not measure a positive gap. Both solids must have passed
 // CheckPlanarSolid.
 func ClassifyPlanarWithin(a, b *PlanarSolid, margin proof.Dyadic, poll func() error) (PlanarResult, error) {
+	return classifyWithin(a, b, margin, false, poll)
+}
+
+// classifyWithin is ClassifyPlanarWithin, looking for a flush overlap before
+// its scans where flushFirst is set.
+func classifyWithin(a, b *PlanarSolid, margin proof.Dyadic, flushFirst bool, poll func() error) (PlanarResult, error) {
 	pa, pb := preparePlanar(a), preparePlanar(b)
 	steps := 0
 	inner := poll
@@ -229,7 +235,7 @@ func ClassifyPlanarWithin(a, b *PlanarSolid, margin proof.Dyadic, poll func() er
 	k := &planarKernel{
 		a: pa, b: pb, poll: poll, noSeed: true,
 		cap: distanceCap, capUp: fracAbove(distanceCap), capLo: fracBelow(distanceCap), hasCap: true,
-		relationOnly: true, stopAtCap: margin.Sign() > 0,
+		relationOnly: true, stopAtCap: margin.Sign() > 0, flushFirst: flushFirst,
 	}
 	result, err := k.classify()
 	if err != nil {
@@ -243,6 +249,12 @@ func ClassifyPlanarWithin(a, b *PlanarSolid, margin proof.Dyadic, poll func() er
 // the nearest pair (seedCap) switched by seed, so a test can hold the guess to
 // the unguessed answer.
 func classifyPlanar(a, b *PlanarSolid, hint PlanarHint, seed bool, poll func() error) (PlanarResult, error) {
+	return classifyGap(a, b, hint, seed, false, poll)
+}
+
+// classifyGap is classifyPlanar, looking for a flush overlap before its scans
+// where flushFirst is set.
+func classifyGap(a, b *PlanarSolid, hint PlanarHint, seed, flushFirst bool, poll func() error) (PlanarResult, error) {
 	pa, pb := preparePlanar(a), preparePlanar(b)
 	steps := 0
 	inner := poll
@@ -252,7 +264,7 @@ func classifyPlanar(a, b *PlanarSolid, hint PlanarHint, seed bool, poll func() e
 		}
 		return inner()
 	}
-	k := &planarKernel{a: pa, b: pb, poll: poll, hint: hint, noSeed: !seed}
+	k := &planarKernel{a: pa, b: pb, poll: poll, hint: hint, noSeed: !seed, flushFirst: flushFirst}
 	result, err := k.classify()
 	if err != nil {
 		return PlanarResult{}, err
@@ -264,6 +276,12 @@ func classifyPlanar(a, b *PlanarSolid, hint PlanarHint, seed bool, poll func() e
 
 func (k *planarKernel) classify() (PlanarResult, error) {
 	pa, pb, poll := k.a, k.b, k.poll
+	if k.flushFirst && flushOverlap(pa, pb) {
+		if err := poll(); err != nil {
+			return PlanarResult{}, err
+		}
+		return PlanarResult{Relation: pair.Overlapping}, nil
+	}
 	if err := k.crossings(); err != nil {
 		return PlanarResult{}, err
 	}
@@ -560,6 +578,9 @@ type planarKernel struct {
 	// stopAtCross ends the crossing scan at its first recorded crossing, for a
 	// caller that reads the relation alone.
 	stopAtCross bool
+	// flushFirst answers Overlapping from a flush overlap (flushOverlap)
+	// before any scan, for a caller that reads no crossing list.
+	flushFirst bool
 	// hint is the caller's guess at the nearest candidate pair, cur names
 	// the candidate pair being offered, and nearest the one that set best.
 	hint, cur, nearest PlanarHint

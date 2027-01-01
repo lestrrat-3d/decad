@@ -236,6 +236,12 @@ reaches the planar work limit refuses the pair here, as `ContactPair` refuses it
 and then this one. `VerifyMotion` runs both arms in that order at each pose
 (linkage-check design §5.1).
 
+Both arms first look for a flush overlap (`internal/pair/planar/planar_flush.go`): two coplanar facets, one of each
+operand, that share area and face the same way put both materials on one side of it, so the held relation is
+overlapping and no scan runs. The look reads the first 16 facets of one operand against at most 256 facets of the other;
+finding nothing proves nothing, and the scans run as usual. The band rule applies to that overlap as to any other. A
+pair found this way answers even where its full scan would pass the planar work limit.
+
 **`Verify` without clearance reporting** needs a pair partition, not a boundary-gap
 reading. Keep the same crossing and shell-containment proofs. If neither proves
 overlap, scan the exact vertex-facet and edge-edge candidates with a squared

@@ -270,9 +270,9 @@ func planarVerdict(ctx context.Context, a, b *topo.Body, clearances bool,
 	delta := proofarith.DyAdd(deltaA, deltaB)
 	var result planar.PlanarResult
 	if clearances {
-		result, err = planar.ClassifyPlanar(&sa, &sb, poll)
+		result, err = planar.ClassifyPlanarVerdict(&sa, &sb, poll)
 	} else {
-		result, err = planar.ClassifyPlanarWithin(&sa, &sb, delta, poll)
+		result, err = planar.ClassifyPlanarVerdictWithin(&sa, &sb, delta, poll)
 	}
 	if err != nil {
 		return pairkernel.Result{}, false, err
