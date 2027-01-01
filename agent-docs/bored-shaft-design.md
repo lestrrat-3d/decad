@@ -256,6 +256,14 @@ The existing gates of the class prove the true bores apart from each other and t
 mesh's held check, which compares all of a pipe's facets, the flat ends' included, runs while the mesh is built, and a mesh it
 refuses is left to the Boolean.
 
+**A coarser mesh.** The public `Body.Tessellate` of a bored pipe builds `BuildTube` again at the asked tolerance `tol`, for the
+walls and every bore, where `tol` is at least four times the chord the Booleans ask for. Without it a `tol` of 0.12 mm returns
+the Booleans' mesh, many times finer, and takes far longer to build. The mesh is audited at the call's verification level and
+states `Bound ≤ tol`. A build refused at `tol` runs once more at two thirds of it. Where that or the audit is refused, the
+call reads the Booleans' mesh. Nothing else reads the
+coarser mesh: `Verify`, later Booleans and every internal reader keep the chords of §8, and a body whose cut has been refused
+is not meshed this way.
+
 **Wall.** `Verify`'s wall reading casts a ray from each facet's centre and states only an upper bound
 (`agent-docs/mesh-wall-survey-design.md`). Near a mouth these facets are larger than a Boolean's, so it states no thinner
 wall beside a mouth's edge. No edge of the pipe's mouths is within the default draft allowance, so such an edge is no wall

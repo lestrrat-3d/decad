@@ -12,8 +12,10 @@ import (
 	"github.com/lestrrat-3d/decad/internal/crossmesh"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/tessdispatch"
 	"github.com/lestrrat-3d/decad/internal/topo"
+	"github.com/lestrrat-3d/units"
 )
 
 // directBars cuts a round bore through a round shaft's wall, joins round bars
@@ -55,7 +57,7 @@ func deferredBars(ctx context.Context, d *Document, op meshbool.OperationKind, a
 	if main.cut != nil {
 		parts = append(slices.Clone(main.cut.parts), ownNode(other))
 	}
-	out.cut = &cutShape{values: ctx, exact: true, parts: parts,
+	out.cut = &cutShape{values: ctx, exact: true, parts: parts, drilled: ref,
 		build: func(ctx context.Context) (*Body, error) {
 			if mesh, err := exactMesh(ctx, d, out, a, b, ref); err == nil || ctx.Err() != nil {
 				out.cut.direct.Store(err == nil)
@@ -166,6 +168,95 @@ func tubeMesh(ctx context.Context, p boredshaft.Drilled, parts []*topo.Body) (*c
 		return nil, err
 	}
 	return crossmesh.BuildTube(ctx, outer, inner, p.Piece, p.Hollow(), tol)
+}
+
+// coarseRatio is how many times the chord of its Booleans a tolerance has to be for Tessellate to mesh a bored pipe anew.
+const coarseRatio = 4
+
+// coarseShape is a bored pipe meshed at the chord tolerance whose bits are tol, or nil where that mesh is refused.
+type coarseShape struct {
+	tol  uint64
+	body *Body
+}
+
+// coarseMesh is the mesh of b, a bored pipe with exact faces, built at tol itself and not at the chord its Booleans ask
+// for (agent-docs/bored-shaft-design.md §8). ok is false where b is not one, where tol is under coarseRatio times that
+// chord, or where the mesh at tol is refused; the caller then reads the mesh of the cut.
+// It changes nothing any other reader sees.
+func (b *Body) coarseMesh(ctx context.Context, tol units.Value, verify Verification) (*Mesh, bool, error) {
+	s := b.cut
+	if s == nil || !s.exact || s.refused.Load() != nil {
+		return nil, false, nil
+	}
+	p, ok := ownNode(b).ReadPayload().(boredshaft.Drilled)
+	if !ok {
+		return nil, false, nil
+	}
+	want, err := sectionrecord.MagnitudeIn(tol, units.Length, units.Millimeter, "the chord tolerance")
+	if err != nil {
+		return nil, false, nil //nolint:nilerr // the ordinary path reports it
+	}
+	call := s.call(ctx)
+	chords, err := partChords(call, s.parts)
+	if err != nil || want < coarseRatio*chords[0] {
+		return nil, false, ctx.Err()
+	}
+	kept := s.coarse.Load()
+	if kept == nil || kept.tol != math.Float64bits(want) {
+		o, err := b.coarseBody(call, p, want)
+		// Where a few lines leave a facet beside a mouth turned over, a third more of them usually do not.
+		if err != nil && want*2/3 >= coarseRatio*chords[0] && ctx.Err() == nil {
+			o, err = b.coarseBody(call, p, want*2/3)
+		}
+		// No verification reaches this body, so its check runs here, under the caller's own ctx and not under one that
+		// assumes checks.
+		if err == nil {
+			err = topo.SettleHeldChecks(topo.WithVerifying(ctx), ownNode(o))
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, false, ctxErr
+		}
+		if err != nil {
+			o = nil
+		}
+		kept = &coarseShape{tol: math.Float64bits(want), body: o}
+		s.coarse.Store(kept)
+	}
+	if kept.body == nil {
+		return nil, false, nil
+	}
+	mesh, err := b.cutMesh(ctx, kept.body, tol, verify)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, false, ctxErr
+	}
+	if err != nil {
+		return nil, false, nil //nolint:nilerr // the mesh of the cut answers
+	}
+	return mesh, true, nil
+}
+
+// coarseBody meshes the bored pipe p, the record of b, with every wall and bore chorded at tol. The body is private to
+// coarseMesh and takes no identity of the document.
+func (b *Body) coarseBody(ctx context.Context, p boredshaft.Drilled, tol float64) (*Body, error) {
+	outer, inner, err := p.Models()
+	if err != nil {
+		return nil, err
+	}
+	tols := slices.Repeat([]float64{tol}, len(b.cut.parts))
+	mesh, err := crossmesh.BuildTube(ctx, outer, inner, p.Piece, p.Hollow(), tols)
+	if err != nil {
+		return nil, err
+	}
+	ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, b.cut.drilled), b.n.Doc)
+	defer release()
+	o, err := crossMeshBody(ctx, envOf(b.n.Doc, b.cut.drilled), b, mesh)
+	if err != nil {
+		return nil, err
+	}
+	o.n.Owner, o.cutOf = b, b
+	o.n.SharpWall = o.n.SharpWall || b.n.SharpWall
+	o.n.SharpOuter = o.n.SharpOuter || b.n.SharpOuter
+	return o, nil
 }
 
 // barsMesh meshes joined bars, or the common part of two. parts are the bars, the thickest first.

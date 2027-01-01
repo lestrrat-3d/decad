@@ -204,6 +204,12 @@ func (m *Mesh) Bound() units.Value {
 // before any chord is chosen, so a tol it exhausts is [ErrUnsupported] too.
 // A body this evaluator did not build at all is also [ErrUnsupported].
 //
+// A pipe with bores through its walls, as a [Cut] of a round bar leaves it, is
+// meshed at tol itself where tol is at least four times the chord tolerance the
+// cut's Booleans ask for, so the mesh is coarser and [Mesh.Bound] larger than
+// theirs, and still within tol. Finer tolerances read the Booleans' mesh
+// (agent-docs/bored-shaft-design.md §8).
+//
 // A [BodySheet] built by a surface-result prism or revolve
 // (`SurfaceResult`) meshes its walls exactly as the solid the same
 // record would have built. A prism sheet, and a partial-sweep revolve
@@ -257,6 +263,11 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 			return nil, err
 		}
 		return b.onOwnFaces(o, mesh)
+	}
+	if b != nil && b.cut != nil {
+		if mesh, ok, err := b.coarseMesh(ctx, tol, verify); err != nil || ok {
+			return mesh, err
+		}
 	}
 	mesh, err := ownMesh(ctx, b, tol, verify)
 	refusal, ok := errors.AsType[*MeshBoundError](err)

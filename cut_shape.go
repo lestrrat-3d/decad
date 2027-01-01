@@ -66,6 +66,11 @@ type cutShape struct {
 	// parts are the round prisms such a body was made from: its shaft or thickest bar first, and
 	// then each bore's tool or further bar in the order they came.
 	parts []*topo.Body
+	// drilled is the producer the cut of a bored pipe was reserved under. It is set only for such a body
+	// (agent-docs/bored-shaft-design.md §8, "A coarser mesh"), and coarse keeps the last mesh Tessellate built at its own
+	// tolerance.
+	drilled producerID
+	coarse  atomic.Pointer[coarseShape]
 	// direct reports that the built cut of such a body is the mesh of its exact faces, or the image of one under exactly
 	// the placement the body's record holds.
 	direct atomic.Bool
