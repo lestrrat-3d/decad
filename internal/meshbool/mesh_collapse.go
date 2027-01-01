@@ -949,15 +949,17 @@ func weldPinches(step func() error, tris [][3]int, links map[int]map[int][]int) 
 	return false, nil
 }
 
-// FlipCollapsed rewrites, in place, each facet of one planar face's triangulation whose three distinct corners lie on one
-// line to within flatUlps float steps of verts: it swaps the diagonal it shares with the facet across its longest edge.
-// A cap clipped in plane-local coordinates may hold such a facet, and the rounding of verts can turn it over. No vertex
-// moves and no boundary edge changes. tris must be wound alike. chart gives each vertex in the face's own plane
-// coordinates, where the swap is proven by exact orientation signs: both new facets turn strictly as the facet across
-// did, and neither old one turns against it. The two pairs then have one boundary and no facet turned back, so they
-// cover the same region of the face once each, with no gap or overlap. A facet whose longest edge no other facet
-// shares, or whose swap fails that test or would leave a facet on one line, stays.
-func FlipCollapsed(ctx context.Context, verts []r3.Vec, chart func(int) sectionrecord.Point2, tris [][3]int) error {
+// FlipCollapsed swaps, in place, the longest edge of each facet of one planar face whose corners lie on one line
+// within flatUlps float steps of verts, which rounding can turn over; no vertex or boundary edge moves. tris are wound
+// alike, chart gives plane coordinates and rot maps them exactly to verts (massmoment.PrismRotation). By exact signs the
+// new pair covers the old pair's chart region once and both stored new facets face the face's side, or the pair stays.
+func FlipCollapsed(ctx context.Context, verts []r3.Vec, chart func(int) sectionrecord.Point2, rot [3][3]*big.Rat, tris [][3]int) error {
+	axis := func(k int) proof.Xpt { return proof.XptFromRats(rot[0][k], rot[1][k], rot[2][k]) }
+	up := proof.Xcross(axis(0), axis(1)) // the side a counterclockwise chart facet faces
+	facing := func(tri [3]int) int {
+		a, b, c := proof.XptOf(verts[tri[0]]), proof.XptOf(verts[tri[1]]), proof.XptOf(verts[tri[2]])
+		return proof.XdotSign(proof.XtriangleNormal(a, b, c), up)
+	}
 	probe := &StitchedMesh{Verts: verts}
 	var across map[[2]int]int // each directed edge's facet; built at the first collapsed facet
 	side := func(tri [3]int) int {
@@ -995,7 +997,7 @@ func FlipCollapsed(ctx context.Context, verts []r3.Vec, chart func(int) sectionr
 			d := tris[n][0] + tris[n][1] + tris[n][2] - x - y
 			first, second := [3]int{b, x, d}, [3]int{y, b, d}
 			s := side(tris[n])
-			if s == 0 || side(tris[t]) == -s || side(first) != s || side(second) != s ||
+			if s == 0 || side(tris[t]) == -s || side(first) != s || side(second) != s || facing(first) != s || facing(second) != s ||
 				probe.collapsed(first, true) || probe.collapsed(second, true) {
 				continue
 			}

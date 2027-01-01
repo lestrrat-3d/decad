@@ -5,11 +5,13 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 	"unsafe"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -363,9 +365,12 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 		return nil, capErr
 	}
 	mesh.Triangles, mesh.Source = topology.Triangles, topology.Sources
-	// The replayed rectangle has no three corners on one line.
 	if !sheet && replay == nil {
-		if err := flipCollapsedCaps(ctx, mesh, topology.Points, capStart, capEnd); err != nil {
+		rot, err := massmoment.PrismRotation(pp.Frame, pp.Xform)
+		if err != nil {
+			return nil, err
+		}
+		if err := flipCollapsedCaps(ctx, mesh, topology.Points, rot, capStart, capEnd); err != nil {
 			return nil, err
 		}
 	}
@@ -549,22 +554,17 @@ func setPlanarFacetBounds(mesh *topo.Mesh, trim, axial map[*topo.Face]float64, s
 	mesh.SetPlanarRecord(tessellation.PlanarFacetRecord(mesh.Vertices, mesh.Triangles, mesh.Source, tessellation.OnPlane, trim, axial, store, section))
 }
 
-// flipCollapsedCaps swaps the diagonal beside each cap facet whose stored
-// corners lie on one line (meshbool.FlipCollapsed). Each end is read at its own
-// stored vertices, and every facet keeps its place and its source face.
-func flipCollapsedCaps(ctx context.Context, mesh *topo.Mesh, points []sectionrecord.Point2, capStart, capEnd *topo.Face) error {
-	// Each section point holds two vertices, one at each end.
-	chart := func(v int) sectionrecord.Point2 { return points[v/2] }
-	var at []int
-	var tris [][3]int
+// flipCollapsedCaps runs meshbool.FlipCollapsed over each cap; every facet keeps its place and source face.
+func flipCollapsedCaps(ctx context.Context, mesh *topo.Mesh, points []sectionrecord.Point2, rot [3][3]*big.Rat, capStart, capEnd *topo.Face) error {
+	chart := func(v int) sectionrecord.Point2 { return points[v/2] } // each point holds a vertex at either end
 	for _, end := range []*topo.Face{capStart, capEnd} {
-		at, tris = at[:0], tris[:0]
+		at, tris := []int(nil), [][3]int(nil)
 		for i, face := range mesh.Source {
 			if face == end {
 				at, tris = append(at, i), append(tris, mesh.Triangles[i])
 			}
 		}
-		if err := meshbool.FlipCollapsed(ctx, mesh.Vertices, chart, tris); err != nil {
+		if err := meshbool.FlipCollapsed(ctx, mesh.Vertices, chart, rot, tris); err != nil {
 			return err
 		}
 		for k, i := range at {

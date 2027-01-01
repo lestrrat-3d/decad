@@ -18,6 +18,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 
@@ -164,8 +165,12 @@ func Tessellate(ctx context.Context, body *topo.Body, sp Payload, chord float64,
 		if err != nil {
 			return err
 		}
+		rot, err := massmoment.PrismRotation(base.Frame, base.Xform)
+		if err != nil {
+			return err
+		}
 		if err := meshbool.FlipCollapsed(ctx, mesh.Vertices,
-			func(v int) sectionrecord.Point2 { return section[v] }, patch.Triangles); err != nil {
+			func(v int) sectionrecord.Point2 { return section[v] }, rot, patch.Triangles); err != nil {
 			return err
 		}
 		for _, tri := range patch.Triangles {

@@ -294,7 +294,11 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 		for i, v := range meshIdx {
 			held[i] = mesh.Vertices[v]
 		}
-		if err := meshbool.FlipCollapsed(ctx, held, func(i int) sectionrecord.Point2 { return pts[i] }, tris); err != nil {
+		rot, err := massmoment.PrismRotation(bp.Faces[fi].Frame, bp.Xform)
+		if err != nil {
+			return nil, err
+		}
+		if err := meshbool.FlipCollapsed(ctx, held, func(i int) sectionrecord.Point2 { return pts[i] }, rot, tris); err != nil {
 			return nil, err
 		}
 		for _, tri := range tris {
