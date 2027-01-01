@@ -242,6 +242,10 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		a, b = left, right
 		body, ok, err = boredBoss(ctx, env, a, b, hooks)
 	}
+	if err == nil && !ok && op == meshbool.OpUnion {
+		a, b = left, right
+		body, ok, err = holedUnion(ctx, env, a, b, hooks)
+	}
 	if err != nil || !ok || body == nil {
 		return body, ok, err
 	}
@@ -254,6 +258,22 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	if err := prismboolean.RememberSources(ctx, op, body, []*topo.Body{a, b}); err != nil {
 		return nil, false, err
 	}
+	return body, true, nil
+}
+
+// holedUnion joins two prisms of one sweep interval where a hole's wall crosses
+// the other operand's outline (prism-boolean-design Part K §5.3). It runs after
+// every other route, and keeps the mesh Boolean's result for the operations that
+// cannot read the record, so Ordinary leaves the pair to the mesh path.
+func holedUnion(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || hooks.MatchingFaces || hooks.Partial == nil {
+		return nil, false, nil
+	}
+	body, ok, err := prismboolean.UnionHoledPair(ctx, env, a, b)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	*hooks.Partial = true
 	return body, true, nil
 }
 

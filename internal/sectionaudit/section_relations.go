@@ -163,6 +163,7 @@ func Nesting(budget *proofbound.WorkBudget, segs []Entry, nLoops int) error {
 	// cannot decide the earlier ones, as where a start lies on another
 	// loop's carrier circle and every ray from it is ambiguous.
 	cands := make([][][2]float64, nLoops)
+	mids := make([][][2]float64, nLoops)
 	for _, s := range segs {
 		if err := survey2d.WallBudgetStep(budget); err != nil {
 			return err
@@ -171,6 +172,15 @@ func Nesting(budget *proofbound.WorkBudget, segs []Entry, nLoops int) error {
 			bounds[s.loop] = append(bounds[s.loop], e)
 		}
 		cands[s.loop] = append(cands[s.loop], [2]float64{s.w.StartU, s.w.StartV})
+		if pt, ok := midpoint(s.w); ok {
+			mids[s.loop] = append(mids[s.loop], pt)
+		}
+	}
+	// A piece's midpoint is read after every walk start: where each vertex of a
+	// loop lies on another loop's carrier, as where two holes are cut from one
+	// bore, a midpoint may still stand clear of it.
+	for l := range cands {
+		cands[l] = append(cands[l], mids[l]...)
 	}
 	pts := make([][2]float64, nLoops)
 	hasPt := make([]bool, nLoops)
@@ -276,6 +286,19 @@ func Nesting(budget *proofbound.WorkBudget, segs []Entry, nLoops int) error {
 // survey2d.WalkElem under this file's own name; the conversion lives in one place so a
 // new walk kind is decided once (internal/verifyrun/survey.go).
 func elemOf(w survey2d.SegmentWalk) (survey2d.SurveyElem, bool) { return survey2d.WalkElem(w) }
+
+// midpoint returns the point halfway along a line or arc walk. Any other walk
+// has none.
+func midpoint(w survey2d.SegmentWalk) ([2]float64, bool) {
+	switch {
+	case w.Kind == survey2d.WalkLine:
+		return [2]float64{w.StartU/2 + w.EndU/2, w.StartV/2 + w.EndV/2}, true
+	case w.Kind == survey2d.WalkCircular && !w.Closed:
+		sin, cos := math.Sincos(w.Th0/2 + w.Th1/2)
+		return [2]float64{w.CU + w.Radius*cos, w.CV + w.Radius*sin}, true
+	}
+	return [2]float64{}, false
+}
 
 // loopContains is the named boundary-scan phase used by cancellation probes.
 func loopContains(budget *proofbound.WorkBudget, boundary []survey2d.SurveyElem, px, py, tol float64) (inside, decided bool, err error) {
