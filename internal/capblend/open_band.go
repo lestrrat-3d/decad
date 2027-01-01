@@ -207,7 +207,11 @@ func (s openStrip) build(env topo.Env, body *topo.Body, pl prismrecord.Payload, 
 	}
 	for _, ce := range coedges {
 		ce.Edge.Faces = append(ce.Edge.Faces, face)
-		ce.Edge.Convex = true
+		// The two contour edges keep the walked sense they came with (root topology.go's Edge.IsConvex): a
+		// hole's rim stays concave.
+		if ce.Edge != s.side && ce.Edge != s.cap {
+			ce.Edge.Convex = true
+		}
 	}
 	built := capband.PatchBuilt{SideDir: directrixFromEdge(s.side, s.side.Start, s.side.End)}
 	if s.cap != nil {

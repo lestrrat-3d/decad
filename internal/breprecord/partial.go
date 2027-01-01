@@ -270,7 +270,7 @@ func attachPartialFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.B
 			if err := newPatch(surf, loop, pole, piece); err != nil {
 				return nil, bandMass{}, err
 			}
-			sideE.Convex = convex
+			markRootContour(convex, sideE)
 			p++
 			continue
 		}
@@ -293,7 +293,7 @@ func attachPartialFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.B
 			if err := newPatch(surf, loop, capE.Start, piece); err != nil {
 				return nil, bandMass{}, err
 			}
-			capE.Convex, sideE.Convex = convex, convex
+			markRootContour(convex, capE, sideE)
 			p++
 			continue
 		}
@@ -315,7 +315,7 @@ func attachPartialFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.B
 		if err := newPatch(surf, loop, capE.Start, piece); err != nil {
 			return nil, bandMass{}, err
 		}
-		capE.Convex, sideE.Convex = convex, convex
+		markRootContour(convex, capE, sideE)
 		p++
 		if !b.Selected[next] || fr.Loop.Corners[next] != filletband.Reflex {
 			continue

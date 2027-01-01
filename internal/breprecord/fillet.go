@@ -316,7 +316,7 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 			return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d's cap contour is no one whole circle`, decaderr.ErrUnsupported, bi)
 		}
 		side, capE := sideCo[0].Edge, capCo[0].Edge
-		side.Convex, capE.Convex = convex, convex
+		markRootContour(convex, side, capE)
 		if err := newPatch(walkSurface(0), []*topo.Loop{
 			topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{{Edge: side, Forward: true}}}),
 			topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{{Edge: capE, Forward: false}}}),
@@ -402,7 +402,7 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 				if arc == nil {
 					return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d's LF6 corner %d has no connector arc`, decaderr.ErrUnsupported, bi, k)
 				}
-				arc.Convex = convex
+				markRootContour(convex, arc)
 				// The connector arc runs from the previous walk's offset foot
 				// PA to this walk's PB, so the trailing meridian stands on the
 				// previous walk's wall and takes that walk's axis.
@@ -488,7 +488,7 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 					sideStart(i) != lead[i].End || sideEnd(i) != trail[next].End {
 					return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d's sphere patch %d does not close`, decaderr.ErrUnsupported, bi, i)
 				}
-				sideCo[i].Edge.Convex = convex
+				markRootContour(convex, sideCo[i].Edge)
 				if err := newPatch(walkSurface(i), []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
 					sideCo[i],
 					{Edge: trail[next], Forward: false},
@@ -503,7 +503,7 @@ func attachFilletBand(ctx context.Context, alloc topo.Alloc, body *topo.Body, re
 				sideStart(i) != lead[i].End || sideEnd(i) != trail[next].End {
 				return nil, bandMass{}, fmt.Errorf(`%w: fillet band %d's walk %d does not close on its contour and side vertices`, decaderr.ErrUnsupported, bi, i)
 			}
-			wall.Convex, sideCo[i].Edge.Convex = convex, convex
+			markRootContour(convex, wall, sideCo[i].Edge)
 			if err := newPatch(walkSurface(i), []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
 				sideCo[i],
 				{Edge: trail[next], Forward: false},
