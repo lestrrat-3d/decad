@@ -326,13 +326,13 @@ func chamfer(ctx context.Context, b *Body, sel EdgeSelector, d units.Value, o ch
 	// A rim takes an equal setback whose conversion to millimetres is exact.
 	var corner revolveinset.CornerBlend
 	if o.asym == nil && dDelta == 0 && !o.tangentChain {
-		corner = func(loop sectionrecord.LoopRecord, walks []survey2d.SideWalk, ci int) (*offset2d.Blend, float64, bool) {
+		corner = func(loop sectionrecord.LoopRecord, walks []survey2d.SideWalk, ci int, off float64) (*offset2d.Blend, float64, bool) {
 			// A corner that takes no blend of this size is an admission miss; the ordinary route says why.
 			blend, err := offset2d.Chamfer(walks, ci, dmm, dmm, sectionaudit.Tolerance)
 			if err != nil {
 				return nil, 0, false
 			}
-			charge, ok := brepmodify.LineCornerCharge(loop, walks, ci, blend, dmm)
+			charge, ok := brepmodify.CornerCharge(loop, walks, ci, blend, dmm, off)
 			return blend, charge, ok
 		}
 	}

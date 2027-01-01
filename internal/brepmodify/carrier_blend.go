@@ -88,7 +88,8 @@ type cbCorner struct {
 	arrive, leave survey2d.SideWalk
 	a, b          cbCarrier
 	deltaJ, aJ    float64
-	convention    bool // an exact-carrier fillet corner or all-zero chamfer corner (§7.3)
+	cornerOff     float64 // a walked corner's distance from the exact one, beyond its walk's own bound
+	convention    bool    // an exact-carrier fillet corner or all-zero chamfer corner (§7.3)
 	dfA, dfB      float64
 	connEps       float64
 }

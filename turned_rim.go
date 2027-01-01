@@ -1,11 +1,13 @@
 package decad
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
+	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -57,12 +59,15 @@ func blendTurnedRim(ctx context.Context, kind OperationKind, b *Body, q *EdgeQue
 			return nil, nil //nolint:nilnil // the caller takes the ordinary route
 		}
 	}
-	n, ok, err := record.RimBlended(evalCtx, env, rim, name, len(upright), corner)
+	n, arced, ok, err := record.RimBlended(evalCtx, env, rim, name, len(upright), corner)
 	if err != nil || !ok {
 		return nil, err
 	}
 	out := bodyHandle(n)
 	out.keepOwnMesh(evalCtx, ref)
+	if arced {
+		out.preferMeshBlend(b, q, blend, ref)
+	}
 	return commitModifyResult(ctx, kind, b, out)
 }
 
@@ -98,6 +103,45 @@ func (b *Body) keepOwnMesh(ctx context.Context, ref producerID) {
 		floor: func(context.Context) (float64, error) { return 0, nil }}
 }
 
+// preferMeshBlend makes the second shape of b, a record of an arc-walled rim blend of from, the same blend on from's
+// mesh. So a later operation that reads a mesh reads the one it would read without the record, whose checks and facet
+// counts it is known to pass. Where that blend is refused, as after a turn that leaves no mesh edge to read, the record's
+// own mesh stands. It is in root because the second shape is a field of Body.
+func (b *Body) preferMeshBlend(from *Body, q *EdgeQuery, blend blendFunc, ref producerID) {
+	own := b.cut.build
+	onMesh := func(ctx context.Context) (*Body, error) {
+		mesh, err := from.operandIn(ctx)
+		if err != nil || mesh == from {
+			return nil, cmp.Or(err, ErrUnsupported)
+		}
+		ctx = topo.WithTransientIDs(topo.WithProducer(ctx, ref), b.n.Doc)
+		// The query names edges of from, so it is read there and mapped to the mesh. A recipe commits nothing.
+		edges, err := selectEdgesOnShape(q, mesh, true)
+		if err != nil {
+			return nil, err
+		}
+		next, err := blend(ctx, mesh, blendPick{edges: pickedEdges{EdgeSelector: q, edges: edges}}, true)
+		if err != nil {
+			return nil, err
+		}
+		if next.committed != nil || next.Span > 1 || next.Body.Origin != b.n.Origin {
+			return nil, ErrUnsupported
+		}
+		if err := boolupstream.AttachBlended(ctx, next.Body, bodyNode(mesh)); err != nil {
+			return nil, err
+		}
+		return bodyHandle(next.Body), nil
+	}
+	b.cut.ballRim = true
+	b.cut.build = func(ctx context.Context) (*Body, error) {
+		out, err := onMesh(ctx)
+		if err == nil || ctx.Err() != nil {
+			return out, err
+		}
+		return own(ctx)
+	}
+}
+
 // blendRimThenMesh blends the rims in the record p and then rest, straight edges that the record does not take, on the
 // mesh of that record. The rims stay exact faces of the mesh's record.
 func blendRimThenMesh(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery, p revolveinset.Payload,
@@ -108,8 +152,9 @@ func blendRimThenMesh(ctx context.Context, kind OperationKind, b *Body, q *EdgeQ
 		return nil, err
 	}
 	ref := d.producerAt(ctx)
-	n, ok, err := p.RimBlended(evalCtx, envOf(documentNode(d), ref), rim, name, len(rest), corner)
-	if err != nil || !ok {
+	n, arced, ok, err := p.RimBlended(evalCtx, envOf(documentNode(d), ref), rim, name, len(rest), corner)
+	// An arc-walled rim with edges the record does not take is left to the ordinary route, whose mesh takes them all.
+	if err != nil || !ok || arced {
 		return nil, err
 	}
 	// No commit publishes this record, so it takes b's checks here.

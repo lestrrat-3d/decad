@@ -22,8 +22,9 @@ import (
 )
 
 // CornerBlend is the fillet or chamfer of the corner where walks[ci] of loop begins, and a bound on how far its feet and
-// connector lie from the exact blend. ok is false where the corner takes no such blend or no bound is proven.
-type CornerBlend func(loop sectionrecord.LoopRecord, walks []survey2d.SideWalk, ci int) (*offset2d.Blend, float64, bool)
+// connector lie from the exact blend. loop holds the exact lines and circles of the corner, and off bounds how far the
+// walked corner lies from the exact one. ok is false where the corner takes no such blend or no bound is proven.
+type CornerBlend func(loop sectionrecord.LoopRecord, walks []survey2d.SideWalk, ci int, off float64) (*offset2d.Blend, float64, bool)
 
 // rimCorner is a corner at an opening disc or the start of an interior wall.
 type rimCorner struct {
@@ -33,22 +34,24 @@ type rimCorner struct {
 
 // RimBlended returns p after blending the selected full circles of its turned holes. Each blend rewrites a meridian
 // corner, then admits the hole again. The blend of edges[i] is named kind(first+i). ok is false where the result is
-// not proven to be a record.
-func (p Payload) RimBlended(ctx context.Context, env topo.Env, edges []*topo.Edge, kind string, first int, corner CornerBlend) (*topo.Body, bool, error) {
+// not proven to be a record. arced reports that a blended wall is an arc, as a ball's pocket has.
+func (p Payload) RimBlended(ctx context.Context, env topo.Env, edges []*topo.Edge, kind string, first int,
+	corner CornerBlend) (out *topo.Body, arced, ok bool, err error) {
 	if p.Host != nil || len(edges) == 0 {
-		return nil, false, nil
+		return nil, false, false, nil
 	}
 	_, holes, err := p.Bodies(ctx, env)
 	if err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	var corners []rimCorner
 	for i, e := range edges {
 		at, ok := p.rimOf(holes, e)
 		if !ok {
-			return nil, false, nil
+			return nil, false, false, nil
 		}
 		at.ordinal = first + i
+		arced = arced || !at.junction && arcWalled(p.Voids[at.part].Turned.Profile.Outer.Segments, at.segment)
 		corners = append(corners, at)
 	}
 	// Read later segments first so an insertion does not move a corner still to be read.
@@ -68,13 +71,13 @@ func (p Payload) RimBlended(ctx context.Context, env topo.Env, edges []*topo.Edg
 		}
 		tool, move, ok, err := p.rimTool(ctx, env, p.Voids[part].Turned, holes[part].Body, corners[:n], kind, corner)
 		if err != nil || !ok {
-			return nil, false, err
+			return nil, false, false, err
 		}
 		rest := next.Inset
 		rest.Voids = slices.Delete(slices.Clone(next.Voids), part, part+1)
 		in, ok, err := rest.AddChargedVoid(ctx, tool, p.origins, move)
 		if err != nil || !ok {
-			return nil, false, err
+			return nil, false, false, err
 		}
 		last := in.Voids[len(in.Voids)-1]
 		unnamed(&last.Turned, env.Ref)
@@ -83,7 +86,8 @@ func (p Payload) RimBlended(ctx context.Context, env topo.Env, edges []*topo.Edg
 		next.Inset = in
 		corners = corners[n:]
 	}
-	return next.built(ctx, env, true, nil)
+	out, ok, err = next.built(ctx, env, true, nil)
+	return out, arced, ok, err
 }
 
 // rimOf finds the meridian corner that gives e its full circle.
@@ -128,7 +132,9 @@ func (p Payload) rimTool(ctx context.Context, env topo.Env, rp revolveplan.Paylo
 			})
 		}
 	}
-	move := 0.0
+	// carried is the trim error of a record whose arc-walled corner is rewritten. The rewrite states that meridian from its
+	// exact lines and circle, so the tool is built as exact and the error joins the charge.
+	move, carried := 0.0, 0.0
 	for _, at := range corners {
 		var rewritten []sectionrecord.CurveSegment
 		var wall int
@@ -137,6 +143,9 @@ func (p Payload) rimTool(ctx context.Context, env topo.Env, rp revolveplan.Paylo
 		var err error
 		if at.junction {
 			rewritten, wall, charge, ok, err = rewriteJunction(ctx, rp, segs, at.segment, p.Voids[at.part].Discs, move, corner)
+		} else if arcWalled(segs, at.segment) {
+			rewritten, wall, charge, ok, err = rimRewriteArc(ctx, rp, segs, at.segment, corner)
+			carried = rp.SectionDelta
 		} else {
 			rewritten, wall, charge, ok, err = rimRewrite(ctx, rp, segs, at.segment, corner)
 		}
@@ -149,6 +158,10 @@ func (p Payload) rimTool(ctx context.Context, env topo.Env, rp revolveplan.Paylo
 	}
 	rp.Profile = momentinput.Profile{Outer: sectionrecord.LoopRecord{Segments: segs}}
 	rp.SourceSideOrigins, rp.Carriers = [][][]provenance.Ref{names}, nil
+	if carried != 0 {
+		move = proofbound.AbsSumUpper(move, carried)
+		rp.SectionDelta, rp.SectionCutsOnly = 0, false
+	}
 	tool, err := revolveplan.Build(ctx, env, rp, freeform.NewFreeformWork())
 	if err != nil {
 		return nil, 0, false, err
@@ -226,7 +239,7 @@ func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecor
 	if ci < 0 {
 		return nil, 0, 0, false, nil
 	}
-	b, charge, ok := corner(sectionrecord.LoopRecord{Segments: loop}, loops[0].Walks, ci)
+	b, charge, ok := corner(sectionrecord.LoopRecord{Segments: loop}, loops[0].Walks, ci, 0)
 	if !ok {
 		return nil, 0, 0, false, nil
 	}
@@ -238,34 +251,32 @@ func rimRewrite(ctx context.Context, rp revolveplan.Payload, segs []sectionrecor
 	if !(cut+charge < length) {
 		return nil, 0, 0, false, nil
 	}
-	joint := b.Connector
+	// The hole's loop walks the blend against the material's.
+	joint, ok := reversed(b.Connector)
+	if !ok {
+		return nil, 0, 0, false, nil
+	}
 	if before {
-		// The hole's loop walks the blend against the material's.
-		switch s := joint.(type) {
-		case sectionrecord.LineSeg:
-			joint = whole(s.End, s.Start)
-		case sectionrecord.ArcSeg:
-			s.TStart, s.TEnd = s.TEnd, s.TStart
-			joint = s
-		default:
-			return nil, 0, 0, false, nil
-		}
 		rewritten := slices.Clone(segs)
 		rewritten[at], rewritten[disc] = whole(other, onWall), whole(onFlat, axis)
 		return slices.Insert(rewritten, disc, joint), disc, charge, true, nil
 	}
-	switch s := joint.(type) {
-	case sectionrecord.LineSeg:
-		joint = whole(s.End, s.Start)
-	case sectionrecord.ArcSeg:
-		s.TStart, s.TEnd = s.TEnd, s.TStart
-		joint = s
-	default:
-		return nil, 0, 0, false, nil
-	}
 	rewritten := slices.Clone(segs)
 	rewritten[disc], rewritten[at] = whole(axis, onFlat), whole(onWall, other)
 	return slices.Insert(rewritten, disc+1, joint), disc + 1, charge, true, nil
+}
+
+// reversed is a blend's connector walked the other way. ok is false for a connector that is no line or arc.
+func reversed(joint sectionrecord.CurveSegment) (sectionrecord.CurveSegment, bool) {
+	switch s := joint.(type) {
+	case sectionrecord.LineSeg:
+		return sectionrecord.LineSeg{Start: s.End, End: s.Start, TEnd: 1}, true
+	case sectionrecord.ArcSeg:
+		s.TStart, s.TEnd = s.TEnd, s.TStart
+		return s, true
+	default:
+		return nil, false
+	}
 }
 
 // rimAxisOffset is the distance to the axis times the length of its direction.

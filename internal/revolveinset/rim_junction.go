@@ -86,7 +86,7 @@ func rewriteJunction(ctx context.Context, rp revolveplan.Payload, segs []section
 	if ci < 0 {
 		return nil, 0, 0, false, nil
 	}
-	blend, charge, ok := corner(loop, loops[0].Walks, ci)
+	blend, charge, ok := corner(loop, loops[0].Walks, ci, 0)
 	if !ok {
 		return nil, 0, 0, false, nil
 	}

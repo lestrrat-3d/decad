@@ -2018,7 +2018,7 @@ edge, a blend that reaches a hole and one that the prism refuses take the ordina
 **A countersink's rim** (`blendTurnedRim`, `Payload.RimBlended`). The circle in which a turned hole opens a flat face is
 blended in the hole's meridian: the corner where the disc meets the wall is rewritten on the material's side, so the
 loop gains a chord or an arc and the hole takes more. Both walls must be whole lines and the blend must end inside the
-hole's wall. `Inset.AddVoid` then admits the new tool, so a blend that reaches the face's outline, another hole or a
+hole's wall (a wall that is an arc has its own rule below). `Inset.AddVoid` then admits the new tool, so a blend that reaches the face's outline, another hole or a
 corner blend is no record. A blend's feet and connector are floats, so the rewrite proves how far they lie from the
 exact blend with the prism blend's own rounding proof (`brepmodify.LineCornerCharge`), and the part keeps that as its
 meridian's section displacement, as a rounded cap's part does (`Inset.AddChargedVoid`), which clears the outline again
@@ -2028,6 +2028,18 @@ rim's arc is tangent to the flat face: it ends exactly over its centre, at the d
 `chamfer(i)`, and it takes an equal setback or radius whose conversion to millimetres is exact. Upright edges of the
 same selection are blended first, as two calls do. Other straight edges of the same selection are blended after the
 rims, on the mesh of that record (`blendRimThenMesh`).
+
+**A ball pocket's rim** (`rimRewriteArc`). The wall here is an arc about a point of the axis, from the axis to the rim,
+as the pocket a ball cuts in the top of a box has. The supported meridian is the disc, that arc and one axis line, with the
+axis exactly along the section's `V` and the disc beginning at the rim. The corner is where the disc's line meets the arc's
+circle. Its height across the axis is a square root, so `SqrtFixed` bounds it, the rim is the nearest float, and that bound
+enters the corner charge with the blend's feet (`brepmodify.CornerCharge`). The loop that gains the chord or arc states the
+wall from the arc's own end on the axis, which gives the radius exactly, and the axis line whole. The tool is then built
+exact and the error of the cut's own trim joins the charge, because the routes for a common axis take an exact meridian.
+
+The mirrored order, as a pocket in the bottom face has, is no record: its blend arc would state its radius from the rounded
+end on the wall, so the flat face could not be proven tangent to it. A dome, and an arc-walled rim selected together with
+edges that the record does not take, are no record either. Each keeps the mesh blend.
 
 **Interior rim.** The same operation may blend the full circle shared by two adjacent whole straight walls
 of a turned void. The corner is proven from both wall roles and the shared edge in the meridian's own body.
@@ -2041,7 +2053,10 @@ keep their origins, and the connector becomes the new blend face.
 
 **Two shapes.** The body keeps the ordinary Boolean result as its second shape (`agent-docs/thread-surface-design.md` §2),
 built when an operation first reads it. A record with a blended rim takes its own mesh, face for face, as that shape
-(`keepOwnMesh`), since no Boolean states the blend. `Cut`, `Union`, `Hole` and the profile cuts first try the record itself
+(`keepOwnMesh`), since no Boolean states the blend. A ball pocket's record takes the same blend on the original body's
+mesh as that shape instead (`preferMeshBlend`), and its own mesh only where that blend is refused, so later operations
+read what they would read without the record. `LocatePoint` reads that shape for a point the record leaves open, also
+where the record cannot mesh the ball at the tolerance asked for. The first call that reads a mesh pays its build. `Cut`, `Union`, `Hole` and the profile cuts first try the record itself
 (`extendRecord`), so a row of holes never builds that shape. The record keeps the body of each hole and boss, which the next
 operation copies, so it builds its own part alone. A placement builds them all anew. `Fillet` and `Chamfer` try the record
 too (`blendTurned`). Every other operation reads the second shape and does what it does without the record. A build under

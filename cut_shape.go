@@ -58,6 +58,9 @@ type cutShape struct {
 	slanted bool
 	// threads is what the own mesh was built from, or nil for an image. A further thread builds it anew with one more wall.
 	threads *threadpart.Request
+	// ballRim marks the second shape of a ball pocket's blended rim. The record's point reader meshes the ball, so
+	// LocatePoint reads this shape for a point the record leaves open.
+	ballRim bool
 	// exact marks a body whose own shape is exact faces with no mesh of its own (bore_direct.go). A reader that needs
 	// a mesh, a check or a placement of such a body builds the cut and reads that.
 	exact bool
