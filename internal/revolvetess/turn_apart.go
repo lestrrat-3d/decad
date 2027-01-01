@@ -35,7 +35,8 @@ func (g turnGaps) apart(samples [][]revolvemesh.RevMeridian, nPhi int, delta flo
 }
 
 // measureTurn reads the gaps of a section. It needs equal angular steps: a full turn recorded as one exact turn, or one
-// with no recorded angle, whose steps are exact fractions of a turn, or a solid sweep of at most half a turn.
+// with no recorded angle, whose steps are exact fractions of a turn, or a solid sweep of at most half a turn. Under a
+// carried budget (proofbound.WithWork) a partial turn reads nothing: the pair search there keeps the whole budget.
 func measureTurn(ctx context.Context, rp revolvePayload, samples [][]revolvemesh.RevMeridian, nPhi int) (turnGaps, error) {
 	if !(math.Abs(rp.Ax.DU*rp.Ax.DU+rp.Ax.DV*rp.Ax.DV-1) <= axisUnitTol) {
 		return turnGaps{}, nil
@@ -48,7 +49,7 @@ func measureTurn(ctx context.Context, rp revolvePayload, samples [][]revolvemesh
 		}
 	} else {
 		sweep = rp.Phi1 - rp.Phi0
-		if rp.SurfaceResult || !revolvemesh.PartTurnEligible(samples, nPhi, sweep) {
+		if rp.SurfaceResult || proofbound.CarriedWork(ctx) != nil || !revolvemesh.PartTurnEligible(samples, nPhi, sweep) {
 			return turnGaps{}, nil
 		}
 	}
@@ -76,8 +77,8 @@ func measureTurn(ctx context.Context, rp revolvePayload, samples [][]revolvemesh
 	}
 	g := turnGaps{within: within, across: across, sweep: sweep}
 	if sweep != 0 && within > 0 && across > 0 {
-		// The caps are these triangles (revolvemesh.EmitCapTriangles). No caller's budget pays for reading them again.
-		tris, err := triangulation.Triangulate(proofbound.WithWork(ctx, nil), pts, loops)
+		// The caps are these triangles (revolvemesh.EmitCapTriangles).
+		tris, err := triangulation.Triangulate(ctx, pts, loops)
 		if err != nil {
 			return turnGaps{}, ctx.Err()
 		}

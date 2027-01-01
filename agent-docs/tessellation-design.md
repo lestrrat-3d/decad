@@ -709,7 +709,8 @@ the section once each. The proof then needs a path of at most `reach * d` betwee
   them apart: no ring's height exceeds its radius times the sine of one step, and the sweep is at most half a turn.
 
 The rate condition reads the least of the ring heights and the cap heights. A sweep past half a turn, a sheet, and a
-section that meets the axis take the pair search. The proof is read wherever the full turn's is, so a mesh it covers is
+section that meets the axis take the pair search. So does a partial turn built under a carried work budget
+(`proofbound.WithWork`), which the section reading would spend. The proof is read wherever the full turn's is, so a mesh it covers is
 also admitted where the pair search would refuse it, at its work ceiling or under a loose allowance.
 
 **A direct read** is a mesh asked for by `Body.Tessellate`, outside every modeling operation
