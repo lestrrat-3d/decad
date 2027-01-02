@@ -45,17 +45,21 @@ func (t *Tree) spans(budget *proofbound.WorkBudget, p, m r3.Vec, skip int, d, al
 	if err != nil {
 		return false, err
 	}
-	found := false
+	// No first touch is solved with a triangle through p itself, which the ball at p cuts where p is on a sharp edge, so
+	// the ball found is read against every triangle once more.
+	found, cut := false, false
 	center = p.Add(m.Scale(radius))
 	err = t.within(budget, p, m, &radius, slack, func(i int) bool {
 		if i != skip {
 			a, b, c := t.corners(i)
 			to := closestOn(center, a, b, c).Sub(center)
-			found = to.Len() <= radius+slack && math.Atan2(to.Cross(m).Len(), to.Dot(m)) <= allowance+contactSlack
+			length := to.Len()
+			cut = length < radius-slack
+			found = found || length <= radius+slack && math.Atan2(to.Cross(m).Len(), to.Dot(m)) <= allowance+contactSlack
 		}
-		return found
+		return cut
 	})
-	return found, err
+	return found && !cut, err
 }
 
 func (t *Tree) corners(i int) (r3.Vec, r3.Vec, r3.Vec) {

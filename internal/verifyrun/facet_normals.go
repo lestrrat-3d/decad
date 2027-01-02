@@ -59,6 +59,15 @@ func facetNormals(verts []r3.Vec, tris [][3]int, face func(int) *topo.Face, boun
 	}
 }
 
+// costlyNormals answers meshthick.Pairs.Costly: a face of a revolve proves its normal against the surface its record
+// denotes, which costs far more than a ball does.
+func costlyNormals(face func(int) *topo.Face) func(int) bool {
+	return func(i int) bool {
+		f := face(i)
+		return f != nil && f.Denoted != nil
+	}
+}
+
 // skinny is the most a facet's rounded normal may be off, in radians, for the facet to give one.
 const skinny = 1e-6
 
