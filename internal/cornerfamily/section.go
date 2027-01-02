@@ -114,6 +114,17 @@ func (f *Family) TangentSlack(t IV) (float64, error) {
 
 // startAngle is arc walk w's start angle at t = 0; a whole circle starts at 0.
 func (cl *Loop) startAngle(w *Walk) (IV, error) {
+	if w.start.Lo != nil {
+		return w.start, nil
+	}
+	v, err := cl.readStartAngle(w)
+	if err == nil {
+		w.start = v
+	}
+	return v, err
+}
+
+func (cl *Loop) readStartAngle(w *Walk) (IV, error) {
 	if w.From < 0 {
 		return Q(0, 1), nil
 	}
