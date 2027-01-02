@@ -12,7 +12,7 @@
 # refuses a weight of zero. Rebalance only from measured costs.
 #
 # Shard totals at the last measurement:
-#   shard 0:  252.08s over 239 tests
+#   shard 0:  252.09s over 240 tests
 #   shard 1:  483.34s over 233 tests
 #   shard 2:  537.19s over 234 tests
 #   shard 3:  355.85s over 234 tests
@@ -4813,3 +4813,4 @@
 0	0.01	TestRb63a9d0e57c1f284
 0	0.01	TestR2d9c7a1f4e083b56
 0	0.01	TestR1c7e4a9b30f25d68
+0	0.01	TestR6b0d2f8e4a91c3d7
