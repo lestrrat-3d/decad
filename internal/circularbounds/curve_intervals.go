@@ -474,69 +474,11 @@ func circularEndpointInterval(seg CurveSegment, rt *big.Rat) (proofbound.RatInte
 // not positive denotes no offset circle and answers ok == false. A zero offset
 // keeps circularEndpointInterval's collapsed-radius reading unchanged.
 func circularOffsetEndpointInterval(seg CurveSegment, rt, radiusOffset *big.Rat, memo *proofbound.TurnTrigMemo) (proofbound.RatInterval, proofbound.RatInterval, bool) {
-	switch seg := seg.(type) {
-	case CircleSeg:
-		radius, err := seg.Radius.In(units.Millimeter)
-		if err != nil {
-			return proofbound.RatInterval{}, proofbound.RatInterval{}, false
-		}
-		r := proofarith.FloatRat(radius)
-		cu, cv := proofarith.FloatRat(seg.Center.U), proofarith.FloatRat(seg.Center.V)
-		if r == nil || cu == nil || cv == nil {
-			return proofbound.RatInterval{}, proofbound.RatInterval{}, false
-		}
-		r.Add(r, radiusOffset)
-		if r.Sign() == 0 {
-			return proofbound.PointInterval(cu), proofbound.PointInterval(cv), true
-		}
-		if radiusOffset.Sign() != 0 && r.Sign() <= 0 {
-			return proofbound.RatInterval{}, proofbound.RatInterval{}, false
-		}
-		sin, cos := quarterTurnSinCosWithMemo(rt, memo)
-		return proofbound.IntervalAdd(proofbound.PointInterval(cu), proofbound.IntervalScale(cos, r)),
-			proofbound.IntervalAdd(proofbound.PointInterval(cv), proofbound.IntervalScale(sin, r)), true
-	case ArcSeg:
-		cu, cv := proofarith.FloatRat(seg.Center.U), proofarith.FloatRat(seg.Center.V)
-		if cu == nil || cv == nil {
-			return proofbound.RatInterval{}, proofbound.RatInterval{}, false
-		}
-		dx0 := exactCoordinateDelta(seg.Start.U, seg.Center.U)
-		dy0 := exactCoordinateDelta(seg.Start.V, seg.Center.V)
-		dx1 := exactCoordinateDelta(seg.End.U, seg.Center.U)
-		dy1 := exactCoordinateDelta(seg.End.V, seg.Center.V)
-		r2 := new(big.Rat).Add(new(big.Rat).Mul(dx0, dx0), new(big.Rat).Mul(dy0, dy0))
-		if radiusOffset.Sign() < 0 && r2.Cmp(new(big.Rat).Mul(radiusOffset, radiusOffset)) == 0 {
-			return proofbound.PointInterval(cu), proofbound.PointInterval(cv), true
-		}
-		rLo, rHi := proofarith.FloatRat(proofbound.RatSqrtDown(r2)), proofarith.FloatRat(proofbound.RatSqrtUp(r2))
-		if rLo == nil || rHi == nil {
-			return proofbound.RatInterval{}, proofbound.RatInterval{}, false
-		}
-		rLo.Add(rLo, radiusOffset)
-		rHi.Add(rHi, radiusOffset)
-		if radiusOffset.Sign() != 0 && rLo.Sign() <= 0 {
-			return proofbound.RatInterval{}, proofbound.RatInterval{}, false
-		}
-		heldDY0 := seg.Start.V - seg.Center.V
-		heldDY1 := seg.End.V - seg.Center.V
-		a0 := proofbound.Atan2Interval(dy0, dx0, heldDY0 == 0 && math.Signbit(heldDY0))
-		a1 := proofbound.Atan2Interval(dy1, dx1, heldDY1 == 0 && math.Signbit(heldDY1))
-		sweep := proofbound.IntervalSub(a1, a0)
-		heldA0 := math.Atan2(heldDY0, seg.Start.U-seg.Center.U)
-		heldA1 := math.Atan2(heldDY1, seg.End.U-seg.Center.U)
-		if heldA1-heldA0 <= 0 {
-			sweep = proofbound.IntervalAdd(sweep, proofbound.TwoPiInterval())
-		}
-		sin, cos, ok := proofbound.RadSinCosSpan(proofbound.IntervalAdd(a0, proofbound.IntervalScale(sweep, rt)))
-		if !ok {
-			return proofbound.RatInterval{}, proofbound.RatInterval{}, false
-		}
-		r := proofbound.Interval(rLo, rHi)
-		return proofbound.IntervalAdd(proofbound.PointInterval(cu), proofbound.IntervalMul(r, cos)),
-			proofbound.IntervalAdd(proofbound.PointInterval(cv), proofbound.IntervalMul(r, sin)), true
-	default:
+	prepared, ok := PrepareOffsetEndpoint(seg, radiusOffset)
+	if !ok {
 		return proofbound.RatInterval{}, proofbound.RatInterval{}, false
 	}
+	return prepared.AtWithMemo(rt, memo)
 }
 
 // quarterTurnSinCos encloses sin(2πt) and cos(2πt) for an exact rational turn,

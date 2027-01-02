@@ -13,7 +13,9 @@ import (
 // exact bounds for repeated station readings. Its fields are read only after
 // construction; At may be called concurrently.
 type PreparedEndpoint struct {
-	circle    bool
+	circle bool
+	// collapsed marks an arc offset to exactly radius zero.
+	collapsed bool
 	cu, cv    *big.Rat
 	radius    proofbound.RatInterval
 	a0, sweep proofbound.RatInterval
@@ -22,6 +24,14 @@ type PreparedEndpoint struct {
 // PrepareEndpoint builds the exact bounds shared by every endpoint reading.
 // A false result means the record cannot state a finite circular endpoint.
 func PrepareEndpoint(segment CurveSegment) (PreparedEndpoint, bool) {
+	return PrepareOffsetEndpoint(segment, new(big.Rat))
+}
+
+// PrepareOffsetEndpoint is PrepareEndpoint on the concentric circle whose
+// radius is the segment's own plus radiusOffset, an exact rational. A nonzero
+// offset whose resulting radius is not positive states no circle, except that
+// an offset of exactly minus the radius collapses to the center.
+func PrepareOffsetEndpoint(segment CurveSegment, radiusOffset *big.Rat) (PreparedEndpoint, bool) {
 	switch seg := segment.(type) {
 	case CircleSeg:
 		radius, err := seg.Radius.In(units.Millimeter)
@@ -31,6 +41,10 @@ func PrepareEndpoint(segment CurveSegment) (PreparedEndpoint, bool) {
 		r := proofarith.FloatRat(radius)
 		cu, cv := proofarith.FloatRat(seg.Center.U), proofarith.FloatRat(seg.Center.V)
 		if r == nil || cu == nil || cv == nil {
+			return PreparedEndpoint{}, false
+		}
+		r.Add(r, radiusOffset)
+		if radiusOffset.Sign() != 0 && r.Sign() < 0 {
 			return PreparedEndpoint{}, false
 		}
 		return PreparedEndpoint{circle: true, cu: cu, cv: cv, radius: proofbound.PointInterval(r)}, true
@@ -44,9 +58,17 @@ func PrepareEndpoint(segment CurveSegment) (PreparedEndpoint, bool) {
 		dx1 := exactCoordinateDelta(seg.End.U, seg.Center.U)
 		dy1 := exactCoordinateDelta(seg.End.V, seg.Center.V)
 		r2 := new(big.Rat).Add(new(big.Rat).Mul(dx0, dx0), new(big.Rat).Mul(dy0, dy0))
+		if radiusOffset.Sign() < 0 && r2.Cmp(new(big.Rat).Mul(radiusOffset, radiusOffset)) == 0 {
+			return PreparedEndpoint{collapsed: true, cu: cu, cv: cv}, true
+		}
 		rLo := proofarith.FloatRat(proofbound.RatSqrtDown(r2))
 		rHi := proofarith.FloatRat(proofbound.RatSqrtUp(r2))
 		if rLo == nil || rHi == nil {
+			return PreparedEndpoint{}, false
+		}
+		rLo.Add(rLo, radiusOffset)
+		rHi.Add(rHi, radiusOffset)
+		if radiusOffset.Sign() != 0 && rLo.Sign() <= 0 {
 			return PreparedEndpoint{}, false
 		}
 		heldDY0 := seg.Start.V - seg.Center.V
@@ -70,11 +92,22 @@ func PrepareEndpoint(segment CurveSegment) (PreparedEndpoint, bool) {
 // At encloses the segment's denoted point at an exact rational parameter.
 // The parameter must not be nil.
 func (p PreparedEndpoint) At(t *big.Rat) (proofbound.RatInterval, proofbound.RatInterval, bool) {
+	return p.AtWithMemo(t, nil)
+}
+
+// AtWithMemo is At reading a circle's turns through a caller-owned memo, which
+// may be nil. A non-nil memo must not be shared across concurrent calls.
+func (p PreparedEndpoint) AtWithMemo(t *big.Rat, memo *proofbound.TurnTrigMemo) (
+	proofbound.RatInterval, proofbound.RatInterval, bool,
+) {
+	if p.collapsed {
+		return proofbound.PointInterval(p.cu), proofbound.PointInterval(p.cv), true
+	}
 	if p.circle {
 		if p.radius.Lo.Sign() == 0 {
 			return proofbound.PointInterval(p.cu), proofbound.PointInterval(p.cv), true
 		}
-		sin, cos := quarterTurnSinCos(t)
+		sin, cos := quarterTurnSinCosWithMemo(t, memo)
 		return proofbound.IntervalAdd(proofbound.PointInterval(p.cu), proofbound.IntervalScale(cos, p.radius.Lo)),
 			proofbound.IntervalAdd(proofbound.PointInterval(p.cv), proofbound.IntervalScale(sin, p.radius.Lo)), true
 	}
