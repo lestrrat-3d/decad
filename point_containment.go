@@ -212,7 +212,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 	payload := node.ReadPayload()
 	switch admitted := payload.(type) {
 	case prismPayload, stackedPrismPayload, brepPayload, capBlendPayload, revolvePayload, facetedPayload, revolveinset.Payload,
-		revolveinset.Bored, pipejoin.Payload, apartrecord.Payload, sweeprecord.Payload, coilshell.Payload, slantprism.Payload,
+		revolveinset.Bored, revolveinset.Floored, pipejoin.Payload, apartrecord.Payload, sweeprecord.Payload, coilshell.Payload, slantprism.Payload,
 		cupwall.Payload, cavityrecord.Payload, draftPayload, boolchain.BooleanRecord:
 	case boxball.Payload:
 		if !admitted.Carved() {
@@ -253,6 +253,11 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 			}
 		}
 		// A prism's own record decides first; its recorded operands read only what that record leaves open.
+		if at, decided, err := pointquery.LocateRecord(ctx, p, node); err != nil || decided {
+			return at, decided, err
+		}
+		return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
+	case revolveinset.Floored: // as a mesh result is read, where the record leaves the point open
 		if at, decided, err := pointquery.LocateRecord(ctx, p, node); err != nil || decided {
 			return at, decided, err
 		}

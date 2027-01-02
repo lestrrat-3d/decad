@@ -801,7 +801,8 @@ func (d *Document) stagesPipe(ctx context.Context, op meshbool.OperationKind, a,
 // ordinary Boolean is then its second shape. So it is for a box and ball joined at a support and for solids that are apart.
 func (b *Body) sewnRecord() bool {
 	_, ok := ownNode(b).ReadPayload().(revolveinset.Bored)
-	return ok || b.boxBall() || b.filledHoles() || b.turnedHoles() || b.joinedPipe() || b.apartSolids()
+	_, floored := ownNode(b).ReadPayload().(revolveinset.Floored)
+	return ok || floored || b.boxBall() || b.filledHoles() || b.turnedHoles() || b.joinedPipe() || b.apartSolids()
 }
 
 func (b *Body) boxBall() bool {

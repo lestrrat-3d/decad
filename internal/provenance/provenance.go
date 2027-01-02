@@ -4,6 +4,8 @@
 // form; the topology nodes hold these.
 package provenance
 
+import "slices"
+
 // Producer is the document-local identity assigned to one successful model
 // operation. It supports provenance while keeping the model's execution
 // bookkeeping private.
@@ -15,6 +17,14 @@ type Producer int
 type Ref struct {
 	Producer Producer
 	Role     string
+}
+
+// SameRefs reports that a and b list the same references, in any order.
+func SameRefs(a, b []Ref) bool {
+	missing := func(from, in []Ref) bool {
+		return slices.ContainsFunc(from, func(r Ref) bool { return !slices.Contains(in, r) })
+	}
+	return len(a) == len(b) && !missing(a, b) && !missing(b, a)
 }
 
 // The stable role names every analytic evaluator mints (evaluator §3): the

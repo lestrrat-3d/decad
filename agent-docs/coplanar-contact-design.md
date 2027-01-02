@@ -2614,3 +2614,44 @@ own chord.
 
 **Meshes.** The record is meshed at the chord each reader asks, where the mesh Boolean's result holds one fixed mesh. A
 reading states a bound within its request. At a request coarser than that fixed mesh, the record's mesh is coarser too.
+
+### 29.17 A bore from a flat floor, out to the rim
+
+`Cut` takes this class where every fact below holds exactly, except the two named roundings.
+
+- The target is a full turn of a meridian of lines about an exact axis, with no holes in the section and no blend. Its
+  axis run joins two flat segments: the floor, of radius `R`, and the far end, of a larger radius. The floor is a whole
+  line. Every other point of the meridian lies farther than `R` plus the section's own displacement from the axis,
+  except the floor's corner, and the wall that leaves that corner runs outward and away from the far end.
+- The tool is a straight prism of one arc and its chord, about the same axis and with no charge of its own. It runs
+  past the floor and past the far end.
+- The arc lies on the floor's rim: `|rho - R| <= 2^-40 R`. A sketch solver leaves the two radii a rounding apart, so
+  the gap is not required to be zero; it is charged as the bore's section displacement.
+- The floor's and the far end's levels, read in the tool's frame, may round; the rounding is the bore's level charge.
+
+So the result is the target less the part of the tool between the floor and the far end (`Bore`). Its faces are the
+target's, with the floor cut down to the ledge beyond the chord, and the bore's two walls. The floor's rim circle
+becomes the bore's floor arc and the rest of the circle. The target's faces keep their names. Volume, area and
+centroid are the target's less the bore's (`revolvebore.Combine`).
+
+**A tool past the rim.** The arc's radius is rounded, so it may exceed the floor's by a last bit, and the tool then
+also shaves a strip off the flare: that reach wide, and as tall as the flare takes to move that far out, which is at
+most the reach times the flare's height over the least distance of the meridian's other points past the floor's radius.
+The class admits a strip no taller than the rim gap's limit, `2^-40` of the floor's radius, nor than the bore. The
+record keeps its size (`Floored.Shave`) and charges it: the areas of the flare, the ledge and the bore's walls, their
+centroids, the bore's edges and vertices, and the bore's section displacement. A shallower flare keeps the mesh Boolean.
+
+**Why a new record.** `revolvebore` reads a bore strictly inside a floor's rim (§29.15) and a meridian that is
+monotone. Here the arc lies on the rim and the meridian flares below the floor, so neither reads it.
+
+**Mesh.** The record meshes nothing of its own. `Tessellate` and every reader of a mesh take the mesh of the mesh
+Boolean of §29.6, which the record keeps as its second shape, with each facet on the record's face that has the same
+names. A bound and an accepted tolerance are that mesh's. `Cut` admits the pair only where no two faces of the
+operands share their names. Where the mesh Boolean is refused, as for a chord that leaves almost none of the floor
+under the tool, the record still answers and its mesh is refused.
+
+**Kept mesh Boolean.** A later operation reads it as it would without this record, and so does a `Verify` that asks
+for a wall, pull or radius survey or for clearances: no reader of those takes the record, and reading it first would
+double the work. A plain `Verify`, point location and mass properties read the record. It reads the record alone, so a
+point or face query that needs a proven mesh runs the mesh Boolean's own checks when it meshes it. A point the record
+leaves open is read from the recorded operands.

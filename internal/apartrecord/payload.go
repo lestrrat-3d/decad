@@ -159,7 +159,7 @@ func partsOf(ctx context.Context, body *topo.Body) ([]Part, float64, bool) {
 		if !p.Full || p.SurfaceResult {
 			return nil, 0, false
 		}
-	case revolveinset.Payload, revolveinset.Bored:
+	case revolveinset.Payload, revolveinset.Bored, revolveinset.Floored:
 	default:
 		return nil, 0, false
 	}

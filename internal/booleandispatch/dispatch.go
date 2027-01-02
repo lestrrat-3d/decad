@@ -981,6 +981,10 @@ func analyticRoutes(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		if body, ok, err := revolveinset.Cut(ctx, env, a, b); err != nil || ok {
 			return body, ok, err
 		}
+		// §29.17: a turned body with a flat floor less a prism whose arc lies on that floor's rim.
+		if body, ok, err := revolveinset.Floor(ctx, env, a, b); err != nil || ok {
+			return body, ok, err
+		}
 		if body, ok, err := pipejoin.Bore(ctx, env, a, b); err != nil || ok {
 			return body, ok, err
 		}
