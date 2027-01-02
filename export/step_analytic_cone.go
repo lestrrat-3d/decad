@@ -168,7 +168,7 @@ func (b *analyticSTEPBuilder) addConePatchFace(ctx context.Context, face *decad.
 // a CONICAL_SURFACE bounded by its two circles and a seam along the generator
 // between their start vertices, the way addCylinderFace writes a cylinder. A
 // wall whose starts lie on no one generator keeps its circles as two bounds,
-// as addCylinderFace does.
+// as addCylinderFace does, and so does a ring that hyperbolas bound.
 func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face, cone decad.Cone) (step.Reference, error) {
 	loops := face.Loops()
 	if len(loops) == 1 {
@@ -178,6 +178,17 @@ func (b *analyticSTEPBuilder) addConeFace(ctx context.Context, face *decad.Face,
 		return b.addConePatchFace(ctx, face, cone)
 	}
 	cone = writtenCone(loops, cone)
+	if supportsStatedConeRing(loops) {
+		wall, _, err := orientFullWall(face, cone.Origin, cone.Axis)
+		if err != nil {
+			return 0, err
+		}
+		surface, err := b.conicalSurface(cone, wall.reference)
+		if err != nil {
+			return 0, err
+		}
+		return b.addSplitRimWall(ctx, surface, wall, loops)
+	}
 	first := loops[0].CoEdges()[0]
 	second := loops[1].CoEdges()[0]
 	start := first.Start().Position().Value

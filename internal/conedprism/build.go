@@ -167,6 +167,7 @@ func (b *builder) edges() bool {
 			s := &b.Sides[e.Side]
 			node.Curve = surfacegeom.NURBSCurve{}
 			length, ok = b.Cones[e.Cone].curveLength(s, s.Spans[e.End][e.Span].X)
+			node.CurveBound, node.CurveBounded = b.meetingBound(e)
 		case Post:
 			bend := cross(b.Sides[(e.Side+n-1)%n].Along, b.Sides[e.Side].Along)
 			if bend.Lo <= 0 && bend.Hi >= 0 {

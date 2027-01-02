@@ -127,7 +127,10 @@ the held corners from their true places. `coneOff` turns the height of a circle'
   take. That mesh states the circles of a cone and the curves only as facets. Every other query reads the exact edges.
 - A later `Cut` by a cone takes the ordinary Boolean where the body has a joined solid: the tool could take a part of that solid
   beyond the end.
-- `Verify`, `Tessellate`, the exports, sections, distances and `MassProperties` read the mesh of §6. STEP writes its facets.
+- `Verify`, `Tessellate`, the exports, sections, distances and `MassProperties` read the mesh of §6. STEP writes the exact faces, and the
+  curves between sides and cones as hyperbolas (`agent-docs/step-export-design.md` "Hyperbola edges"). Each such edge states how far
+  its true curve lies from the hyperbola of the two held surfaces: with p and c the distances from the held plane and, across the
+  axis, the held cone, that is at most `p + (p + c)/tan α` plus the plane's lean and the rounding (`meeting.go`).
 
 ## 8. A joined round solid
 

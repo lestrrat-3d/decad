@@ -3,6 +3,7 @@ package facedeparture
 import (
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/conesection"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
@@ -81,6 +82,8 @@ func curveGap(e *topo.Edge, s surfacegeom.Surface) (float64, bool) {
 		gap, size, ok = m.circle(s, c.Center, c.Axis, c.Radius, a, b)
 	case surfacegeom.Ellipse3:
 		gap, size, ok = m.ellipse(s, c, a, b)
+	case surfacegeom.NURBSCurve:
+		gap, size, ok = meetingGap(e, s)
 	default:
 		return 0, false
 	}
@@ -141,6 +144,45 @@ func (m meridian) circle(s surfacegeom.Surface, centre, axis r3.Vec, radius unit
 		}
 	}
 	return gap + max(offCircle(a, centre, axis, r), offCircle(b, centre, axis, r)), size, true
+}
+
+// meetingGap bounds the hyperbola that stands for an edge between a plane and a cone (conesection.Meeting) against s, the
+// plane or the cone it was read from or one placed elsewhere on it.
+func meetingGap(e *topo.Edge, s surfacegeom.Surface) (gap, size float64, ok bool) {
+	if len(e.Faces) != 2 {
+		return 0, 0, false
+	}
+	h, cone, ok := conesection.Meeting(e.Faces[0].Surface, e.Faces[1].Surface)
+	if !ok {
+		return 0, 0, false
+	}
+	a, b := e.Start.Position, e.End.Position
+	reach := h.Reach(a, b)
+	switch s := s.(type) {
+	case surfacegeom.Plane:
+		normal := h.Across.Cross(h.Along)
+		n := s.Frame.N()
+		chord := min(n.Sub(normal).Len(), n.Add(normal).Len())
+		gap = math.Abs(h.Center.Sub(s.Frame.Origin()).Dot(n)) + chord*reach
+		size = h.Center.Sub(s.Frame.Origin()).Len()
+	case surfacegeom.Cone:
+		if s.Axis != cone.Axis || s.HalfAngle != cone.HalfAngle {
+			return 0, 0, false
+		}
+		written, okWritten := meridianOf(s)
+		radius, okRadius := millimetres(s.Radius)
+		held, okHeld := meridianOf(cone)
+		if !okWritten || !okRadius || !okHeld {
+			return 0, 0, false
+		}
+		// The written cone is the held one moved by how far its origin's circle lies off it.
+		z, off, _ := held.split(s.Origin)
+		gap = off + held.off(z, radius)
+		size = h.Center.Sub(s.Origin).Len() + s.Origin.Sub(cone.Origin).Len() + written.reach + held.reach
+	default:
+		return 0, 0, false
+	}
+	return gap + max(h.Off(a), h.Off(b)), (size + reach) * h.Stretch(), true
 }
 
 // offCircle bounds the distance of p from a circle.

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/lestrrat-3d/decad/internal/conesection"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/stepread"
 	"github.com/lestrrat-3d/r3"
@@ -44,7 +45,7 @@ func (r *reader) placement(v stepread.Value) (frame, error) {
 		if err != nil {
 			return r3.Vec{}, err
 		}
-		if d.Name != "DIRECTION" || len(d.Params) < 2 {
+		if d.Name != entityDirection || len(d.Params) < 2 {
 			return r3.Vec{}, fmt.Errorf("%w: #%d is not a DIRECTION", ErrMalformed, d.ID)
 		}
 		return r.coords(d.Params[1], d.ID, 1)
@@ -188,15 +189,16 @@ func definedEntity(m *stepread.Model, v stepread.Value, role string) (stepread.E
 
 // edgeSampling is an EDGE_CURVE's points from its start vertex to its end vertex,
 // both included. A circular edge carries its circle and its signed sweep about
-// circle.f.z from start to end; a line has a nil circle and no sweep.
+// circle.f.z from start to end, and a hyperbola its branch; a line has neither.
 type edgeSampling struct {
-	points []r3.Vec
-	circle *circleGeom
-	sweep  float64
+	points    []r3.Vec
+	circle    *circleGeom
+	sweep     float64
+	hyperbola *conesection.Hyperbola
 }
 
 // edgeSamples returns the points of an EDGE_CURVE from its start vertex to its
-// end vertex: two for a line, and for a circle the start, the samples between
+// end vertex: two for a line, and for a circle or a hyperbola the start, the samples between
 // and the end.
 func (r *reader) edgeSamples(edge stepread.Entity) ([]r3.Vec, error) {
 	s, err := r.edgeSampling(edge)
@@ -235,7 +237,7 @@ func (r *reader) edgeSampling(edge stepread.Entity) (edgeSampling, error) {
 	}
 	var s edgeSampling
 	switch curve.Name {
-	case "LINE":
+	case entityLine:
 		s.points = []r3.Vec{start, end}
 	case "CIRCLE":
 		sameSense, _ := edge.Params[4].(stepread.Enum)
@@ -247,8 +249,15 @@ func (r *reader) edgeSampling(edge stepread.Entity) (edgeSampling, error) {
 			return edgeSampling{}, err
 		}
 		s.circle = &geom
+	case entityHyperbola:
+		if s.hyperbola, err = r.hyperbolaEdge(edge, curve, start, end); err != nil {
+			return edgeSampling{}, err
+		}
+		if s.points, err = r.hyperbolaSamples(*s.hyperbola, start, end); err != nil {
+			return edgeSampling{}, err
+		}
 	default:
-		return edgeSampling{}, fmt.Errorf("%w: an edge is a %s, and only lines and circles are read", decaderr.ErrUnsupported, nameOf(curve))
+		return edgeSampling{}, fmt.Errorf("%w: an edge is a %s, and only lines, circles and hyperbolas are read", decaderr.ErrUnsupported, nameOf(curve))
 	}
 	r.samples[edge.ID] = s
 	return s, nil

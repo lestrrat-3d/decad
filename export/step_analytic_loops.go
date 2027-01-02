@@ -89,7 +89,8 @@ func planeLoopsReversed(face *decad.Face) ([]bool, error) {
 
 // loopSignedArea is the area loop encloses about frame's normal, positive when it runs counter-clockwise, and a margin
 // above its rounding: the disc's for one whole circle, else the shoelace sum over its chords plus, for each arc, the
-// circular segment between its chord and itself, ½r²(φ − sin φ), signed by the way the coedge walks it. ok is false for
+// circular segment between its chord and itself, ½r²(φ − sin φ), signed by the way the coedge walks it, and the same for a
+// hyperbola. ok is false for
 // a loop with any other curve.
 func loopSignedArea(loop *decad.Loop, frame r3.Frame) (area, margin float64, ok bool) {
 	u, v, n := frame.U(), frame.V(), frame.N()
@@ -131,7 +132,12 @@ func loopSignedArea(loop *decad.Loop, frame r3.Frame) (area, margin float64, ok 
 			area += counter(ce, curve.Axis) * segment
 			terms += segment
 		default:
-			return 0, 0, false
+			bulge, ok := hyperbolaBulge(ce, n)
+			if !ok {
+				return 0, 0, false
+			}
+			area += bulge
+			terms += math.Abs(bulge)
 		}
 	}
 	return area, 1e-9*terms + 0x1p-50*first.Len()*lengths, true

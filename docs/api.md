@@ -461,8 +461,7 @@ A shaft drawn as a `decad.Extrude` of one circle, cut by a four-walled tool, suc
 inside its length, is exact too when the two share one placement: a closed keyway keeps one round wall face, with the
 opening as a loop of its own. A `Fillet` or `Chamfer` that selects the same edges on the ordinary faceted result reads
 that result, and so does every later step that refuses the exact one, so they answer as they do on a faceted body. The
-exact body costs more than a faceted one in some later steps: a refusal takes tens of milliseconds, and its STEP file
-holds more facets.
+exact body costs more than a faceted one in some later steps: a refusal takes tens of milliseconds.
 
 A pin drawn at right angles to a plate, on a datum plane, whose end cap lies flat inside one of the plate's faces
 combines exactly, with no `Faceted` face. A `Union` of a pin standing on the face from outside adds it, and a `Cut`
@@ -1093,7 +1092,7 @@ indices, carries the sender's claimed boundary bound, and provides no source fac
 A received analytic body, or a STEP file that is not a decad faceted product, keeps its faces and
 edges: `bodywire.Body.Faces` and `bodywire.Body.Edges` return `bodywire.Face` and `bodywire.Edge` handles,
 `bodywire.Face.Area` and `bodywire.Edge.Length` measure the received geometry in closed form with only rounding as
-the bound (planar, cylinder, cone, sphere and torus faces, lines and circles; a face shape the readings do not
+the bound (planar, cylinder, cone, sphere and torus faces, lines, circles and hyperbolas; a face shape the readings do not
 cover is `decad.ErrUnsupported`), and
 `bodywire.Body.TessellateTopology` returns a `bodywire.Tessellation`: `Tessellate`'s mesh plus the face of every
 triangle and the mesh vertices along every edge. A faceted record whose faces carry the writer's source-face labels
@@ -1114,7 +1113,7 @@ header that declares more bytes than the reader supplies fails as a malformed fr
 `export.PNG` draws a body as an orthographic, flat-shaded PNG image from a `export.View`, such as `export.IsometricView`. `export.PNGBodies` draws several bodies together in one image, each in its own colour when `export.View.Colors` gives them. Set `export.View.Outlines` to draw the visible feature edges over the shading, `export.View.HiddenEdges` for the hidden ones as dashes, `export.View.Shadows` for the key light's shadows, `export.View.ShadowSoftness` for soft ones, `export.View.Gloss` for a specular highlight, `export.View.Opacity` for translucent bodies, `export.View.BackColor` for the colour of faces looking away, or `export.View.FieldOfView` for a perspective camera, which draws outlines, hidden edges and shadows too.
 `export.GCodePerimeters` writes the outline of each print layer of a body, and rectilinear infill inside it when the spec sets an infill spacing, as G-code from an `export.GCodeSpec` (layer height, line width, filament diameter, feed rate, an optional infill spacing, solid layers, a perimeter inset, a retraction, nozzle and bed temperatures, a fan, a skirt and start and end code). `export.DXF` writes the feature edges of a body as an ASCII DXF drawing along an `export.DrawingView`, with hidden edges on their own dashed layer. `export.DXFViews` lays several views of a body in a row on one sheet. `export.DXF` and its siblings draw a whole circle that faces the view as a `CIRCLE` and an arc as an `ARC`. `export.DXFSheet` draws them at a stated scale on paper of a stated size, inside a border with a title block of a title, up to six labelled fields and the scale, with the overall size of each view, the diameter of each whole circle and the radius of each whole arc as dimensions, and a centre cross on each whole circle and arc when `CentreLines` is set. `export.DXFSection` draws the cut of a body by a plane with its outline and hatching, as a section view.
 `export.MeshSTL`, `export.MeshOBJ`, `export.MeshGLTF`, `export.MeshPNG` and `export.MeshDXF` write a `decad.MeshBody` in the same formats, as it is, with no tolerance.
-`export.STEP` writes planes, cylinders, cones, spheres and tori as analytic surfaces when every face of the body allows it, and otherwise writes the body's mesh facets. A file with analytic surfaces states an uncertainty of 1e-7 mm in its representation context: every face, edge and vertex in it is proven to lie at most that far from the body. A body without that proof is written as facets, and a file of facets states no uncertainty.
+`export.STEP` writes planes, cylinders, cones, spheres and tori as analytic surfaces when every face of the body allows it, and otherwise writes the body's mesh facets. A cone that flat sides cut, such as a chamfered nut's, keeps its face too, with hyperbola edges. A file with analytic surfaces states an uncertainty of 1e-7 mm in its representation context: every face, edge and vertex in it is proven to lie at most that far from the body. A body without that proof is written as facets, and a file of facets states no uncertainty.
 When this faceted stream has one solid with one closed outer shell, `export.STEP` writes it as a compact
 `FACETED_BREP` with polygon loops that share the mesh's Cartesian points.
 A body with a facet edge shorter than 1e-7 mm is written with the same facets as edge-and-vertex `ADVANCED_FACE`s,

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/conesection"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/stepread"
 	"github.com/lestrrat-3d/r3"
@@ -20,6 +21,8 @@ type walkedEdge struct {
 	points   []r3.Vec
 	circle   *circleGeom
 	sweep    float64
+	// hyperbola is the branch the edge runs along. An edge with neither it nor a circle is a line.
+	hyperbola *conesection.Hyperbola
 }
 
 // loopEdges reads a FACE_OUTER_BOUND or FACE_BOUND whose loop is an EDGE_LOOP into
@@ -67,7 +70,7 @@ func (r *reader) loopEdges(boundValue stepread.Value) ([]walkedEdge, error) {
 		if err := r.charge(len(s.points) - 1); err != nil {
 			return nil, err
 		}
-		w := walkedEdge{id: edge.ID, points: s.points, circle: s.circle, sweep: s.sweep}
+		w := walkedEdge{id: edge.ID, points: s.points, circle: s.circle, sweep: s.sweep, hyperbola: s.hyperbola}
 		w.from, w.to = edgeVertices(edge)
 		if orientation, _ := oe.Params[4].(stepread.Enum); orientation == "F" {
 			w = w.reversed()
@@ -143,5 +146,5 @@ func edgeVertices(edge stepread.Entity) (int, int) {
 func (e walkedEdge) reversed() walkedEdge {
 	points := slices.Clone(e.points)
 	slices.Reverse(points)
-	return walkedEdge{id: e.id, from: e.to, to: e.from, points: points, circle: e.circle, sweep: -e.sweep}
+	return walkedEdge{id: e.id, from: e.to, to: e.from, points: points, circle: e.circle, sweep: -e.sweep, hyperbola: e.hyperbola}
 }

@@ -169,7 +169,10 @@ func supportsAnalyticPlanarLoop(loop *decad.Loop) bool {
 		case decad.Arc3:
 			arcs++
 		default:
-			return false
+			if _, ok := hyperbolaOf(ce.Edge()); !ok {
+				return false
+			}
+			arcs++
 		}
 	}
 	// Two lines cannot close a region; a line and an arc (a D) can.
@@ -349,6 +352,7 @@ func (b *analyticSTEPBuilder) addEdge(edge *decad.Edge) (step.Reference, error) 
 	start := b.addVertex(edge.Start())
 	end := b.addVertex(edge.End())
 	var curve step.Reference
+	sameSense := true
 	switch geometry := edge.Curve().(type) {
 	case decad.Line3:
 		origin := edge.Start().Position().Value
@@ -399,10 +403,17 @@ func (b *analyticSTEPBuilder) addEdge(edge *decad.Edge) (step.Reference, error) 
 		}
 		placement := b.addPlacement(geometry.Center, geometry.Axis, geometry.Major)
 		curve = b.Add(ap214.Ellipse("", placement, step.Real(semiMajor), step.Real(semiMinor)))
+	case decad.NURBSCurve:
+		h, ok := hyperbolaOf(edge)
+		if !ok {
+			return 0, fmt.Errorf("%w: an edge between two surfaces states no curve", decad.ErrUnsupported)
+		}
+		curve = b.addHyperbola(h)
+		sameSense = h.Param(edge.End().Position().Value) > h.Param(edge.Start().Position().Value)
 	default:
 		return 0, fmt.Errorf("%w: unsupported analytic edge %T", decad.ErrUnsupported, geometry)
 	}
-	ref := b.Add(ap214.EdgeCurve("", start, end, curve, true))
+	ref := b.Add(ap214.EdgeCurve("", start, end, curve, sameSense))
 	b.edges[edge] = ref
 	return ref, nil
 }
@@ -632,7 +643,7 @@ func orientFullWall(face *decad.Face, origin, axis r3.Vec) (cylinderWallOrientat
 	}
 	var mismatch [2]bool
 	for i, ce := range coedges {
-		counterClockwise, ok := rimRunsCounterClockwise(loops[i], axis)
+		counterClockwise, ok := rimRunsCounterClockwise(loops[i], origin, axis)
 		if !ok {
 			return cylinderWallOrientation{}, false, nil
 		}
@@ -645,24 +656,19 @@ func orientFullWall(face *decad.Face, origin, axis r3.Vec) (cylinderWallOrientat
 }
 
 // rimRunsCounterClockwise reads a wall's end loop as one turn about axis and says which way its coedges walk it. The loop is
-// one full circle, or a chain of arcs that all run the same way and whose sweeps add to one turn: a rim that neighbouring
+// one full circle, or a chain of arcs and hyperbolas that all run the same way and whose sweeps add to one turn: a rim that neighbouring
 // faces split. ok is false for any other loop. How far the arcs lie off the wall is keepsStated's to bound.
-func rimRunsCounterClockwise(loop *decad.Loop, axis r3.Vec) (bool, bool) {
+func rimRunsCounterClockwise(loop *decad.Loop, origin, axis r3.Vec) (bool, bool) {
 	coedges := loop.CoEdges()
 	if circle, whole := coedges[0].Edge().Curve().(decad.Circle3); whole && len(coedges) == 1 {
 		return coedges[0].IsForward() == (circle.Axis.Dot(axis) > 0), true
 	}
 	counterClockwise, total := false, 0.0
 	for i, ce := range coedges {
-		arc, ok := ce.Edge().Curve().(decad.Arc3)
-		if !ok || !(math.Abs(arc.Axis.Dot(axis)) > 0.5) {
-			return false, false
-		}
-		sweep, ok := arcSweep(ce.Edge(), arc)
+		runs, sweep, ok := rimTurn(ce, origin, axis)
 		if !ok {
 			return false, false
 		}
-		runs := ce.IsForward() == (arc.Axis.Dot(axis) > 0)
 		if i > 0 && runs != counterClockwise {
 			return false, false
 		}
@@ -670,6 +676,25 @@ func rimRunsCounterClockwise(loop *decad.Loop, axis r3.Vec) (bool, bool) {
 	}
 	// A closed chain that runs one way turns a whole number of times, so half a turn either side of one turn settles it.
 	return counterClockwise, math.Abs(total-2*math.Pi) < math.Pi
+}
+
+// rimTurn is how far a coedge on a wall's rim turns about the axis through origin, and whether it runs counter-clockwise. The
+// edge is an arc or a hyperbola, which turns by less than half a turn. ok is false for any other edge.
+func rimTurn(ce decad.CoEdge, origin, axis r3.Vec) (counterClockwise bool, sweep float64, ok bool) {
+	if arc, isArc := ce.Edge().Curve().(decad.Arc3); isArc {
+		if !(math.Abs(arc.Axis.Dot(axis)) > 0.5) {
+			return false, 0, false
+		}
+		sweep, ok = arcSweep(ce.Edge(), arc)
+		return ce.IsForward() == (arc.Axis.Dot(axis) > 0), sweep, ok
+	}
+	if _, ok := hyperbolaOf(ce.Edge()); !ok {
+		return false, 0, false
+	}
+	from, okFrom := radialAbout(origin, axis, ce.Start().Position().Value)
+	to, okTo := radialAbout(origin, axis, ce.End().Position().Value)
+	turn := math.Atan2(from.Cross(to).Dot(axis), from.Dot(to))
+	return turn > 0, math.Abs(turn), okFrom && okTo && turn != 0
 }
 
 // arcSweep is an arc edge's counter-clockwise sweep about its own Axis from
@@ -703,6 +728,9 @@ func loopAreaAbout(loop *decad.Loop, u, v, n r3.Vec) (float64, bool) {
 		area += (a.Dot(u)*b.Dot(v) - b.Dot(u)*a.Dot(v)) / 2
 		arc, ok := ce.Edge().Curve().(decad.Arc3)
 		if !ok {
+			if bulge, ok := hyperbolaBulge(ce, n); ok {
+				area += bulge
+			}
 			continue
 		}
 		sweep, ok := arcSweep(ce.Edge(), arc)

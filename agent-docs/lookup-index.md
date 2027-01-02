@@ -349,6 +349,7 @@ Internal packages:
 - `compositesweep/`: Composite Sweep limits
 - `coneaxis/`: Exact axis vector of a Revolve about a coordinate-plane line
 - `conedprism/`: Cones across the flat sides of a prism
+- `conesection/`: The hyperbola where a plane along a cone's axis meets the cone
 - `crossmesh/`: Meshes straight from exact faces
 - `cutshape/`: Rules for a body with two shapes
 - `equalbars/`: The meshes of the union or common part of two crossing round bars of one radius

@@ -612,7 +612,7 @@ func (r *reader) planeNormal(v stepread.Value) (r3.Vec, error) {
 		if err != nil {
 			return r3.Vec{}, err
 		}
-		if dir.Name != "DIRECTION" || len(dir.Params) < 2 {
+		if dir.Name != entityDirection || len(dir.Params) < 2 {
 			return r3.Vec{}, fmt.Errorf("%w: #%d is not a DIRECTION", ErrMalformed, dir.ID)
 		}
 		if axis, err = r.coords(dir.Params[1], dir.ID, 1); err != nil {

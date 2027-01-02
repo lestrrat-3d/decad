@@ -98,6 +98,13 @@ func (g *measureGeometry) loopVectorArea(loop Loop) (proofbound.IvVec3, error) {
 
 // edgeVectorArea encloses w(e) for an EDGE_CURVE in its own direction.
 func (g *measureGeometry) edgeVectorArea(edge int) (proofbound.IvVec3, error) {
+	if g.isHyperbola(edge) {
+		h, err := g.hyperbola(edge)
+		if err != nil {
+			return proofbound.IvVec3{}, err
+		}
+		return h.vectorArea(g.along), nil
+	}
 	if !g.isCircle(edge) {
 		p, q, err := g.lineEnds(edge)
 		if err != nil {

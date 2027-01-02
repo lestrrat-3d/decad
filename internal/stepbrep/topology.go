@@ -13,6 +13,8 @@ import (
 // Entity names the topology walk and Classify compare against.
 const (
 	entityCircle       = "CIRCLE"
+	entityLine         = "LINE"
+	entityDirection    = "DIRECTION"
 	entityClosedShell  = "CLOSED_SHELL"
 	entityEdgeLoop     = "EDGE_LOOP"
 	entityFaceBound    = "FACE_BOUND"
@@ -60,7 +62,7 @@ type FaceRecord struct {
 // EdgeRecord is one received edge.
 type EdgeRecord struct {
 	Entity int   // EDGE_CURVE entity id
-	Circle bool  // false for LINE
+	Circle bool  // false for LINE and HYPERBOLA
 	Faces  []int // positions in Topology.Faces of the faces whose loops use it, walk order, each once
 	Seam   bool  // both oriented uses are in one face
 }
@@ -398,13 +400,13 @@ func (w *topologyWalk) orientedEdge(v stepread.Value) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if curve.Name != "LINE" && curve.Name != entityCircle {
-		return 0, fmt.Errorf("%w: an edge is a %s, and only lines and circles are read", decaderr.ErrUnsupported, nameOf(curve))
+	if curve.Name != entityLine && curve.Name != entityCircle && curve.Name != entityHyperbola {
+		return 0, fmt.Errorf("%w: an edge is a %s, and only lines, circles and hyperbolas are read", decaderr.ErrUnsupported, nameOf(curve))
 	}
 	if len(curve.Params) < 3 {
 		return 0, fmt.Errorf("%w: #%d is not a %s", ErrMalformed, curve.ID, curve.Name)
 	}
-	if curve.Name == entityCircle {
+	if curve.Name != entityLine {
 		if err := w.placement(curve.Params[1]); err != nil {
 			return 0, err
 		}

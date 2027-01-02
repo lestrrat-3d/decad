@@ -49,6 +49,9 @@ type Edge struct {
 	// both (prismPayload.CircleCurveBound); every copier carries it through
 	// its placement (surfaceplace.PlacedCurveBound). An edge no builder bounds
 	// leaves CurveBounded false, and a reading that needs the bound refuses.
+	// On a NURBSCurve edge, which holds no curve of its own, it bounds instead
+	// how far the denoted curve lies from the hyperbola where the held plane
+	// and cone of the edge's two faces meet (conesection.Meeting).
 	CurveBound   float64
 	CurveBounded bool
 	// CurveDirected marks an Arc3 edge whose builder proves which way round the denoted
