@@ -333,6 +333,9 @@ within the same request. The record's mesher refuses a chord so coarse that two 
 the mesh Boolean's result, `Tessellate` clamps a tenth of the request to the diagonal of the body's box and takes
 the first of that chord and its tenths that the mesher answers, whose bound is within the request too.
 
+The BRep mesher widens every figure it states by the placement's `MapCharge` (face bounds, area allowance, volume
+difference and planar record), since a placement's stored basis is orthonormal only to rounding.
+
 An arc drawn on a plane that faces the other way has no image where its two ends
 are not exactly as far from its centre: the image swaps the ends, and an arc's
 radius is its start's distance from the centre, so the swap would state another

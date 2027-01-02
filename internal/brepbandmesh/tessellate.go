@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
@@ -37,7 +38,35 @@ import (
 // verifyAll decides whether the area-slack and occupied-volume proofs at the
 // end of the build are composed at all; every audit and every face bound runs
 // at each level (agent-docs/tessellation-design.md §1).
+// The record's lengths, areas and volumes are read in its own frame; the
+// placement's MapCharge widens each figure the mesh states for its image.
 func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, chord float64, verifyAll bool) (*topo.Mesh, error) {
+	charge, err := placementCharge(bp)
+	if err != nil {
+		return nil, err
+	}
+	return TessellateCharged(ctx, body, bp, chord, verifyAll, charge)
+}
+
+// placementCharge is how far bp's placement departs from a rigid motion. An
+// inset rim also reads its record frame.
+func placementCharge(bp breprecord.Payload) (massmoment.MapCharge, error) {
+	var matrix [3][3]*big.Rat
+	var err error
+	if bp.InsetRim {
+		matrix, err = massmoment.PrismRotation(bp.Faces[0].Frame, bp.Xform)
+	} else {
+		matrix, err = massmoment.PlacementRotation(bp.Xform)
+	}
+	if err != nil {
+		return massmoment.MapCharge{}, err
+	}
+	return massmoment.MapChargeOf(matrix)
+}
+
+// TessellateCharged is Tessellate under a stated placement charge.
+func TessellateCharged(ctx context.Context, body *topo.Body, bp breprecord.Payload, chord float64, verifyAll bool,
+	charge massmoment.MapCharge) (*topo.Mesh, error) {
 	btopo, err := breprecord.TopologyContext(ctx, bp)
 	if err != nil {
 		return nil, err
@@ -45,16 +74,10 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	// The largest section displacement is reserved from the chord budget, as
 	// internal/prismtess reserves its own.
 	stretch, volume := 1.0, 1.0
-	if bp.InsetRim {
-		matrix, err := massmoment.PrismRotation(bp.Faces[0].Frame, bp.Xform)
-		if err != nil {
-			return nil, err
-		}
-		charge, err := massmoment.MapChargeOf(matrix)
-		if err != nil {
-			return nil, err
-		}
+	if charge.Stretch > 0 {
 		stretch = proofbound.AbsSumUpper(1, charge.Stretch)
+	}
+	if charge.Volume > 0 {
 		volume = proofbound.AbsSumUpper(1, charge.Volume)
 	}
 	if bp.MeshChord > 0 {
@@ -370,11 +393,32 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	if bp.InsetRim && mesh.Bound > chord {
 		return nil, fmt.Errorf(`%w: the placed inset fillet exceeds the requested chord tolerance`, decaderr.ErrUnsupported)
 	}
-	if len(bands) == 0 && !(stretch > 1) {
+	if len(bands) == 0 {
+		trim, axial, reach := faceTrim, faceAxial, store
+		if stretch > 1 {
+			trim, axial, reach = stretched(faceTrim, stretch), stretched(faceAxial, stretch), slices.Clone(store)
+			for i := range reach {
+				reach[i] = proofbound.ProductUpper(reach[i], stretch)
+			}
+		}
 		mesh.SetPlanarRecord(tessellation.PlanarFacetRecord(mesh.Vertices, mesh.Triangles, mesh.Source, tessellation.OnPlane,
-			faceTrim, faceAxial, store, 0))
+			trim, axial, reach, 0))
+	}
+	// An inset rim's areas are placed facet by facet (placedInsetAreas); every other record's area allowance is a
+	// local one, which the placement stretches and whose surface it distorts.
+	chargeAreas := func() {
+		if bp.InsetRim || !(stretch > 1) {
+			return
+		}
+		total := 0.0
+		for _, area := range tessellation.FaceAreaUpper(mesh.Vertices, mesh.Triangles, mesh.Source, store) {
+			total = proofbound.AbsSumUpper(total, area)
+		}
+		mesh.AreaSlack = proofbound.AbsSumUpper(proofbound.ProductUpper(stretch, mesh.AreaSlack),
+			proofbound.ProductUpper(4*(stretch-1), total))
 	}
 	if !verifyAll {
+		chargeAreas()
 		return mesh, nil
 	}
 
@@ -420,6 +464,7 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 	}
 	mesh.AreaSlack = proofbound.AbsSumUpper(mesh.AreaSlack,
 		tessellation.StoreAreaAllow(mesh.Vertices, mesh.Triangles, store))
+	chargeAreas()
 	if len(bands) > 0 {
 		// A band the cap-loop chamfer's occupied-volume proof does not admit
 		// leaves the mesh export-only (agent-docs/tessellation-reach-design.md §7),
@@ -498,15 +543,43 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 			return mesh, nil
 		}
 	}
+	// A placement scales every local volume by its determinant. A band's terms also read local lengths. An inset rim has
+	// charged its own terms above.
+	scale := 1.0
+	if !bp.InsetRim {
+		scale = volume
+		if len(bands) > 0 && stretch > 1 {
+			scale = proofbound.ProductUpper(scale, stretch)
+		}
+	}
+	if scale > 1 {
+		total = proofbound.ProductUpper(total, scale)
+	}
 	mesh.VolSymDiff = total
 	mesh.SymDiffOK = true
-	if len(cells) > 0 && !(stretch > 1) {
+	if len(cells) > 0 && !(bp.InsetRim && stretch > 1) {
 		if cells, err = topo.MergeCells(locating, cells); err != nil {
 			return nil, err
 		}
-		mesh.Located = topo.NewLocatedError(mesh.Vertices, mesh.Triangles, total, cells, proofbound.AbsSumUpper(append(rest, swept)...))
+		left := proofbound.AbsSumUpper(append(rest, swept)...)
+		if scale > 1 {
+			for i := range cells {
+				cells[i].Volume = proofbound.ProductUpper(cells[i].Volume, scale)
+			}
+			left = proofbound.ProductUpper(left, scale)
+		}
+		mesh.Located = topo.NewLocatedError(mesh.Vertices, mesh.Triangles, total, cells, left)
 	}
 	return mesh, nil
+}
+
+// stretched is bounds with each figure widened by stretch.
+func stretched(bounds map[*topo.Face]float64, stretch float64) map[*topo.Face]float64 {
+	out := make(map[*topo.Face]float64, len(bounds))
+	for f, d := range bounds {
+		out[f] = proofbound.ProductUpper(d, stretch)
+	}
+	return out
 }
 
 // placedInsetAreas accumulates each face separately. A mesh Boolean can
