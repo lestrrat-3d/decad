@@ -266,21 +266,25 @@ func requireVerified(ctx context.Context, b *Body, mesh *Mesh) error {
 
 // recordSide is where b's exact record puts p, or Undecided. A distance query needs no mesh for a point the record puts
 // in or on the solid, and no Verify, as LocatePoint needs none. A body with a check that has failed gets no answer here,
-// so the query's mesh refuses it.
-func (b *Body) recordSide(ctx context.Context, p r3.Vec, tol units.Value) pointquery.Location {
+// so the query's mesh refuses it. open says that the record read p, with no error and no failed check, and left it
+// undecided: a refused tolerance is not open, and is the mesh's to report.
+func (b *Body) recordSide(ctx context.Context, p r3.Vec, tol units.Value) (side pointquery.Location, open bool) {
 	at, decided, err := locateExact(ctx, b, p, tol)
-	if err != nil || !decided {
-		return pointquery.Undecided
+	if err != nil {
+		return pointquery.Undecided, false
 	}
 	if _, err := topo.HeldChecksPassed(ctx, ownNode(b)); err != nil {
-		return pointquery.Undecided
+		return pointquery.Undecided, false
 	}
-	return at
+	if !decided {
+		return pointquery.Undecided, true
+	}
+	return at, false
 }
 
 // recordClosest answers a distance query for p, which recordSide puts at side, without a mesh. ok is false where the query
-// needs one.
-func (b *Body) recordClosest(ctx context.Context, p r3.Vec, side pointquery.Location) (pointquery.Closest, bool, error) {
+// needs one. open is recordSide's.
+func (b *Body) recordClosest(ctx context.Context, p r3.Vec, side pointquery.Location, open bool) (pointquery.Closest, bool, error) {
 	switch side {
 	case pointquery.Inside, pointquery.OnBoundary:
 		return pointquery.Closest{Point: p, Distance: pointquery.ZeroDistance()}, true, nil
@@ -292,7 +296,7 @@ func (b *Body) recordClosest(ctx context.Context, p r3.Vec, side pointquery.Loca
 		}
 		return pointquery.RecordClosest(ctx, p, node, history, topo.HeldChecksPending(ctx, node))
 	case pointquery.Undecided: // a rounded rim blend leaves a point by it open and still bounds its distance
-		if _, err := topo.HeldChecksPassed(ctx, ownNode(b)); err == nil {
+		if open {
 			return pointquery.RoundedClosest(ctx, p, ownNode(b))
 		}
 	}
@@ -341,8 +345,8 @@ func (b *Body) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (
 	if !b.n.Solid {
 		return Measurement{}, ErrNotSolid
 	}
-	side := b.recordSide(ctx, p, tol)
-	if c, ok, err := b.recordClosest(ctx, p, side); ok || err != nil {
+	side, open := b.recordSide(ctx, p, tol)
+	if c, ok, err := b.recordClosest(ctx, p, side, open); ok || err != nil {
 		return c.Distance, err
 	}
 	mesh, err := heldReaderMesh(ctx, b, tol)
@@ -415,8 +419,8 @@ func (b *Body) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (Clo
 	if !b.n.Solid {
 		return ClosestPoint{}, ErrNotSolid
 	}
-	side := b.recordSide(ctx, p, tol)
-	if c, ok, err := b.recordClosest(ctx, p, side); ok || err != nil {
+	side, open := b.recordSide(ctx, p, tol)
+	if c, ok, err := b.recordClosest(ctx, p, side, open); ok || err != nil {
 		return closestResult(c, err)
 	}
 	mesh, err := heldReaderMesh(ctx, b, tol)
