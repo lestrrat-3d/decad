@@ -901,10 +901,10 @@ fixed `(bottom-start, top-end)` diagonal into two outward triangles. Both caps
 use the same chorded polygon-with-holes and the same vertex indices. The start
 cap reverses the shared 2D triangulation; the end cap does not.
 
-A body placed so far out that a vertex's placement write rounds by 2⁻¹⁰ mm or
-more (some 10¹² mm) is meshed only where every vertex is stored at its own
-point; where two are stored at one, facets have no area and `Tessellate` returns
-`ErrUnsupported`. Finer rounding is not tested.
+Where a vertex's placement write rounds, every vertex must still be stored at its
+own point; two stored at one leave facets without area and `Tessellate` returns
+`ErrUnsupported`. A placement that rounds this coarsely is far out or a feature
+far thinner than its distance from the origin.
 
 Before cap triangulation, prove:
 
