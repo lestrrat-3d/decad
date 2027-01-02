@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
+	"github.com/lestrrat-3d/decad/internal/conedprism"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/r3"
@@ -25,7 +26,13 @@ func movedBores(ctx context.Context, d *Document, b *Body, motion r3.Transform,
 	if err != nil {
 		return nil, false, err
 	}
-	node, ok := boredshaft.Rebuild(ectx, envOf(documentNode(d), ref), ownNode(b).ReadPayload(), motion)
+	var node *topo.Body
+	var ok bool
+	if p, coned := ownNode(b).ReadPayload().(conedprism.Payload); coned {
+		node, ok = conedprism.Moved(ectx, envOf(documentNode(d), ref), p, motion)
+	} else {
+		node, ok = boredshaft.Rebuild(ectx, envOf(documentNode(d), ref), ownNode(b).ReadPayload(), motion)
+	}
 	if !ok {
 		return nil, false, ctx.Err()
 	}

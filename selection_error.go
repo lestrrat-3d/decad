@@ -55,7 +55,7 @@ type SelectionError struct {
 func (e *SelectionError) Error() string {
 	noun := "edges"
 	if e.Kind == FaceSelectorKind {
-		noun = "faces"
+		noun = selKindFaces
 	}
 	subject := e.Query
 	if e.bodyRef != "" {

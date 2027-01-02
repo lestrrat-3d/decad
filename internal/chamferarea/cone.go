@@ -20,9 +20,16 @@ type cone struct {
 // about an axis that is a signed coordinate direction. Full alone does not
 // state the denoted angle, so the denoted sweep decides.
 func coneOf(b *topo.Body) (cone, bool) {
-	var c cone
 	p, ok := b.Payload.(revolveplan.Payload)
-	if !ok || !b.Solid || !p.Full || !p.Den.OneTurn() || p.SurfaceResult || p.Xform != r3.Identity() || p.OriginRest != (r3.Vec{}) ||
+	if !ok || !b.Solid {
+		return cone{}, false
+	}
+	return coneIn(p)
+}
+
+func coneIn(p revolveplan.Payload) (cone, bool) {
+	var c cone
+	if !p.Full || !p.Den.OneTurn() || p.SurfaceResult || p.Xform != r3.Identity() || p.OriginRest != (r3.Vec{}) ||
 		p.OutlineDelta() != 0 || p.Carriers != nil || !signedAxes(p.Frame) || len(p.Profile.Holes) != 0 ||
 		len(p.Profile.Outer.Segments) != 3 {
 		return c, false

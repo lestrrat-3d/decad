@@ -12,34 +12,11 @@ import (
 type series = boredshaft.Series
 
 // pi encloses π.
-var pi = iv{Lo: math.Pi, Hi: math.Nextafter(math.Pi, 4)}
+var pi = intervaljet.Pi()
 
 // taken is what one piece removes: its volume and the areas of the wall it takes away and of the plane side it adds, and the
 // first moments of that volume along the flat's direction and along the axis.
 type taken struct{ volume, wall, side, moment, rise iv }
-
-// arctan encloses the arctangent of x in [0, 1]. Two halvings of the angle bring x below 0.2, and the alternating series stops
-// within its next term of the value.
-func arctan(x iv) iv {
-	one := func(x iv) iv {
-		for range 2 {
-			root, _ := pt(1).Add(x.Sq()).Sqrt()
-			x, _ = x.Div(pt(1).Add(root))
-		}
-		const terms = 13
-		square, power, sum := x.Sq(), x, iv{}
-		for n := range terms {
-			term, _ := power.Div(pt(float64(2*n + 1)))
-			if n%2 == 1 {
-				term = term.Neg()
-			}
-			sum, power = sum.Add(term), power.Mul(square)
-		}
-		rest := power.Abs() / (2*terms + 1)
-		return sum.Add(iv{Lo: -intervaljet.Up(rest), Hi: intervaljet.Up(rest)}).Mul(pt(4))
-	}
-	return iv{Lo: max(0, one(pt(x.Lo)).Lo), Hi: one(pt(x.Hi)).Hi}
-}
 
 // angle encloses the angle from the flat's direction to where a flat at the distance off leaves the circle of the radius, and
 // half the width of the flat there. off is positive and not proven above radius.
@@ -49,7 +26,7 @@ func angle(radius, off iv) (iv, iv) {
 	half, _ := room.Mul(radius.Add(off)).Sqrt()
 	share, _ := half.Div(radius.Add(off))
 	share.Hi = min(share.Hi, 1)
-	return arctan(share).Mul(pt(2)), half
+	return intervaljet.Arctan(share).Mul(pt(2)), half
 }
 
 // segment encloses the area between the circle of the radius and the chord at the distance off from its centre.
@@ -114,7 +91,7 @@ func (p Piece) reading(t series) (at, bool) {
 		return at{}, false
 	}
 	share = iv{Lo: max(0, share.Lo), Hi: min(1, share.Hi)}
-	out.angle = boredshaft.SeriesConst(arctan(share).Mul(pt(2)))
+	out.angle = boredshaft.SeriesConst(intervaljet.Arctan(share).Mul(pt(2)))
 	for k := 1; k <= boredshaft.Order; k++ {
 		out.angle[k], _ = turn[k-1].Div(pt(float64(k)))
 	}

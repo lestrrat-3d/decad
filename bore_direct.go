@@ -8,6 +8,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
+	"github.com/lestrrat-3d/decad/internal/conedprism"
 	"github.com/lestrrat-3d/decad/internal/crossbore"
 	"github.com/lestrrat-3d/decad/internal/crossmesh"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
@@ -100,6 +101,8 @@ func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 		mesh, err = slantMesh(ctx, envOf(documentNode(d), ref), p, body.cut.parts)
 	case flatshaft.Payload:
 		mesh, err = flatMesh(ctx, p, body.cut.parts)
+	case conedprism.Payload:
+		mesh, err = conedMesh(ctx, p, body.cut.parts)
 	case boredshaft.Bars:
 		mesh, err = barsMesh(ctx, p, body.cut.parts)
 	case boredshaft.Pipe:
@@ -180,6 +183,16 @@ func flatMesh(ctx context.Context, p flatshaft.Payload, parts []*topo.Body) (*cr
 		return nil, err
 	}
 	return crossmesh.BuildFlat(ctx, p.Layout(), parts[0], tol[0])
+}
+
+// conedMesh meshes a prism with coned ends. parts are the prism and then the tools of the cones. The Boolean's mesh states the
+// chords of both operands together, and so does this one.
+func conedMesh(ctx context.Context, p conedprism.Payload, parts []*topo.Body) (*crossmesh.Mesh, error) {
+	tol, err := partChords(ctx, parts)
+	if err != nil {
+		return nil, err
+	}
+	return crossmesh.BuildConed(ctx, p.Layout(), tol[0]+slices.Min(tol[1:]))
 }
 
 // coarseRatio is how many times the chord of its Booleans a tolerance has to be for Tessellate to mesh a bored pipe anew.
@@ -420,6 +433,8 @@ func exactBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b
 			out, err = boredshaft.BuildHole(ectx, env, p)
 		} else if p, ok := boredshaft.SlantOf(ownNode(a), ownNode(b)); ok && !booleandispatch.MeshOnly(ctx) {
 			out, err = boredshaft.BuildSlant(ectx, env, p)
+		} else if p, ok := conedprism.Of(ownNode(a), ownNode(b)); ok && !booleandispatch.MeshOnly(ctx) {
+			out, err = conedprism.Build(ectx, env, p)
 		} else if held, _ := ctx.Value(steppedFlatsKey{}).(*steppedFlats); held.leaves(ownNode(a), ownNode(b)) {
 			return nil, false, nil
 		} else if p, ok := flatshaft.Of(ownNode(a), ownNode(b)); ok && !booleandispatch.MeshOnly(ctx) {
