@@ -165,7 +165,8 @@ func (m borderMesh) cornerTerms(budget *proofbound.WorkBudget, wanted []bool, te
 		sum                r3.Vec
 		size               float64
 	}
-	var pulls []pull
+	// A vertex of a curved shell lies in one face or few, so one entry per vertex avoids most of the regrowth.
+	pulls := make([]pull, 0, len(m.verts))
 	first := make([]int, len(m.verts))
 	units := make([]r3.Vec, len(m.tris))
 	known := make([]bool, len(m.tris))
