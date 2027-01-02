@@ -14,6 +14,12 @@ type Pairs struct {
 	// Allowance is the draft allowance in radians: a ray counts only when the two surfaces it meets are proven within
 	// this angle of facing each other.
 	Allowance float64
+	// Bound is the mesh's displacement bound in millimetres. A ball's contact within twice it of touching counts, since
+	// the true surface may touch there.
+	Bound float64
+	// Tool is the thickness in millimetres a wall is asked about. Only a shorter ray can prove a wall thinner, so only
+	// it is checked for a ball; zero checks every ray.
+	Tool float64
 }
 
 // facing reports whether the surfaces at a, on triangle i, and at b, on triangle j, are proven to face each other within

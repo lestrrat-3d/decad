@@ -953,9 +953,14 @@ exact radial coordinate `ρ = d × (P − A)` is not negative, and is either zer
 or above the axis frame's `SnapTol`, since the build reads a point that close
 as on the axis. Any other record goes to §2.
 
-One reader takes a displaced meridian: the host of a bore from a flat floor (`coplanar-contact-design.md` §29.17). No
-denoted point of that meridian lies farther than the displacement `delta` from the recorded one, both ways, so a point
-farther than `delta` from every recorded piece off the axis has the recorded meridian's answer.
+One reader takes a displaced meridian (`pointquery.readChargedRevolve`): the host of a bore from a flat floor
+(`coplanar-contact-design.md` §29.17), and a full Revolve whose Boolean left a charge, as a pair of §29.5 whose radius at
+a cut is no float does. No denoted point of that meridian lies farther than the charge `delta` from the recorded one,
+both ways, so a point farther than `delta` from every recorded piece off the axis has the recorded meridian's answer, and
+a nearer one goes to the operation history or the mesh. The second case also measures (`readMeasuredCharged`), for a
+meridian with no blend or arc shift: §6.1's revolve distance, widened as §10.5 widens it. A piece no longer than the
+charge has no distance enclosure; its start is measured in its place. Several such solids apart measure as the least of
+their distances.
 
 ### 10.2 The denoted set
 

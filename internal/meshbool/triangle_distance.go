@@ -96,6 +96,8 @@ type separatingAxis struct {
 	// first is the first operand's facet of the last pair. A scan lists the candidates of one facet together, so its
 	// corners are usually the ones the pair before read.
 	first facetCorners
+	// byProof takes a gap an axis proves as the answer, with no foot candidate read (ProofRun).
+	byProof bool
 }
 
 // facetCorners is one facet's corners, held for the loop that reads them. The mesh must not move meanwhile.
@@ -118,7 +120,12 @@ func (s *separatingAxis) corners(m *BoolMesh, i int) [3]r3.Vec {
 // value is ready, and it belongs to one loop on one goroutine.
 type DistanceRun struct{ axis separatingAxis }
 
-// Exceeds is TriTriDistanceExceeds.
+// ProofRun is a DistanceRun whose Exceeds is also true wherever an axis alone proves the exact distance above slack.
+// The projection onto any finite direction bounds the distance from below, so such a pair needs no float reading of
+// its feet; that reading can fail a proven pair where a facet is thin.
+func ProofRun() DistanceRun { return DistanceRun{axis: separatingAxis{byProof: true}} }
+
+// Exceeds is TriTriDistanceExceeds, or for a ProofRun true in those cases and the ones ProofRun names.
 func (r *DistanceRun) Exceeds(ta, tb [3]r3.Vec, slack float64) bool {
 	return triTriDistanceExceedsFrom(ta, tb, slack, &r.axis)
 }
@@ -159,11 +166,11 @@ func triTriDistanceFloatDecision(ta, tb [3]r3.Vec, m, slack float64, last *separ
 		edgesFailed := false
 		if last != nil && areaProven(na, m) && areaProven(nb, m) {
 			if axisGapExceeds(last.n, ta, tb, m, thr) {
-				return feetExceed(ta, tb, na, nb, slack), false
+				return last.byProof || feetExceed(ta, tb, na, nb, slack), false
 			}
 			if n, ok := edgeAxisAbove(ta, tb, na, nb, m, thr); ok {
 				last.n = n
-				return feetExceed(ta, tb, na, nb, slack), false
+				return last.byProof || feetExceed(ta, tb, na, nb, slack), false
 			}
 			edgesFailed = true
 		}
@@ -177,6 +184,9 @@ func triTriDistanceFloatDecision(ta, tb [3]r3.Vec, m, slack float64, last *separ
 		}
 		far = far || !edgesFailed && edgeAxesGapExceeds(ta, tb, na, nb, m, thr)
 		return far, !far
+	}
+	if last != nil && last.byProof {
+		return true, false
 	}
 	for i := range 3 {
 		if !clearB {
