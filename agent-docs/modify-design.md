@@ -16425,7 +16425,9 @@ audit of stage 5 at `d` and at the top of its span.
 **Mesh.** Level rings at equal steps of `t`, each wall a strip between them. A facet of a cone whose vertices span an
 angle `φ` and radii `Δr` apart stands within `r·φ²/8 + Δr·φ/4` of it, and a parabola's chord over a parameter step
 `h` within `|C|·h²/4`, `C` its square coefficient. Each vertex's distance from its station
-on the surface is measured over intervals, and a face's bound is its chord term plus the largest of them. The mesh states no occupied-volume proof, so mesh Booleans refuse
+on the surface is measured over intervals. A vertex's bound is that distance plus the largest chord term of a face
+whose facets touch it, and a face's bound is the largest of its corners' bounds
+(`agent-docs/faceted-vertex-bounds-design.md` §2). The mesh states no occupied-volume proof, so mesh Booleans refuse
 it. `export.STEP` writes facets, because the `step` module has no parabola or B-spline entity.
 
 **Refused on the body.** The pull-direction survey, fillet, chamfer, shell and a second draft.
