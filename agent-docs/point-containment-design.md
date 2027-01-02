@@ -953,6 +953,10 @@ exact radial coordinate `ρ = d × (P − A)` is not negative, and is either zer
 or above the axis frame's `SnapTol`, since the build reads a point that close
 as on the axis. Any other record goes to §2.
 
+One reader takes a displaced meridian: the host of a bore from a flat floor (`coplanar-contact-design.md` §29.17). No
+denoted point of that meridian lies farther than the displacement `delta` from the recorded one, both ways, so a point
+farther than `delta` from every recorded piece off the axis has the recorded meridian's answer.
+
 ### 10.2 The denoted set
 
 A meridian point `P` at angle `φ` denotes

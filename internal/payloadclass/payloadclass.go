@@ -18,6 +18,14 @@ func HoldsFacets(body any) bool {
 	return FacetedReader != nil && FacetedReader(body)
 }
 
+// MeshedReader reports whether a root body writes the facets of a second shape it keeps.
+var MeshedReader func(body any) bool
+
+// WritesKeptFacets reports false until root installs its reader.
+func WritesKeptFacets(body any) bool {
+	return MeshedReader != nil && MeshedReader(body)
+}
+
 // Of returns the payload class name of body, or "" before the root package has
 // installed Reader or when body is not a body handle.
 func Of(body any) string {

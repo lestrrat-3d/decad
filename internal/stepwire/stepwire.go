@@ -63,7 +63,8 @@ func Write(ctx context.Context, w io.Writer, body *decad.Body, verificationToler
 		return writeSheet(ctx, w, body, verificationTolerance)
 	}
 	header := step.Header{Description: []string{"decad body"}, Name: "body.step", Timestamp: time.Unix(0, 0).UTC(), Authors: []string{"decad"}, Organizations: []string{"decad"}}
-	heldFacets := payloadclass.HoldsFacets(body)
+	// A body whose STEP form is faceted in any case is written as the wire's facets at once, not built twice.
+	heldFacets := payloadclass.HoldsFacets(body) || payloadclass.WritesKeptFacets(body)
 	var file step.Document
 	if heldFacets {
 		file, err = export.NewFacetedSTEPFile(ctx, body, verificationTolerance, header)

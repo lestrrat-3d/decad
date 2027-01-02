@@ -127,7 +127,7 @@ func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo
 		return readBored(budget, pp)
 	case revolveinset.Floored:
 		// The host less the tool as given: the floor's face under the tool reads outside.
-		base, err := readRevolve(budget, pp.Host)
+		base, err := readChargedRevolve(budget, pp.Host)
 		if err != nil {
 			return nil, err
 		}
