@@ -314,6 +314,7 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 	if countFloor != nil && freeformTarget == 0 {
 		kept = make(unplaced, 0, 2*len(pts2))
 	}
+	placeRound := 0.0
 	for j, p := range pts2 {
 		if err := vertexBudget.Step(); err != nil {
 			return nil, err
@@ -329,10 +330,14 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 			plane = proofbound.AbsSumUpper(plane, insetBound)
 		}
 		loRound, hiRound := pp.PointRound(p.U, p.V, pp.Z0, lo), pp.PointRound(p.U, p.V, pp.Z1, hi)
+		placeRound = max(placeRound, loRound, hiRound)
 		vertexStore = append(vertexStore, proofbound.AbsSumUpper(plane, loRound), proofbound.AbsSumUpper(plane, hiRound))
 		if obs != nil {
 			obs.lift(ctx, j, p, sampleBound[j], lo, hi, vertexStore[2*j], vertexStore[2*j+1])
 		}
+	}
+	if err := refuseMergedPoints(mesh.Vertices, placeRound, vertexBudget); err != nil {
+		return nil, err
 	}
 	storeMax, err := tessellation.StoreMax(vertexStore)
 	if err != nil {
@@ -575,5 +580,28 @@ func flipCollapsedCaps(ctx context.Context, mesh *topo.Mesh, points []sectionrec
 		}
 	}
 	tessellation.UndoCostlySwaps(mesh.Vertices, mesh.Triangles, mesh.Source, store, undo)
+	return nil
+}
+
+// refuseMergedPoints refuses a mesh whose placement stored two of its vertices
+// at one point, which leaves facets without area (agent-docs/tessellation-design.md
+// §5). round is the largest rounding of a vertex's placement write; where it is
+// zero every vertex is stored exactly and none can merge. It walks the vertices,
+// never the facets.
+func refuseMergedPoints(verts []r3.Vec, round float64, budget *proofbound.WorkBudget) error {
+	if round == 0 {
+		return nil
+	}
+	seen := make(map[r3.Vec]struct{}, len(verts))
+	for _, v := range verts {
+		if err := budget.Step(); err != nil {
+			return err
+		}
+		if _, ok := seen[v]; ok {
+			return fmt.Errorf(`%w: the placement's %g mm mesh rounding stores two vertices at one point`,
+				decaderr.ErrUnsupported, round)
+		}
+		seen[v] = struct{}{}
+	}
 	return nil
 }
