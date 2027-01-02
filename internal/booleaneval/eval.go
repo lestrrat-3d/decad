@@ -75,8 +75,11 @@ type Evaluation struct {
 	Payload     facetedrecord.Payload
 	Volume      float64
 	VolumeBound float64
-	VolumeRat   *big.Rat
-	Audit       *facetproof.MeshAudit
+	// volumeRounding is the part of VolumeBound that charges float rounding: the volume that rounding the stitched
+	// vertices sweeps, and the rounding of the exact mesh volume to Volume. It is zero where a route states none.
+	volumeRounding float64
+	VolumeRat      *big.Rat
+	Audit          *facetproof.MeshAudit
 	// mass reads the volume and centroid from the operands' own readings, or is
 	// nil. TightenMass runs it, so an evaluation that builds no body does not.
 	mass func(context.Context) (*heldmass.Reading, error)
@@ -1601,6 +1604,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 	if err != nil {
 		return Evaluation{}, err
 	}
+	volumeRounding := proofbound.AbsSumUpper(roundVol, proofbound.RatAbsDiff(volumeRat, volume))
 	// The mesh audit and occupied-volume reading certify this Boolean result
 	// as a source for a later positive similarity. No unbuilt result is marked.
 	payload.BooleanSimilaritySource = true
@@ -1666,7 +1670,7 @@ func evaluate(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body,
 			flushArea = &read
 		}
 	}
-	ev := Evaluation{area: area, flushArea: flushArea, Payload: payload, Volume: volume, VolumeBound: volumeBound, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
+	ev := Evaluation{area: area, flushArea: flushArea, Payload: payload, Volume: volume, VolumeBound: volumeBound, volumeRounding: volumeRounding, VolumeRat: volumeRat, Audit: audit, OperandAGroups: targetFaces}
 	ev.bare = bareGroups(payload, tagged)
 	if located && !hasShifts && op == meshbool.OpUnion && len(ma.Triangles) > 0 && len(mb.Triangles) > 0 {
 		ev.box = unionBox(a.Bounds, b.Bounds)
