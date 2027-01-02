@@ -2655,3 +2655,34 @@ for a wall, pull or radius survey or for clearances: no reader of those takes th
 double the work. A plain `Verify`, point location and mass properties read the record. It reads the record alone, so a
 point or face query that needs a proven mesh runs the mesh Boolean's own checks when it meshes it. A point the record
 leaves open is read from the recorded operands.
+
+### 29.18 A coaxial bore whose tool runs past both ends
+
+Input class (`revolvebore.PrepareOverrun`): a `Cut` of the axial bore class whose tool ends are flush
+(`revolvebore.Prepare`: a full Revolve with a straight-sided meridian and a sloped wall, and a prism of lines, arcs or
+circles strictly inside the meridian's smallest radius, along the axis or against it), except that the tool runs strictly
+past both of the meridian's flat ends. A tool with an end on or short of one is not of this class: the mesh Boolean of a
+pair with one flush end moves a face, so it cannot be kept beside the record.
+Neither operand has been moved, and the levels of the tool cut off at the ends are floats. It is tried last before the
+mesh Boolean (`booleandispatch.BodyScaled`).
+
+The meridian lies between its two ends, so no point of the Revolve lies past them, and `A − T` equals `A − (T ∩ slab)`
+for the slab between the ends. The record is that of the flush tool. Both tool records of the `Candidate` are cut off at
+the ends: the result's walls are read from one, and a placed copy maps the other again.
+
+**Kept mesh Boolean.** The result sets `hooks.Partial` and keeps the recipe of the mesh Boolean of the pair, built on its
+first read. Measurements and mass integrate the record. Every later Boolean reads that mesh (`readBored`), as do copies,
+scaled images, patterns and blends, so each answers as on the mesh Boolean's result. A selector resolves on the mesh as
+§29.15's does, and `Section` reads the `Cut`'s operation history through it. A record that does not build is a miss,
+which leaves the pair to the mesh path.
+
+**A relief on the same axis** (`revolvebore.ReadsRecord`) is the one Boolean that reads the record: a `Cut` of a full
+Revolve tool in the frame and about the axis of the bored Revolve, neither moved. It spares the bore's mesh. The record
+holds `MeshChord` at two fifths of the finer chord the mesh Boolean of the pair asks, so this `Cut` states bounds no wider
+than on that mesh. A tool off the axis would read a wider centroid bound from the record, so it reads the mesh. Where
+the `Cut` of the record refuses, or its result states a refusal, it reads the mesh.
+
+| Test | Fixture | Asserts |
+|---|---|---|
+| `TestRfebe7b8c87181f6e` | a D bore past both ends of a chamfered collar, along the axis and against it, and tools with an end flush or short | the flush record's volume, area and faces, the mesh's selections and section, and the mesh path for the rest |
+| `TestR8723d5ca7d32dec5` | that collar, then a relief on its axis and a tool off it | the relief's volume within its narrow bound and `Verify` Sound; the off-axis `Cut` states the bounds of the mesh |

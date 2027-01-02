@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/provenance"
+	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -43,6 +44,9 @@ func rewallRefused(ctx context.Context, d *Document, op meshbool.OperationKind, 
 		return out, nil
 	}
 	in := [2]*Body{bodyHandle(sources[0]), bodyHandle(sources[1])}
+	if err := readBored(ctx, &in[0], &in[1]); err != nil {
+		return out, err
+	}
 	if in[0].spare != nil || in[1].spare != nil {
 		return out, nil
 	}
@@ -75,7 +79,9 @@ func builtBoolean(ctx context.Context, op meshbool.OperationKind, in [2]*Body, r
 // rebuiltOperand is old built again from in under old's producer identity. It answers only a faceted body that states
 // no warning and whose faces carry the same roles as old's.
 func rebuiltOperand(ctx context.Context, kind meshbool.OperationKind, in [2]*Body, old *Body) (*Body, bool) {
-	twin, built := builtBoolean(ctx, kind, in, old.n.Origin.Producer, booleanConfig{})
+	// old may be the mesh that stands for a bore past its tool's ends, whose exact routes are then left out.
+	cfg := booleanConfig{ordinary: old.public() != old}
+	twin, built := builtBoolean(ctx, kind, in, old.n.Origin.Producer, cfg)
 	if !built || !rewallable(twin) || !noCoarser(twin, old) ||
 		!maps.Equal(faceRoles(bodyNode(twin)), faceRoles(bodyNode(old))) {
 		return nil, false
@@ -87,7 +93,9 @@ func rebuiltOperand(ctx context.Context, kind meshbool.OperationKind, in [2]*Bod
 // rewallable reports a body that is one plain result: no recipe beside it, no handle standing for another and no
 // warning.
 func rewallable(b *Body) bool {
-	return b != nil && b.spare == nil && b.public() == b && len(b.n.OperationWarnings) == 0
+	// The mesh that stands for a bore past its tool's ends (readBored) rebuilds as a plain result does.
+	return b != nil && b.spare == nil && (b.public() == b || revolvebore.Overrun(ownNode(b.public()))) &&
+		len(b.n.OperationWarnings) == 0
 }
 
 func isFaceted(b *Body) bool {

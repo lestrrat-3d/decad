@@ -25,21 +25,23 @@ import (
 // are set, and those that do not change the solid. A record with any other field set goes to the mesh (fieldGuard). Whoever
 // adds a field to one of these types reads it here first and then names it.
 var recordFields = map[reflect.Type]string{
-	reflect.TypeFor[boredshaft.Payload]():    "Shaft Tools Origins joined proven host tube inner",
-	reflect.TypeFor[boredshaft.Holes]():      "Target Crossings faces",
-	reflect.TypeFor[boredshaft.Slant]():      "Target Tool faces",
-	reflect.TypeFor[boredshaft.Drilled]():    "Payload",
-	reflect.TypeFor[cavityrecord.Payload]():  "Outer Void Xform Clearance now",
-	reflect.TypeFor[revolvebore.Payload]():   "Candidate Boss MeshChord placement",
-	reflect.TypeFor[revolvebore.Boss]():      "Tool Original High Reversed Origins",
-	reflect.TypeFor[revolvebore.Candidate](): "Revolve Tool OriginalTool ToolReversed Meridian Caps TargetOrigins ToolOrigins Through Pocket",
-	reflect.TypeFor[revolveinset.Payload]():  "Inset Names made",
-	reflect.TypeFor[revolveseat.Inset]():     "Prism Host Voids Bosses",
-	reflect.TypeFor[revolveseat.Host]():      "Turned Faces",
-	reflect.TypeFor[revolveseat.Part]():      "Turned Tool Discs Host Covers foot centre reach whole Leans Blurred box",
-	reflect.TypeFor[revolveinset.Floored]():  "Host Tool Bore FloorSegment EndSegment Shave Faces Walls",
-	reflect.TypeFor[revolveinset.Bored]():    "Bored Walls",
-	reflect.TypeFor[revolveseat.Bored]():     "Turned Tool Plate Posts Loops Ends",
+	reflect.TypeFor[boredshaft.Payload]():   "Shaft Tools Origins joined proven host tube inner",
+	reflect.TypeFor[boredshaft.Holes]():     "Target Crossings faces",
+	reflect.TypeFor[boredshaft.Slant]():     "Target Tool faces",
+	reflect.TypeFor[boredshaft.Drilled]():   "Payload",
+	reflect.TypeFor[cavityrecord.Payload](): "Outer Void Xform Clearance now",
+	reflect.TypeFor[revolvebore.Payload]():  "Candidate Boss MeshChord placement",
+	reflect.TypeFor[revolvebore.Boss]():     "Tool Original High Reversed Origins",
+	reflect.TypeFor[revolvebore.Candidate](): "Revolve Tool OriginalTool ToolReversed Meridian Caps TargetOrigins ToolOrigins Through Pocket " +
+		// Overrun picks the shape that later operations read. It does not change the solid.
+		"Overrun",
+	reflect.TypeFor[revolveinset.Payload](): "Inset Names made",
+	reflect.TypeFor[revolveseat.Inset]():    "Prism Host Voids Bosses",
+	reflect.TypeFor[revolveseat.Host]():     "Turned Faces",
+	reflect.TypeFor[revolveseat.Part]():     "Turned Tool Discs Host Covers foot centre reach whole Leans Blurred box",
+	reflect.TypeFor[revolveinset.Floored](): "Host Tool Bore FloorSegment EndSegment Shave Faces Walls",
+	reflect.TypeFor[revolveinset.Bored]():   "Bored Walls",
+	reflect.TypeFor[revolveseat.Bored]():    "Turned Tool Plate Posts Loops Ends",
 	reflect.TypeFor[stackedrecord.Payload](): "Slabs Interfaces Frame Xform SectionDelta Rounded RepeatInsetLocal ClosedShell Upstream " +
 		// reads keeps what a build integrated from the slabs' regions, and MeshChord only caps a mesh's chord. Neither
 		// changes the solid.
