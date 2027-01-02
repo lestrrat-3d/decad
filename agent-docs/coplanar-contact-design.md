@@ -2027,7 +2027,10 @@ hole's wall (a wall that is an arc has its own rule below). `Inset.AddVoid` then
 corner blend is no record. A blend's feet and connector are floats, so the rewrite proves how far they lie from the
 exact blend with the prism blend's own rounding proof (`brepmodify.LineCornerCharge`), and the part keeps that as its
 meridian's section displacement, as a rounded cap's part does (`Inset.AddChargedVoid`), which clears the outline again
-by the charged reach. No bound is no record. A rounded
+by the charged reach. No bound is no record. The whole tool,
+which the exact point reader reads (`agent-docs/point-containment-design.md` §10), holds the same rounded feet. It carries
+the charge as `BlendDelta` and lists in `BlendHeld` the walls that the rewrite leaves on their exact lines, so a point
+within the charge of another wall of the tool is left to the mesh. A rounded
 rim's arc is tangent to the flat face: it ends exactly over its centre, at the distance of the radius its start denotes
 (`mseg.touchesAtEnd`). The blend's face is `fillet(i)` or
 `chamfer(i)`, and it takes an equal setback or radius whose conversion to millimetres is exact. Upright edges of the

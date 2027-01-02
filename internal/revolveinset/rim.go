@@ -87,12 +87,39 @@ func (p Payload) RimBlended(ctx context.Context, env topo.Env, edges []*topo.Edg
 		unnamed(&last.Turned, env.Ref)
 		last.Blurred = blurred && (p.Voids[part].Blurred || move > 0)
 		unnamed(&last.Tool, env.Ref)
+		// The tool of a line-walled blend holds rounded feet too. A point reading leaves open what lies within move of
+		// the walls they move, and reads the rest.
+		if move > 0 && !last.Blurred && last.Tool.OutlineDelta() == 0 {
+			last.Tool.BlendDelta = move
+			last.Tool.BlendHeld = heldWalls(p.Voids[part].Turned.Profile.Outer.Segments, last.Tool.Profile.Outer.Segments)
+		}
 		in.Voids = slices.Insert(in.Voids[:len(in.Voids)-1], part, last)
 		next.Inset = in
 		corners = corners[n:]
 	}
 	out, ok, err = next.built(ctx, env, true, nil)
 	return out, arced, ok, err
+}
+
+// heldWalls lists the segments of a blended meridian that the blend's rounding does not move: those of the meridian it
+// was read from, and each line that lies exactly on one of that meridian's lines.
+func heldWalls(from, blended []sectionrecord.CurveSegment) []sectionrecord.CurveSegment {
+	var held []sectionrecord.CurveSegment
+	for _, seg := range blended {
+		line, isLine := seg.(sectionrecord.LineSeg)
+		if slices.ContainsFunc(from, func(s sectionrecord.CurveSegment) bool {
+			if !isLine {
+				arc, ok := seg.(sectionrecord.ArcSeg)
+				was, wasArc := s.(sectionrecord.ArcSeg)
+				return ok && wasArc && arc == was
+			}
+			was, ok := s.(sectionrecord.LineSeg)
+			return ok && collinear(was.Start, was.End, line.Start) && collinear(was.Start, was.End, line.End)
+		}) {
+			held = append(held, seg)
+		}
+	}
+	return held
 }
 
 // rimOf finds the meridian corner that gives e its full circle.
