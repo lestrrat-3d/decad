@@ -840,7 +840,8 @@ refused.
 
 A block with rectangular pockets or rectangular through holes, made by a Boolean, keeps exact
 rounded inner corners in an inward shell opened at one flat side that every feature stays more than twice the wall away
-from. `Verify` reads it as `decad.Sound`.
+from. `Verify` reads it as `decad.Sound`. With through holes, `Body.Section` answers it on planes square to
+a world axis; a plane that crosses a rounded corner carries a bound.
 
 An inward `decad.Shell` of a mesh solid, or of a Boolean result it cannot shell exactly, can leave an inner corner sharp
 where the true wall is rounded with the thickness as radius. `Verify` reads that body, and every body built from it, as
