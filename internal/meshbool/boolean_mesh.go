@@ -222,8 +222,10 @@ type BoolMesh struct {
 	// boxTree is the tree pairTree builds. It is nil for a mesh that no
 	// PrepContext prepared.
 	boxTree *lazyBoxTree
-	// cornerTree is the last tree an unmetered cornerMesh of this mesh built.
-	cornerTree *BoxTree
+	// cornerTree is the last whole tree an unmetered cornerMesh of this mesh built, and cornerSplit the last one such
+	// a mesh built only where its searches reached.
+	cornerTree  *BoxTree
+	cornerSplit *splitTree
 	// depth builds the depth fields below on the first depth search
 	// (prepareDepth). It is nil for a mesh that no PrepContext prepared.
 	depth *depthTables
