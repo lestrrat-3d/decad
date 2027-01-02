@@ -337,7 +337,8 @@ func makePlan(o options) (plan, error) {
 func squash(s string) string { return strings.ReplaceAll(s, "_", "") }
 
 // relatedTests adds the tests of the root and apitest test files named after a
-// changed package or root file. A name under six letters matches too much.
+// changed package or root file: the file's name starts or ends with it. A name
+// under six letters matches too much.
 func relatedTests(o options, words []string, named map[string]bool) error {
 	for _, dir := range []string{".", "apitest"} {
 		files, err := filepath.Glob(filepath.Join(o.root, dir, "*_test.go"))
@@ -349,7 +350,7 @@ func relatedTests(o options, words []string, named map[string]bool) error {
 			stem := squash(strings.TrimSuffix(base, "_test.go"))
 			related := o.also != nil && o.also.MatchString(base) || len(words) > 0 && guardFiles.MatchString(base)
 			for _, word := range words {
-				related = related || (len(word) >= 6 && strings.HasPrefix(stem, word))
+				related = related || (len(word) >= 6 && (strings.HasPrefix(stem, word) || strings.HasSuffix(stem, word)))
 			}
 			if !related {
 				continue
