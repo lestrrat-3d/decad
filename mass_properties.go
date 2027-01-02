@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/crossprism"
 	"github.com/lestrrat-3d/decad/internal/massdispatch"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -75,9 +76,11 @@ func (b *Body) MassProperties(ctx context.Context, density units.Value) (MassPro
 	if b == nil {
 		return MassProperties{}, fmt.Errorf("%w: nil body", ErrDegenerate)
 	}
-	b, err := b.recipeMesh(ctx)
-	if err != nil {
-		return MassProperties{}, err
+	if _, crossed := ownNode(b).ReadPayload().(crossprism.Payload); !crossed { // that record answers itself
+		var err error
+		if b, err = b.recipeMesh(ctx); err != nil {
+			return MassProperties{}, err
+		}
 	}
 	if b.cut != nil && b.boxCarved() {
 		b = b.proven(ctx) // the cut reads the moments far closer than the record's own mesh

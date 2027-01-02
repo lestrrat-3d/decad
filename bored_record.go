@@ -3,19 +3,27 @@ package decad
 import (
 	"context"
 
+	"github.com/lestrrat-3d/decad/internal/crossprism"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
 // This file chooses what a Boolean reads of a bore whose tool ran past both ends
-// (agent-docs/coplanar-contact-design.md §29.18). It is in root to read the private mesh of the body.
+// (agent-docs/coplanar-contact-design.md §29.18), and of the common part of two crossing extrusions
+// (agent-docs/cross-extrusion-design.md §7). It is in root to read the private mesh of the body.
 
-// readBored puts in place of each such bore the mesh Boolean of its pair, so the operation answers as on that mesh.
+// readsPairMesh reports that every later operation on n, a body's own record, answers as on the mesh Boolean of its pair.
+func readsPairMesh(n *topo.Body) bool {
+	_, crossed := n.ReadPayload().(crossprism.Payload)
+	return crossed || revolvebore.Overrun(n)
+}
+
+// readBored puts in place of each such body the mesh Boolean of its pair, so the operation answers as on that mesh.
 // Where the mesh is refused the record stands. It returns only a context error.
 func readBored(ctx context.Context, bodies ...**Body) error {
 	for _, b := range bodies {
-		if (*b).spare == nil || !revolvebore.Overrun(ownNode(*b)) {
+		if (*b).spare == nil || !readsPairMesh(ownNode(*b)) {
 			continue
 		}
 		mesh, err := (*b).shapeOf(ctx, (*b).spare)

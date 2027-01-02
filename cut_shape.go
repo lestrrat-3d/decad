@@ -13,6 +13,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/cavityrecord"
+	"github.com/lestrrat-3d/decad/internal/crossprism"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -580,8 +581,7 @@ func verifiedOperands(ctx context.Context, live []*topo.Body) ([]*topo.Body, err
 			continue
 		}
 		_, cavity := n.ReadPayload().(cavityrecord.Payload)
-		_, chamfer := n.ReadPayload().(runchamfer.Payload)
-		if !cavity && !chamfer || b.spare == nil {
+		if !cavity && !b.readsMesh() || b.spare == nil {
 			continue
 		}
 		o, err := b.shapeOf(ctx, b.spare)
@@ -818,7 +818,7 @@ func (b *Body) verifyCut() *cutShape {
 		return b.cut
 	}
 	switch p := ownNode(b).ReadPayload().(type) {
-	case draftrecord.Payload, runchamfer.Payload: // no survey reads either record
+	case draftrecord.Payload, runchamfer.Payload, crossprism.Payload: // no survey reads these records
 		return b.spare
 	case revolvebore.Payload:
 		// The wall and clearance surveys do not read a post on a bored Revolve, a bore off the axis or a blind pocket.
@@ -868,7 +868,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 			}
 			continue
 		}
-		if b.spare != nil && n == bodyIdentityNode(b) && (meshReadCavity(b) || b.exactRunChamfer()) {
+		if b.spare != nil && n == bodyIdentityNode(b) && (meshReadCavity(b) || b.readsMesh()) {
 			unbuilt = append(unbuilt, b.spare) // a reader of this record's mesh states what the mesh's own checks prove
 		}
 		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxCarved() && !b.meshRead() &&
@@ -917,7 +917,7 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 				return true
 			}
 			switch n.ReadPayload().(type) {
-			case cavityrecord.Payload, runchamfer.Payload:
+			case cavityrecord.Payload, runchamfer.Payload, crossprism.Payload:
 				return true
 			}
 			p, ok := ownNode(bodyHandle(n)).ReadPayload().(revolvebore.Payload)

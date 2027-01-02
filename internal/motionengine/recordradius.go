@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/crossprism"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
@@ -40,6 +41,8 @@ func moverRecordRadius(ctx context.Context, b *topo.Body) float64 {
 		return prismRecordRadius(pl)
 	case runchamfer.Payload:
 		return prismRecordRadius(pl.Prism) // the chamfer only removes material
+	case crossprism.Payload:
+		return pl.MoverRecordRadius()
 	case draftrecord.Payload:
 		return pl.MoverRecordRadius()
 	case draftrecord.ConicPayload:

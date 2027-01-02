@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/contactround"
+	"github.com/lestrrat-3d/decad/internal/crossprism"
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
@@ -167,6 +168,11 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 	if shaft, ok := boredOf(b.Payload); ok {
 		return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
 			return shaft.UnitInertia(ctx, b.Centroid.Value)
+		})
+	}
+	if crossed, ok := b.Payload.(crossprism.Payload); ok {
+		return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
+			return crossed.UnitInertia(ctx, b.Centroid.Value)
 		})
 	}
 	if shaft, ok := b.Payload.(flatshaft.Payload); ok {

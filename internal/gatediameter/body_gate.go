@@ -12,6 +12,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/chainrecord"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
+	"github.com/lestrrat-3d/decad/internal/crossprism"
 	"github.com/lestrrat-3d/decad/internal/diameter"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/gatewitness"
@@ -285,8 +286,9 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 	if payload, ok := body.Payload.(revolveplan.ChainPayload); ok {
 		return handledGate(chainRevolveEdgeGateDiameter(ctx, body, payload.SectionDelta))
 	}
-	if _, ok := body.Payload.(runchamfer.Payload); ok {
-		// Every corner of an exact run chamfer is a point of the body within its vertex bound.
+	switch body.Payload.(type) {
+	case runchamfer.Payload, crossprism.Payload:
+		// Every corner of these records is a point of the body within its vertex bound.
 		return handledGate(cornerGateDiameter(ctx, body))
 	}
 	if payload, ok := body.Payload.(breprecord.Payload); ok {

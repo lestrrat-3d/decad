@@ -7,6 +7,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/boolupstream"
 	"github.com/lestrrat-3d/decad/internal/brepmodify"
+	"github.com/lestrrat-3d/decad/internal/crossprism"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/heldmass"
 	"github.com/lestrrat-3d/decad/internal/measurement"
@@ -64,7 +65,7 @@ const readChord = 0.001
 // mesh result, and b where that is refused too. It returns only a context error. It is in root because the view is a
 // field of Body.
 func (b *Body) chamferMesh(ctx context.Context) (*Body, error) {
-	if b == nil || !b.exactRunChamfer() {
+	if b == nil || !b.readsMesh() {
 		return b, nil
 	}
 	return b.readView.Get(ctx, func(ctx context.Context) (*Body, error) {
@@ -118,17 +119,22 @@ func (m readMeshes) TessellateOperand(ctx context.Context, b *topo.Body, chord f
 	return m.pairMeshes.TessellateOperand(ctx, b, min(chord, readChord))
 }
 
-// recipeMesh is the cutter route's mesh result for an exact run chamfer, which the mass readings and the contact pair
-// read, and b itself for any other body. It returns only a context error.
+// recipeMesh is the mesh result for a body with readsMesh, which the contact pair reads and the mass readings of a chamfer
+// too, and b itself for any other body. It returns only a context error.
 func (b *Body) recipeMesh(ctx context.Context) (*Body, error) {
-	if b == nil || b.spare == nil || !b.exactRunChamfer() {
+	if b == nil || b.spare == nil || !b.readsMesh() {
 		return b, nil
 	}
 	return b.shapeOf(ctx, b.spare)
 }
 
-// exactRunChamfer reports that b's own shape is an exact chamfer of whole runs of a cap loop.
-func (b *Body) exactRunChamfer() bool {
-	_, ok := ownNode(b).ReadPayload().(runchamfer.Payload)
-	return ok
+// readsMesh reports that b's own shape is a record which only Verify, the measurements and the mesher read: an exact chamfer
+// of whole runs of a cap loop, or the common part of two extrusions that cross. Every other reader takes its mesh. It is in
+// root to read b's own node.
+func (b *Body) readsMesh() bool {
+	switch ownNode(b).ReadPayload().(type) {
+	case runchamfer.Payload, crossprism.Payload:
+		return true
+	}
+	return false
 }

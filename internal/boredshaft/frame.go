@@ -17,16 +17,20 @@ import (
 // as this package reads bores.
 
 // Series is an enclosed Taylor expansion, and Order its highest coefficient.
-type Series = series
+type Series = intervaljet.Series
+
+type series = intervaljet.Series
 
 // Order is the highest coefficient of a Series.
-const Order = order
+const Order = intervaljet.Order
+
+const order = intervaljet.Order
 
 // SeriesConst is the constant x.
-func SeriesConst(x intervaljet.Interval) Series { return seriesConst(x) }
+func SeriesConst(x intervaljet.Interval) Series { return intervaljet.SeriesConst(x) }
 
 // SeriesVar is the variable itself at x.
-func SeriesVar(x intervaljet.Interval) Series { return seriesVar(x) }
+func SeriesVar(x intervaljet.Interval) Series { return intervaljet.SeriesVar(x) }
 
 // Frame is a round prism's coordinates: its axis is Z, and its circle's centre at Z0 the origin.
 type Frame struct {

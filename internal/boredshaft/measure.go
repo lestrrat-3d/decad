@@ -171,16 +171,16 @@ type quad struct{ x, half, chord, speed, angle series }
 // integrates to a value of a_order over the whole cell times 2w^(order+1)/(order+1).
 func (c *Cut) sum(R iv, f func(quad) [4]series) ([4]iv, bool) {
 	pt := intervaljet.Point
-	one, two := seriesConst(pt(1)), pt(2)
-	radius, offset, square := seriesConst(c.Radius), seriesConst(c.Offset), seriesConst(R.Sq())
+	one, two := intervaljet.SeriesConst(pt(1)), pt(2)
+	radius, offset, square := intervaljet.SeriesConst(c.Radius), intervaljet.SeriesConst(c.Offset), intervaljet.SeriesConst(R.Sq())
 	integrands := func(t series, sign float64) ([4]series, bool) {
 		square1 := t.Mul(t)
 		under := one.Add(square1)
 		x, okX := radius.Mul(one.Sub(square1)).Div(under)
 		x = x.Scale(pt(sign))
-		half, okHalf := t.Scale(two.Mul(c.Radius)).Div(under) // sqrt(r² − x²)
-		speed, okSpeed := half.Scale(two).Div(under)          // |dx/dt|
-		angle, okAngle := seriesConst(two).Div(under)         // |dx/dt| over sqrt(r² − x²)
+		half, okHalf := t.Scale(two.Mul(c.Radius)).Div(under)     // sqrt(r² − x²)
+		speed, okSpeed := half.Scale(two).Div(under)              // |dx/dt|
+		angle, okAngle := intervaljet.SeriesConst(two).Div(under) // |dx/dt| over sqrt(r² − x²)
 		off := offset.Add(x)
 		chord, ok := square.Sub(off.Mul(off)).Sqrt() // sqrt(R² − (e + x)²)
 		if !ok || !okX || !okHalf || !okSpeed || !okAngle {
@@ -193,7 +193,7 @@ func (c *Cut) sum(R iv, f func(quad) [4]series) ([4]iv, bool) {
 	for i := range firstCells {
 		for _, sign := range [2]float64{1, -1} {
 			lo := float64(i) / firstCells
-			if over, ok := integrands(seriesVar(iv{Lo: lo, Hi: lo + 1.0/firstCells}), sign); ok {
+			if over, ok := integrands(intervaljet.SeriesVar(iv{Lo: lo, Hi: lo + 1.0/firstCells}), sign); ok {
 				for k := range size {
 					size[k] = max(size[k], math.Abs(over[k][0].Lo), math.Abs(over[k][0].Hi))
 				}
@@ -205,7 +205,7 @@ func (c *Cut) sum(R iv, f func(quad) [4]series) ([4]iv, bool) {
 	add = func(lo, h, sign float64) bool {
 		finest := h <= 1.0/finestCells
 		halve := func() bool { return add(lo, h/2, sign) && add(lo+h/2, h/2, sign) }
-		over, ok := integrands(seriesVar(iv{Lo: lo, Hi: lo + h}), sign)
+		over, ok := integrands(intervaljet.SeriesVar(iv{Lo: lo, Hi: lo + h}), sign)
 		if !ok {
 			return !finest && halve()
 		}
@@ -230,7 +230,7 @@ func (c *Cut) sum(R iv, f func(quad) [4]series) ([4]iv, bool) {
 				}
 			}
 		}
-		at, ok := integrands(seriesVar(pt(lo+h/2)), sign)
+		at, ok := integrands(intervaljet.SeriesVar(pt(lo+h/2)), sign)
 		if !ok {
 			return false
 		}

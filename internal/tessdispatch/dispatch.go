@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
+	"github.com/lestrrat-3d/decad/internal/crossprism"
 	"github.com/lestrrat-3d/decad/internal/payloadclass"
 
 	"github.com/lestrrat-3d/r3"
@@ -243,6 +244,11 @@ func Body(ctx context.Context, b *topo.Body, chord float64, verify Verify, opts 
 	if rp, ok := b.Payload.(runchamfer.Payload); ok {
 		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
 			return runchamfer.Tessellate(ctx, b, rp, chord)
+		})
+	}
+	if cp, ok := b.Payload.(crossprism.Payload); ok {
+		return refineChord(chord, func(chord float64) (*topo.Mesh, error) {
+			return crossprism.Tessellate(ctx, b, cp, chord)
 		})
 	}
 	if cp, ok := b.Payload.(draftrecord.ConicPayload); ok {

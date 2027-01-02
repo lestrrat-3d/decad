@@ -245,7 +245,7 @@ func meshPair(ctx context.Context, a, b *Body, chord units.Value) (*topo.Body, *
 	for i, body := range [2]*Body{a, b} {
 		o := body.proven(ctx)
 		mesh, cavity := o, false
-		if o.spare != nil && o.exactRunChamfer() {
+		if o.spare != nil && o.readsMesh() {
 			var err error
 			if mesh, err = o.recipeMesh(ctx); err != nil {
 				return nil, nil, false, err
