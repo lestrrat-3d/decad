@@ -256,6 +256,10 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 		a, b = left, right
 		body, ok, err = cupStackCut(ctx, env, a.Payload, b.Payload, hooks)
 	}
+	if err == nil && !ok && op == meshbool.OpCut {
+		a, b = left, right
+		body, ok, err = chamferedCut(ctx, env, a, b, hooks)
+	}
 	if err != nil || !ok || body == nil {
 		return body, ok, err
 	}
@@ -295,6 +299,29 @@ func cupStackCut(ctx context.Context, env topo.Env, a, b topo.Payload, hooks Hoo
 		return nil, false, ctx.Err()
 	}
 	*hooks.Partial, *hooks.FinerMesh = true, true
+	return body, true, nil
+}
+
+// chamferedCut removes a full Revolve from a cap-chamfered round prism on its axis
+// (agent-docs/coplanar-contact-design.md §29.16). It runs after every other route and keeps the mesh Boolean's result for
+// the operations that cannot read the record. A later mesh Boolean tessellates the record itself, so FinerMesh stays
+// false. Whatever it does not build, a refusal included, takes the mesh path; only cancellation is an error.
+func chamferedCut(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || hooks.MatchingFaces || hooks.Partial == nil {
+		return nil, false, nil
+	}
+	record, ok, err := revolveseat.ChamferedCut(ctx, a, b)
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	body, err := revolveplan.Build(ctx, env, record, freeform.NewFreeformWork())
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, false, ctxErr
+	}
+	if err != nil {
+		return nil, false, nil //nolint:nilerr // a refused build is a miss: the mesh route answers or refuses
+	}
+	*hooks.Partial = true
 	return body, true, nil
 }
 
