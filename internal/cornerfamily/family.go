@@ -55,6 +55,23 @@ type Corner struct {
 	// for the far end many times.
 	memoAt            IV
 	memoParam, turned IV
+	// logs holds the logarithms of the last two parameters integrated between:
+	// every reading of one corner integrates between the same two.
+	logs [2]struct{ of, is IV }
+	next int
+}
+
+// logarithm is the package's logarithm of x, kept for the corner.
+func (c *Corner) logarithm(x IV) IV {
+	for _, e := range c.logs {
+		if e.of.Lo == x.Lo && e.of.Hi == x.Hi {
+			return e.is
+		}
+	}
+	out := logarithm(x)
+	c.logs[c.next].of, c.logs[c.next].is = x, out
+	c.next = 1 - c.next
+	return out
 }
 
 // Curved reports a corner that is not a straight line in the amount.
@@ -167,6 +184,8 @@ type Walk struct {
 	Rad    IV
 	Sigma  int64
 	Sweep0 IV
+	// start is the arc's start angle at t = 0, kept from its first read.
+	start IV
 }
 
 // RadiusPoly is r = R − σ·t(x) of a moving arc, and R of one that stays.

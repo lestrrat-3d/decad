@@ -53,7 +53,7 @@ func angleIntegral(c *Corner, w *Walk, q, p int, d IV) (IV, error) {
 	} else {
 		turn = c.alongS().Derivative().Scale(c.a0)
 	}
-	return Sub(Mul(atD, delta), weight.Mul(turn).Integral(c.X0, x1)), nil
+	return Sub(Mul(atD, delta), weight.Mul(turn).integral(c.X0, x1, c.logarithm)), nil
 }
 
 // Read integrates the section readings from 0 to d. With farOnly it reads only
@@ -86,7 +86,7 @@ func (f *Family) Read(budget *proofbound.WorkBudget, d IV, farOnly bool) (Readin
 				}
 				k := Q(sign, 1)
 				dt := c.T.Derivative()
-				over := func(p Poly) IV { return Mul(k, p.Mul(dt).Integral(x0, x1)) }
+				over := func(p Poly) IV { return Mul(k, p.Mul(dt).integral(x0, x1, c.logarithm)) }
 				var area, mu, mv Poly
 				if w.IsCircular() {
 					wu, wv := c.U.Add(P(Neg(w.C[0]))), c.V.Add(P(Neg(w.C[1])))

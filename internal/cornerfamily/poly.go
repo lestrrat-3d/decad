@@ -107,7 +107,10 @@ func (p Poly) Eval(x IV) IV {
 
 // Integral is ∫ p dx from x0 to x1. A 1/x term integrates to the logarithm, so
 // then both ends are at least one.
-func (p Poly) Integral(x0, x1 IV) IV {
+func (p Poly) Integral(x0, x1 IV) IV { return p.integral(x0, x1, logarithm) }
+
+// integral is Integral with the logarithm read through ln.
+func (p Poly) integral(x0, x1 IV, ln func(IV) IV) IV {
 	if p.Lo >= 0 {
 		anti := Poly{Lo: p.Lo + 1, C: make([]IV, len(p.C))}
 		for i := range p.C {
@@ -129,7 +132,7 @@ func (p Poly) Integral(x0, x1 IV) IV {
 		}
 		anti.C[i] = Mul(p.C[i], Q(1, int64(k+1)))
 	}
-	return Add(Sub(anti.Eval(x1), anti.Eval(x0)), Mul(logs, Sub(logarithm(x1), logarithm(x0))))
+	return Add(Sub(anti.Eval(x1), anti.Eval(x0)), Mul(logs, Sub(ln(x1), ln(x0))))
 }
 
 // logarithm encloses ln x for x at least one, as asinh((x − 1/x)/2).
