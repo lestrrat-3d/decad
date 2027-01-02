@@ -46,6 +46,18 @@ func IntervalReading(iv proofbound.RatInterval, unit units.Unit) (measurement.Me
 		Exactness: readingExactness(bound)}, nil
 }
 
+// MassOfVolume is the mass of a solid of the volume reading volume at density.
+func MassOfVolume(volume measurement.Measurement, density units.Value) (measurement.Measurement, error) {
+	held, bound := proofarith.FloatRat(volume.Value.Base()), proofarith.FloatRat(volume.Bound.Base())
+	magnitude, factor := proofarith.FloatRat(density.Mag()), proofarith.FloatRat(density.Unit().Factor())
+	if held == nil || bound == nil || magnitude == nil || factor == nil {
+		return measurement.Measurement{}, fmt.Errorf("%w: mass property cannot be represented finitely", decaderr.ErrNotFinite)
+	}
+	iv := proofbound.IntervalScale(proofbound.IntervalWiden(proofbound.PointInterval(held), bound),
+		new(big.Rat).Mul(magnitude, factor))
+	return IntervalReading(iv, units.Kilogram)
+}
+
 // Reading rounds one exact rational to a public scalar reading.
 func Reading(exact *big.Rat, unit units.Unit) (measurement.Measurement, error) {
 	value, _ := exact.Float64()

@@ -331,6 +331,14 @@ const (
 	meshLadderLast  = 14
 )
 
+// fineRimsKey marks a context whose mass reading is of a body that stands for a mesh Boolean.
+type fineRimsKey struct{}
+
+// ForMeshResult is ctx for the mass reading of a body of exact faces that keeps the recipe of the ordinary mesh Boolean.
+func ForMeshResult(ctx context.Context) context.Context {
+	return context.WithValue(ctx, fineRimsKey{}, true)
+}
+
 // errMassIntervalUnproved marks a held-mesh reading whose volume or tensor
 // interval does not prove positive. A finer mesh may prove it, so the ladder
 // continues on it and on nothing else.
@@ -363,13 +371,33 @@ func verifiedMeshMassProperties(ctx context.Context, mesher verifiedmesh.Mesher,
 	if proofbound.IsNonFinite(diameter) || diameter <= 0 {
 		return massmoment.MassReadings{}, fmt.Errorf("%w: mesh mass has no finite positive diameter", decaderr.ErrUnsupported)
 	}
+	// A BRep that stands for a mesh Boolean and whose blended rims only a mesh reads is meshed as finely as the ladder
+	// goes first: that Boolean is that fine, and a coarser mesh states far wider readings than its mesh does. Where the
+	// fine mesh is refused, the ladder runs as for any other body.
+	fine := ctx.Value(fineRimsKey{}) != nil && RimsReadMesh(b)
 	key := intervalKey{bounds: b.Bounds}
 	if intervals, ok := heldIntervals(b, key); ok {
 		if err := topo.RequireHeldChecksPassed(ctx, b); err != nil {
 			return massmoment.MassReadings{}, err
 		}
 		if result, err := massmoment.PublishMeshIntervals(ctx, intervals, density); !errors.Is(err, errMassIntervalUnproved) {
-			return result, err
+			if err != nil || !fine {
+				return result, err
+			}
+			return closerFromBody(b, density, result)
+		}
+	}
+	if fine {
+		intervals, err := meshIntervalsAt(ctx, mesher, b, math.Ldexp(diameter, -meshLadderLast))
+		if err == nil {
+			result, unproved := massmoment.PublishMeshIntervals(ctx, intervals, density)
+			if unproved == nil {
+				holdIntervals(b, key, intervals)
+				return closerFromBody(b, density, result)
+			}
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return massmoment.MassReadings{}, ctxErr
 		}
 	}
 	keep := true
@@ -390,6 +418,20 @@ func verifiedMeshMassProperties(ctx context.Context, mesher verifiedmesh.Mesher,
 		}
 	}
 	return massmoment.MassReadings{}, fmt.Errorf("%w: tolerance ladder exhausted at diameter·2^-%d", errMassIntervalUnproved, meshLadderLast)
+}
+
+// closerFromBody takes the mass and the centre from b's own volume and centroid where those bound them closer than the
+// mesh reading result does. A BRep with blended rims states both from its exact faces.
+func closerFromBody(b *topo.Body, density units.Value, result massmoment.MassReadings) (massmoment.MassReadings, error) {
+	mass, err := massmoment.MassOfVolume(b.Volume, density)
+	if err != nil {
+		return massmoment.MassReadings{}, err
+	}
+	result.Mass = closer(result.Mass, mass)
+	if b.Centroid.Bound.Base() < result.Center.Bound.Base() {
+		result.Center = b.Centroid
+	}
+	return result, nil
 }
 
 // meshIntervalsAt is one step of the ladder at chord tolerance tol

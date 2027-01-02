@@ -16,6 +16,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/stackedrecord"
@@ -230,6 +231,12 @@ func RecordedOperands(budget *proofbound.WorkBudget, src RecordedSource, n *topo
 		cavityrecord.Payload,
 		apartrecord.Payload, BooleanRecord:
 		if n.PrivateShift != nil {
+			return 0, nil, false, nil
+		}
+		recorded = true
+	case revolvebore.Payload:
+		// A bore past its tool's ends is the Cut of its pair, and its record has no reader of its own.
+		if n.PrivateShift != nil || !p.Candidate.Overrun {
 			return 0, nil, false, nil
 		}
 		recorded = true

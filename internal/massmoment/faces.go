@@ -32,12 +32,14 @@ type FaceRecord struct {
 	Delta, Z0Delta, Z1Delta float64
 }
 
-// FacesRecord is a solid stated by its faces and its blended whole-circle rims. Every Embed maps into Frame.
+// FacesRecord is a solid stated by its faces, its blended whole-circle rims and its chamfered straight-sided rims. Every
+// Embed maps into Frame.
 type FacesRecord struct {
 	Frame     r3.Frame
 	Transform r3.Transform
 	Faces     []FaceRecord
 	Rims      []RimRecord
+	PolyRims  []PolyRimRecord
 }
 
 // UnitInertia is the solid's centroidal inertia at density one, read about anchor.
@@ -56,11 +58,20 @@ func FacesWorldMoments(ctx context.Context, p FacesRecord, anchor r3.Vec) (Momen
 		discs := rim.discs()
 		faces = append(faces, discs[:]...)
 	}
+	for _, rim := range p.PolyRims {
+		discs := rim.discs()
+		faces = append(faces, discs[:]...)
+	}
 	local, err := facesMoments(ctx, faces)
 	if err != nil {
 		return Moments{}, err
 	}
 	for _, rim := range p.Rims {
+		if local, err = rim.addTo(ctx, local); err != nil {
+			return Moments{}, err
+		}
+	}
+	for _, rim := range p.PolyRims {
 		if local, err = rim.addTo(ctx, local); err != nil {
 			return Moments{}, err
 		}

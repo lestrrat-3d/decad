@@ -460,6 +460,11 @@ body in one region reads there only the error of that region.
   corners are off by rounding and by the shortcut at tangent junctions (`MeshRims.Place`). A facet that stands for a part
   of a plane (`MeshRims.Flat`: the bevel along a line, the cutter's caps) moves within that plane first, so its tube has
   only the radius `Place`. A cutter of lines alone is its own true solid and has no such error.
+- **Exact run chamfers** (`internal/runchamfer/located.go`). Each chord column of the bevel is one cell, and the error
+  of its straight part is cut into 16 equal heights. The swept and rounding volume joins `Rest`.
+- **Bores past both ends** (`internal/revolveboretess/located.go`). A `revolvebore` record whose tool runs past both
+  ends keeps the cells of the parts it places; a part that states none is one cell, and the projection volume joins
+  `Rest`.
 - **Boxes.** A cell is the box of the chord's held corners, grown by the sagittas
   that bound the sliver and by the coordinate displacement.
 - **Rounding.** The coordinate, section and placement stages sweep the whole
