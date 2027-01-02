@@ -28,6 +28,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -324,6 +325,8 @@ type booleanConfig struct {
 	ordinary bool
 	// splitPiece marks the Cut that Split by a plane builds a piece with (booleandispatch.Hooks.SplitPiece).
 	splitPiece bool
+	// boredRecord marks a Cut that reads the record of a bore past its tool's ends (bored_record.go).
+	boredRecord bool
 }
 
 // tessellateBooleanOperand meshes one boolean operand at its own request
@@ -445,6 +448,14 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 	cfg booleanConfig) (booleanBuild, error) {
 	bodyNode(a)
 	bodyNode(b)
+	if body, err := boredRecordCut(ctx, d, op, a, b, cfg); err != nil {
+		return booleanBuild{}, err
+	} else if body != nil {
+		return booleanBuild{ctx: ctx, route: routeSpan, body: body, span: 1}, nil
+	}
+	if err := readBored(ctx, &a, &b); err != nil {
+		return booleanBuild{}, err
+	}
 	if op == meshbool.OpCut && !cfg.matchingFaces {
 		ctx = withJoinedLoftSource(ctx, d, b)
 	}
@@ -700,7 +711,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	if err := readOperands(ctx, &a, &b); err != nil { // an earlier step of the same operation can have kept two shapes
 		return nil, err
 	}
-	if !cfg.ordinary { // a kept mesh's own build chooses its operands (keepMesh)
+	if !cfg.ordinary && !cfg.boredRecord { // a kept mesh's own build chooses its operands (keepMesh)
 		if err := readClipped(ctx, &a, &b); err != nil {
 			return nil, err
 		}
@@ -731,12 +742,16 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 			result.fromMeshes = true // it is the ordinary result already
 		} else if result.sewnRecord() {
 			result.keepBoolean(ctx, op, a, b, ref, cfg)
-		} else if !cfg.ordinary && (partial || a.spare != nil || b.spare != nil) {
+		} else if !cfg.ordinary && !cfg.boredRecord && (partial || a.spare != nil || b.spare != nil) {
 			result.keepMesh(ctx, op, a, b, ref, cfg)
 			result.spare.finer = finer || a.finerSpare() || b.finerSpare()
 			result.spare.blendOnMesh = blendOnMesh
 			result.spare.blendFirst = blendFirst || a.blendFirst() || b.blendFirst()
 			result.spare.notches = heldNotches(op, ownNode(result), a, b, mitre)
+			// Every later operation on a bore past its tool's ends answers as on the mesh Boolean of its pair.
+			if revolvebore.Overrun(ownNode(result)) {
+				result.spare.booleans, result.spare.blendFirst = true, true
+			}
 		} else if !cfg.ordinary && op == meshbool.OpCut {
 			result.keepWritten(ctx, a, b, ref)
 		}

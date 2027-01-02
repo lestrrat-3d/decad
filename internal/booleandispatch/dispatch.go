@@ -544,6 +544,42 @@ func throughBore(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks
 	return body, true, nil
 }
 
+// overrunBore bores a Revolve along its axis with a tool that runs past both flat ends (agent-docs/coplanar-contact-design.md
+// §29.18). It takes only a pair that every other route misses. The record refuses some operations that the ordinary result
+// takes, so a hit sets hooks.Partial. A record that does not build is a miss, which leaves the pair to the mesh path.
+func overrunBore(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
+	if hooks.Ordinary || hooks.MatchingFaces || hooks.Partial == nil || MeshOnly(ctx) || needsInsetMesh(a, b) ||
+		holdsChord(a) || holdsChord(b) {
+		return nil, false, nil
+	}
+	// The kept mesh of a moved pair holds another placement than the record, which a later Copy refuses.
+	if a.Payload.Transform() != r3.Identity() || b.Payload.Transform() != r3.Identity() {
+		return nil, false, nil
+	}
+	candidate, ok, err := revolvebore.PrepareOverrun(ctx, a, b)
+	if err != nil || !ok {
+		return nil, false, ctx.Err()
+	}
+	payload := revolvebore.Payload{Candidate: candidate}
+	// Two fifths of the finer chord the mesh Boolean of the pair asks: the Cut that reads the record
+	// (revolvebore.ReadsRecord) then states bounds no wider than on that Boolean.
+	for _, ofB := range []bool{false, true} {
+		chord, err := booleaneval.OperandChordOf(ctx, meshbool.OpCut, a, b, ofB)
+		if err != nil {
+			return nil, false, ctx.Err() // the mesh route states any refusal
+		}
+		if finer := chord * 2 / 5; payload.MeshChord == 0 || finer < payload.MeshChord {
+			payload.MeshChord = finer
+		}
+	}
+	body, err := revolvebore.Build(ctx, env, payload)
+	if err != nil {
+		return nil, false, ctx.Err()
+	}
+	*hooks.Partial = true
+	return body, true, ctx.Err()
+}
+
 // roundPrismOperands reads a concentric tube for a turned tool or for a
 // prism tool whose two caps both lie strictly between the tube's caps.
 func roundPrismOperands(ctx context.Context, target, tool *topo.Body) (*topo.Body, bool) {
@@ -1420,6 +1456,14 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		return nil, err
 	} else if ok {
 		return n, nil
+	}
+
+	if op == meshbool.OpCut {
+		if body, ok, err := overrunBore(ctx, env, a, b, hooks); err != nil {
+			return nil, err
+		} else if ok {
+			return body, nil
+		}
 	}
 
 	// The mesh that an earlier step gives is finer than one of the whole record at this pair's chord. A tilted cut of a prism

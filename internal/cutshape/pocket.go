@@ -15,6 +15,13 @@ func Pocket(n *topo.Body) bool {
 	return ok && p.Candidate.Pocket != nil
 }
 
+// MeshSelected reports a record whose selectors resolve on its kept mesh Boolean: a blind pocket's, and that of a bore
+// whose tool ran past both ends.
+func MeshSelected(n *topo.Body) bool {
+	p, ok := n.ReadPayload().(revolvebore.Payload)
+	return ok && (p.Candidate.Pocket != nil || p.Candidate.Overrun)
+}
+
 // CrowdedPocket reports a blind pocket's record beside a body of live whose box meets its box. A pair read on the record's
 // faces is many times slower than one read on the cut, so Verify reads the cut there.
 func CrowdedPocket(n *topo.Body, live []*topo.Body) bool {
