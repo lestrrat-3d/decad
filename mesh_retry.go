@@ -584,7 +584,7 @@ func (b *Body) keepChainMesh(ctx context.Context, d *Document, ref producerID, o
 // its own placement, so it is not turned (Body.turned).
 func (b *Body) keepMeshImage(ctx context.Context, out *Body, ref producerID, place func(context.Context, *Body) (*Body, error)) {
 	out.spare = &cutShape{values: ctx, finer: b.finerSpare(), meet: b.meetSpare(), booleans: b.spare.booleans, blendOnMesh: b.spare.blendOnMesh,
-		blendFirst: b.spare.blendFirst, turned: b.spare.turned && !isFaceted(out), notches: b.notches(), build: func(ctx context.Context) (*Body, error) {
+		blendFirst: b.spare.blendFirst, selects: b.spare.selects, turned: b.spare.turned && !isFaceted(out), notches: b.notches(), build: func(ctx context.Context) (*Body, error) {
 			ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), b.n.Doc)
 			defer release()
 			o, err := b.shapeOf(ctx, b.spare)
@@ -600,6 +600,14 @@ func (b *Body) keepMeshImage(ctx context.Context, out *Body, ref producerID, pla
 			}
 			return placed, err
 		}}
+}
+
+// selectsSpare is the queries on b that its kept mesh answers (cutShape.selects), zero for none.
+func (b *Body) selectsSpare() booleandispatch.Selects {
+	if b.spare == nil {
+		return 0
+	}
+	return b.spare.selects
 }
 
 // blendFirst reports that b's blends run on its kept mesh first (cutShape.blendFirst).

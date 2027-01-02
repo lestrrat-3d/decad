@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/conedprism"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/selectorquery"
@@ -15,10 +16,20 @@ import (
 // (agent-docs/prism-boolean-design.md Part G §3 "Selectors and the shape an operation reads"). It is in root because a
 // selector reads the public handles.
 
-// pocketMesh is the kept mesh Boolean of b, where cutshape.MeshSelected(b), and nil otherwise or where that
-// Boolean is refused. It needs b's private recipe.
+// pocketMesh is the kept mesh Boolean of b, where b's shape answers every query or cutshape.MeshSelected(b), and nil
+// otherwise or where that Boolean is refused. It needs b's private recipe.
 func pocketMesh(b *Body) *Body {
-	if b == nil || b.cutOf != nil || b.spare == nil || !cutshape.MeshSelected(ownNode(b)) {
+	if b == nil || b.cutOf != nil || b.spare == nil ||
+		b.spare.selects != booleandispatch.SelectAll && !cutshape.MeshSelected(ownNode(b)) {
+		return nil
+	}
+	return selectorMesh(b)
+}
+
+// bendEdgeMesh is the kept mesh Boolean of b for q where b's shape answers the queries that name convexity and q is one
+// (agent-docs/coplanar-contact-design.md §29.16), and nil otherwise or where that Boolean is refused.
+func bendEdgeMesh(q *EdgeQuery, b *Body) *Body {
+	if b == nil || b.cutOf != nil || b.spare == nil || b.spare.selects != booleandispatch.SelectBends || !q.namesBends() {
 		return nil
 	}
 	return selectorMesh(b)
@@ -43,6 +54,15 @@ func selectorMesh(b *Body) *Body {
 	return mesh
 }
 
+// namesBends reports a predicate of q that names an edge's convexity.
+func (q *EdgeQuery) namesBends() bool {
+	return slices.ContainsFunc(q.branches, func(branch []EdgePredicate) bool {
+		return slices.ContainsFunc(branch, func(p EdgePredicate) bool {
+			return p.kind == selectorquery.ConvexKind || p.kind == selectorquery.ConcaveKind
+		})
+	})
+}
+
 // pocketEdges answers q on the record of a blind pocket with the edges that stand for what it picks on the mesh Boolean,
 // whose rims and ends a query can name (agent-docs/coplanar-contact-design.md §29.15). A query of circles or lengths on
 // flat sides that cones cut is answered the same way (agent-docs/coned-prism-design.md §7). It reports false where the
@@ -51,6 +71,9 @@ func pocketEdges(q *EdgeQuery, b *Body) ([]*Edge, bool) {
 	mesh := pocketMesh(b)
 	if mesh == nil {
 		mesh = conedEdgeMesh(q, b)
+	}
+	if mesh == nil {
+		mesh = bendEdgeMesh(q, b)
 	}
 	if mesh == nil {
 		return nil, false

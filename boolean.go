@@ -756,6 +756,8 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	hooks.ConfirmEmpty, hooks.NoMesh = confirmEmpty(d), noMesh
 	var mitre, blendOnMesh, blendFirst, turned bool
 	hooks.Turned = &turned
+	var selects booleandispatch.Selects
+	hooks.Selects = &selects
 	hooks.Partial, hooks.FinerMesh, hooks.MitreOnMesh, hooks.BlendOnMesh = &partial, &finer, &mitre, &blendOnMesh
 	var meet bool
 	hooks.BlendFirst, hooks.MeetOnMesh = &blendFirst, &meet
@@ -781,6 +783,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 			result.spare.finer = finer || a.finerSpare() || b.finerSpare()
 			result.spare.meet = meet || a.meetSpare() || b.meetSpare()
 			result.spare.blendOnMesh = blendOnMesh
+			result.spare.selects = max(selects, a.selectsSpare(), b.selectsSpare())
 			result.spare.blendFirst = blendFirst || a.blendFirst() || b.blendFirst()
 			result.spare.notches = heldNotches(op, ownNode(result), a, b, mitre)
 			// Every later operation on a bore past its tool's ends answers as on the mesh Boolean of its pair.

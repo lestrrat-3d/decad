@@ -2590,29 +2590,53 @@ selected edge's class lacks.
 | `TestR9d6ea6b6d4d22106` | tools narrower than the hole, across its wall, past the outer wall and ending inside | the true volume within its bound |
 | `TestRe40c81e07165598d` | a cross hole cut after the pocket | the volume the hole removes without the pocket, `Verify` Sound |
 
-### 29.16 A turned part cut from a chamfered round prism
+### 29.16 A turned part cut from a blended disc or washer
 
-Input class (`revolveseat.ChamferedCut`): a `Cut` of a cap-loop chamfer body by a full solid Revolve on its axis, tried
-after every other route (`booleandispatch.chamferedCut`), where
+Input class (`revolveseat.ChamferedCut`): a `Cut` of a disc or washer with blended rims by a full solid Revolve on its
+axis, tried after every other route (`booleandispatch.chamferedCut`), where
 
-- the chamfered body is a plain chamfer of an exact prism (no draft, fillet, loft source, rounding, inset cavity or
-  inherited face names) whose section is one whole circle with no hole, with either or both caps chamfered,
+- the blank is one of two records of a round prism, with or without one bore on the same centre:
+  - a plain cap-loop chamfer of an exact prism (no draft, fillet, loft source, rounding, inset cavity or inherited face
+    names), with any of its rims chamfered;
+  - a BRep record whose rims route L filleted, or filleted and chamfered (`modify-design.md` Part L): two flat faces, the
+    whole circular walls and one band for each blended rim, with no stack, shell, pocket or bevel record, no motion or
+    displacement anywhere, and every cap radius and wall level exactly what its bands state,
 - its plane's axes are signed coordinate axes, and its levels carry no displacement,
-- both setbacks of a chamfered cap are stated exactly, and every corner of the meridian below is a float: the rim radius
-  (radius less the cap setback), the level where the wall starts (cap level moved by the side setback) and the circle's
-  centre,
+- both setbacks of a blended rim are stated exactly, the cap faces keep some width, and every point of the meridian below
+  is a float: each rim radius (wall radius moved by the cap setback), each level where a wall starts (cap level moved by
+  the side setback), each fillet's centre and the prism's centre,
 - the Revolve is full, with an exact axis and no section displacement, and its axis is the prism's line of space, on any
   plane and with any placement `TurnedPair` (§29.5) admits.
 
-Such a prism is a Revolve: a disc turned about the line through its centre along its normal. Its meridian is the axis
-run, the two caps, the chamfer lines and the wall, in a plane through the axis, and each segment carries the face origins
-of the prism face it sweeps (`SourceSideOrigins`). decad states the meridian from the record, and the common-axis
-reduction (§29.5) subtracts the tool's meridian from it in a private `sketch` scene. The result is an ordinary Revolve
-record, whose faces keep the operands' origins beside the `Cut`'s own `side(0,i)` roles. A pair whose result has a section displacement, a radius shift, no volume or several pieces takes the mesh path.
+Such a blank is a Revolve. Its meridian is the bore wall or the axis run, the two caps, a line for each chamfer, a
+quarter arc for each fillet and the outer wall, in a plane through the axis, and each segment carries the face origins of
+the face it sweeps (`SourceSideOrigins`). decad states the meridian from the record, and the common-axis reduction
+(§29.5) subtracts the tool's meridian from it in a private `sketch` scene. The result is an ordinary Revolve record, whose
+faces keep the operands' origins beside the `Cut`'s own `side(0,i)` roles. A pair whose result has a section displacement,
+a radius shift, no volume or several pieces takes the mesh path. A tool that crosses a fillet's arc gives such a
+displacement, because the crossing point is rounded.
 
 **Kept mesh Boolean.** The result sets `hooks.Partial`, so an operation that refuses the record runs on the mesh
 Boolean's result, which is built only then. `FinerMesh` is not set: a later mesh Boolean tessellates the record at its
 own chord.
+
+**Selections.** The record calls a tangent edge neither convex nor concave, while the facets of a mesh Boolean turn one
+way or the other across it. A query picks what it picks on the kept mesh Boolean (`booleandispatch.Hooks.Selects`), and
+its first use builds that Boolean:
+
+- every query, for a blank with a bore or with fillet bands (`SelectAll`);
+- only an edge query that names `Convex` or `Concave`, for a chamfered disc with no bore (`SelectBends`), whose other
+  queries read the record.
+
+The picked edges are the record's. Each edge of the mesh Boolean maps to its proven mate, or, where a pair has none, to
+the one circle of the record that both its ends lie on (`cutshape.PocketEdges`). Where an edge maps to neither, or the
+mesh Boolean matches nothing, the query reads the record. Later results and copies carry the same rule.
+
+| Test | Fixture | Asserts |
+|---|---|---|
+| `TestR89949aad2870f82c` | a countersunk tool through a disc with chamfered rims | exact volume and area, face names, mesh bounds, a placement, a later Cut |
+| `TestR7d41c0a95e2b8f13` | tools through a chamfered washer, a filleted disc, a filleted washer and a disc with one fillet and one chamfer | exact volume and area, face names, mesh bounds, a later Cut |
+| `TestR2f9a6b14c7d05e38` | selections on a filleted disc, and on a chamfered disc with a rounded groove, their copies and a second Cut | the edges each convexity and circle query picks |
 
 **Meshes.** The record is meshed at the chord each reader asks, where the mesh Boolean's result holds one fixed mesh. A
 reading states a bound within its request. At a request coarser than that fixed mesh, the record's mesh is coarser too.

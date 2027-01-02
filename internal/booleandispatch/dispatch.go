@@ -104,6 +104,10 @@ type Hooks struct {
 	MeetOnMesh *bool
 	// Turned is set where a Cut is answered only by reading a tool turned about its sweep.
 	Turned *bool
+	// Selects is set, unless it is nil, where queries on the result are answered on its kept mesh Boolean, so that they
+	// pick the edges and faces they pick there: every query with SelectAll, and with SelectBends only an edge query that
+	// names convexity (agent-docs/coplanar-contact-design.md §29.16).
+	Selects *Selects
 	// fused is set by the route that joins two bored prisms into one, whose walls take both operands' names.
 	fused *bool
 	// MitreOnMesh is set, unless it is nil, where the result is a plain side notch (sideNotchLast): a cap-loop chamfer of
@@ -381,6 +385,17 @@ func cupStackCut(ctx context.Context, env topo.Env, a, b topo.Payload, hooks Hoo
 	return body, true, nil
 }
 
+// Selects names the queries on a result that its kept mesh Boolean answers (Hooks.Selects).
+type Selects uint8
+
+const (
+	// SelectBends is the edge queries that name Convex or Concave: a record calls a tangent edge neither, where a mesh
+	// Boolean's facets turn one way or the other across it.
+	SelectBends Selects = iota + 1
+	// SelectAll is every query.
+	SelectAll
+)
+
 // chamferedCut removes a full Revolve from a cap-chamfered round prism on its axis
 // (agent-docs/coplanar-contact-design.md §29.16). It runs after every other route and keeps the mesh Boolean's result for
 // the operations that cannot read the record. A later mesh Boolean tessellates the record itself, so FinerMesh stays
@@ -389,7 +404,7 @@ func chamferedCut(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hook
 	if hooks.Ordinary || hooks.MatchingFaces || hooks.Partial == nil {
 		return nil, false, nil
 	}
-	record, ok, err := revolveseat.ChamferedCut(ctx, a, b)
+	record, plain, ok, err := revolveseat.ChamferedCut(ctx, a, b)
 	if err != nil || !ok {
 		return nil, false, ctx.Err()
 	}
@@ -401,6 +416,12 @@ func chamferedCut(ctx context.Context, env topo.Env, a, b *topo.Body, hooks Hook
 		return nil, false, nil //nolint:nilerr // a refused build is a miss: the mesh route answers or refuses
 	}
 	*hooks.Partial = true
+	if hooks.Selects != nil {
+		*hooks.Selects = SelectAll
+		if plain {
+			*hooks.Selects = SelectBends
+		}
+	}
 	return body, true, nil
 }
 
