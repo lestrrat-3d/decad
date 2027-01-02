@@ -198,27 +198,53 @@ func change(budget *proofbound.WorkBudget, sources []Source, result Held) (*big.
 			count[key]++
 		}
 	}
+	// The facets that do not cancel are marked first, so each mesh of them is allocated once at its size.
 	var gone, added Held
 	put := func(m *Held, f facet) {
 		n := len(m.Verts)
 		m.Verts, m.Tris = append(m.Verts, f[:]...), append(m.Tris, [3]int{n, n + 1, n + 2})
 	}
+	room := func(m *Held, marks []bool) {
+		n := 0
+		for _, marked := range marks {
+			if marked {
+				n++
+			}
+		}
+		m.Verts, m.Tris = make([]r3.Vec, 0, 3*n), make([][3]int, 0, n)
+	}
+	total := 0
+	for _, s := range sources {
+		total += len(s.Held.Tris)
+	}
+	left := make([]bool, total)
+	at := 0
 	for si, s := range sources {
 		for ti, t := range s.Held.Tris {
 			if err := budget.Step(); err != nil {
 				return nil, [3]*big.Rat{}, err
 			}
-			if si == 0 && taken != nil && taken[ti] {
-				continue
+			if si != 0 || taken == nil || !taken[ti] {
+				if key, ok := facetOf(s.Held, t).key(); ok && count[key] > 0 {
+					count[key]--
+				} else {
+					left[at] = true
+				}
 			}
-			f := facetOf(s.Held, t)
-			if key, ok := f.key(); ok && count[key] > 0 {
-				count[key]--
-			} else {
-				put(&gone, f)
-			}
+			at++
 		}
 	}
+	room(&gone, left)
+	at = 0
+	for _, s := range sources {
+		for _, t := range s.Held.Tris {
+			if left[at] {
+				put(&gone, facetOf(s.Held, t))
+			}
+			at++
+		}
+	}
+	fresh := make([]bool, len(result.Tris))
 	for i, t := range result.Tris {
 		if err := budget.Step(); err != nil {
 			return nil, [3]*big.Rat{}, err
@@ -226,10 +252,15 @@ func change(budget *proofbound.WorkBudget, sources []Source, result Held) (*big.
 		if same(i) {
 			continue
 		}
-		f := facetOf(result, t)
-		if key, ok := f.key(); ok && count[key] > 0 {
+		if key, ok := facetOf(result, t).key(); ok && count[key] > 0 {
 			count[key]--
-			put(&added, f)
+			fresh[i] = true
+		}
+	}
+	room(&added, fresh)
+	for i, t := range result.Tris {
+		if fresh[i] {
+			put(&added, facetOf(result, t))
 		}
 	}
 	volume, moment, err := integrate(budget, added)

@@ -158,6 +158,7 @@ type TriCutter struct {
 	anchors      map[[2]int]ChainAnchor
 	regionPoints []Xp2
 	nears        []vertNear // per vertex, filled by vertNear
+	cross        *earCrossScratch
 }
 
 // vertNear is a vertex's exact point rounded to the nearest floats, once set.
@@ -1129,8 +1130,7 @@ func (tc *TriCutter) InsertOnBoundary(poly []int, vi int) ([]int, error) {
 		}
 		a := tc.Verts[poly[i]].P2
 		b := tc.Verts[poly[(i+1)%n]].P2
-		_, interior := OnSegment2(a, b, p)
-		if !interior {
+		if !insideSegment2(a, b, p, &tc.cross) {
 			continue
 		}
 		out := make([]int, 0, n+1)
