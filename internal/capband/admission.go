@@ -68,6 +68,10 @@ import (
 // (agent-docs/tessellation-reach-design.md §7, "Reflex connector"): a prism
 // cap-loop chamfer. A band that does not charge it (route L brep bands, draft,
 // fillet, loft) passes false and keeps the refusal.
+//
+// miter admits a genuine miter between a straight wall and a circular one
+// (LineArcMiter). It is true only for a band whose mesh charges it
+// (agent-docs/tessellation-reach-design.md §7.2): a prism cap-loop chamfer.
 func OccupiedVolumeAdmission(
 	budget *proofbound.WorkBudget,
 	noun string,
@@ -77,6 +81,7 @@ func OccupiedVolumeAdmission(
 	sharp SharpAmounts,
 	restate bool,
 	reflex bool,
+	miter bool,
 ) (error, error) {
 	for li, loop := range loops {
 		walks, joinArcs, err := resolve(li, loop)
@@ -180,6 +185,9 @@ func OccupiedVolumeAdmission(
 				}
 			}
 			if sharp != nil && standingCorner(prevC, curC, amounts[(i+n-1)%n], amounts[i]) {
+				continue
+			}
+			if miter && LineArcMiter(prevSeg, curSeg) {
 				continue
 			}
 			// A join the build's held-tangent rule read as tangent lands here

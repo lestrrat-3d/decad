@@ -193,8 +193,9 @@ import (
 // op read; it tessellates, exports to STEP (analytic where every patch is a
 // plane, faceted where a cone is), and its undercut and concave-radius
 // surveys read the patches. It is a boolean operand where each band is a whole
-// turn, line-line miters or exact tangent joins; a band with a cone at a
-// reflex corner is export-only and ErrUnsupported as an operand. Several convex edges of a solid every face of
+// turn, or its corners are miters of straight and arc walls, reflex corners or
+// exact tangent joins; a band that miters two circular walls is export-only and
+// ErrUnsupported as an operand. Several convex edges of a solid every face of
 // which squares to a world axis, which share corners and so have no route of their own, are the solid less the wedge
 // of each edge, or with concave edges the solid plus it, each corner of three edges cut or filled to the flat triangle
 // (agent-docs/orthogonal-design.md B17, B18), a faceted result

@@ -141,6 +141,10 @@ type CapBlendMotionInput struct {
 	CapBound     []proofbound.WalkEndBound
 	SideBound    []proofbound.WalkEndBound
 	SideStart    []int
+	// Miter marks a genuine line-arc miter corner, nil for a band that admits
+	// none (agent-docs/tessellation-reach-design.md §7.2). The ideal polyhedron
+	// takes a miter wall's interior cap stations where the mesh holds them.
+	Miter []bool
 }
 
 // CapBlendCapMotion bounds each cap sample against the ideal chord
@@ -207,6 +211,7 @@ func CapBlendCapMotion(budget *proofbound.WorkBudget, in CapBlendMotionInput,
 		}
 		miter = math.Max(miter, delta)
 	}
+	isMiter := func(i int) bool { return in.Miter != nil && in.Miter[i] }
 	for i, w := range in.Walks {
 		if err := budget.Step(); err != nil {
 			return nil, err
@@ -220,7 +225,7 @@ func CapBlendCapMotion(budget *proofbound.WorkBudget, in CapBlendMotionInput,
 				capMotion[base] = miter
 				continue
 			}
-			if !prev.IsCircular() {
+			if !prev.IsCircular() || isMiter(i) {
 				capMotion[base] = miter
 				continue
 			}
@@ -233,9 +238,19 @@ func CapBlendCapMotion(budget *proofbound.WorkBudget, in CapBlendMotionInput,
 		}
 		seg := in.Segments[w.Segs[0]]
 		off := offset(i)
+		miterWall := isMiter(i) || isMiter((i+1)%n)
 		for k := range in.Count[i] {
 			if err := budget.Step(); err != nil {
 				return nil, err
+			}
+			if k == 0 && isMiter(i) {
+				capMotion[base] = miter
+				continue
+			}
+			if k > 0 && miterWall {
+				// The slice area charges this station's radius gap and angle.
+				capMotion[base+k] = 0
+				continue
 			}
 			p := in.CapPts[base+k]
 			capMotion[base+k] = circular(i, stationBound(seg, k, in.Count[i], off, p.U, p.V))

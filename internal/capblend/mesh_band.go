@@ -65,6 +65,15 @@ func EmitBand(budget *proofbound.WorkBudget, mesh *topo.Mesh, cbp Payload, lm *L
 			Area: f.Area, AreaBound: f.AreaBound,
 		}, nil
 	}
+	// area gathers what a genuine miter's walls add per level; the band's own
+	// height turns it into volume.
+	area := 0.0
+	height := proofbound.AbsSumUpper(setback.Ds, setback.DsDelta)
+	defer func() {
+		if area != 0 {
+			lm.MiterVolume = proofbound.AbsSumUpper(lm.MiterVolume, proofbound.ProductUpper(height, area))
+		}
+	}()
 	return tessellation.EmitCapBlendBand[*topo.Face](budget, bandWriter{m: mesh, bump: bump},
 		tessellation.CapBlendBandInput{
 			Loop: lm.LoopIndex, Start: start, Walks: lm.Walks, Joins: SampleJoins(lm.Joins),
@@ -74,7 +83,9 @@ func EmitBand(budget *proofbound.WorkBudget, mesh *topo.Mesh, cbp Payload, lm *L
 			SideSag: lm.SideSag, CapSag: lm.CapSag, CapRadius: lm.CapRadius,
 			ArcSag: lm.ArcSag, LocusGap: lm.LocusGap,
 			D: setback.Dc, Delta: delta, LevelDelta: levelDelta, Axial: axial,
-			Amounts: cbp.WalkAmounts(lm.LoopIndex, lm.Walks, setback.Dc),
+			Amounts:    cbp.WalkAmounts(lm.LoopIndex, lm.Walks, setback.Dc),
+			MatchedGap: lm.MatchedGap, Miter: lm.Miter, CapBound: lm.CapBound,
+			DDelta: setback.DcDelta, Motion: lm.MiterMotion, MiterArea: &area,
 		}, patchFace)
 }
 

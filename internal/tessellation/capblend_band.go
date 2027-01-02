@@ -27,6 +27,17 @@ type CapBlendBandInput struct {
 	// Amounts, when non-nil, is each walk's own in-plane setback in place of
 	// D: a subset draft's kept wall reads zero (agent-docs/modify-design.md Part D §10.2).
 	Amounts []float64
+	// MatchedGap and Miter are CapBlendChords', nil for a band that takes
+	// neither (agent-docs/tessellation-reach-design.md §7.2).
+	MatchedGap []float64
+	Miter      []bool
+	// CapBound is each cap sample's station gap, DDelta the setback's
+	// conversion rounding and Motion the largest distance from a held vertex to
+	// its point of the ideal polyhedron; MiterArea, when non-nil, gathers the
+	// slice area a genuine miter's wall adds.
+	CapBound       []proofbound.WalkEndBound
+	DDelta, Motion float64
+	MiterArea      *float64
 }
 
 // CapBlendBandPatch is the numeric part of the built patch with one role.
@@ -161,7 +172,7 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 		locus := 0.0
 		radiusRound := 0.0
 		if in.Joins != nil {
-			locus = math.Max(in.LocusGap[i], in.LocusGap[(i+1)%n])
+			locus = math.Max(in.cornerGap(i), in.cornerGap((i+1)%n))
 		}
 		if w.IsCircular() {
 			inside := 1.0
@@ -175,8 +186,21 @@ func EmitCapBlendBand[F comparable](budget *proofbound.WorkBudget, mesh CapBlend
 			radiusRound = proofarith.AddRoundError(w.Radius, -inside*d, in.CapRadius[i])
 		}
 		skewGap := proofbound.ProductUpper(g.CapRadius, g.Skew)
-		mesh.Bump(face, proofbound.AbsSumUpper(proofbound.AbsSumUpper(math.Min(offset, twist), sagitta, skewGap, locus, radiusRound),
+		// slide is what the ruled windows' difference and the corners' straight
+		// rulings leave between the patch and the denoted surface.
+		slide := proofbound.AbsSumUpper(skewGap, locus)
+		if w.IsCircular() && in.MatchedGap != nil {
+			gap := math.Max(in.MatchedGap[i], in.MatchedGap[(i+1)%n])
+			if !proofbound.IsNonFinite(gap) {
+				deficit := skewDeficit(g)
+				slide = math.Min(slide, proofbound.AbsSumUpper(gap, deficit, deficit))
+			}
+		}
+		mesh.Bump(face, proofbound.AbsSumUpper(proofbound.AbsSumUpper(math.Min(offset, twist), sagitta, slide, radiusRound),
 			in.Delta, in.LevelDelta, in.Axial))
+		if in.MiterArea != nil && w.IsCircular() && in.Miter != nil && (in.Miter[i] || in.Miter[(i+1)%n]) {
+			*in.MiterArea = proofbound.AbsSumUpper(*in.MiterArea, miterSliceArea(in, i, g, twist, radiusRound))
+		}
 		patchDelta := proofbound.AbsSumUpper(twist, sagitta, skewGap, locus, radiusRound)
 		allow := capBlendFacetAllow(mesh.Vertices(), mesh.Triangles(), first, patchDelta)
 		// Each cell's corners lie near an inscribed trapezoid at the cap window
@@ -233,4 +257,65 @@ func capBlendPatchFacetAllow(verts []r3.Vec, tris [][3]int, count int, delta flo
 		return 0
 	}
 	return capBlendFacetAllow(verts, tris, len(tris)-count, delta)
+}
+
+// cornerGap is corner i's ruling-versus-locus gap: the smaller of the ellipse
+// bound and the level-matched one.
+func (in CapBlendBandInput) cornerGap(i int) float64 {
+	if in.MatchedGap == nil {
+		return in.LocusGap[i]
+	}
+	return math.Min(in.LocusGap[i], in.MatchedGap[i])
+}
+
+// skewDeficit bounds how far inside its circle a level of the surface ruled
+// between two arcs sits, when their windows differ by at most g.Skew at matched
+// fractions: ((1−s)R + sR′)² − |(1−s)R·u + sR′·v|² = 2s(1−s)RR′(1−cos σ), so
+// the deficit is at most max(R, R′)·σ²/4.
+func skewDeficit(g CapBlendBandPatch) float64 {
+	radius := math.Max(g.SideRadius, g.CapRadius)
+	return proofbound.ProductUpper(0.25, proofbound.ProductUpper(radius, proofbound.ProductUpper(g.Skew, g.Skew)))
+}
+
+// miterSliceArea bounds, at every level of the band, the area between the
+// section of the ideal polyhedron and the denoted section along circular walk i,
+// one of whose ends is a genuine miter (agent-docs/tessellation-reach-design.md
+// §7.2). Each of the n cells cuts the level in two segments through its
+// diagonal, which lie within twist of the one chord joining the cell's rulings;
+// that chord spans at most the side step plus the skew, and its ends lie within
+// eta of the level's circle.
+func miterSliceArea(in CapBlendBandInput, i int, g CapBlendBandPatch, twist, radiusRound float64) float64 {
+	n := len(in.Walks)
+	gapStart, gapEnd := in.MatchedGap[i], in.MatchedGap[(i+1)%n]
+	if proofbound.IsNonFinite(proofbound.AbsSumUpper(gapStart, gapEnd)) {
+		return math.Inf(1)
+	}
+	w := in.Walks[i]
+	count := in.Count[i]
+	station := 0.0
+	for k := range count {
+		station = math.Max(station, proofbound.WalkEndBoundAllow(in.CapBound[in.CapWallStart[i]+k]))
+	}
+	eta := proofbound.AbsSumUpper(skewDeficit(g), station, in.DDelta, in.Delta, radiusRound)
+	radius := math.Max(g.SideRadius, g.CapRadius)
+	step := proofbound.AbsSumUpper(proofbound.UpRound(proofbound.UpRound(math.Abs(w.Th1-w.Th0))/float64(count)), g.Skew)
+	chord := proofbound.AbsSumUpper(proofbound.ProductUpper(radius, step), eta, eta)
+	length := proofbound.ProductUpper(float64(count), chord)
+	// The diagonal, then the chord against its arc: eta off it, and its segment.
+	near := proofbound.ProductUpper(length, proofbound.AbsSumUpper(twist, in.Motion, in.Motion, eta))
+	segment := proofbound.ProductUpper(float64(count),
+		proofbound.ProductUpper(proofbound.ProductUpper(radius, radius), proofbound.ProductUpper(step, proofbound.ProductUpper(step, step))))
+	area := proofbound.AbsSumUpper(near, proofbound.UpRound(segment/12))
+	// The corner's sliver between the ruling, the locus and the circle.
+	for _, c := range []struct {
+		miter bool
+		gap   float64
+	}{{in.Miter[i], gapStart}, {in.Miter[(i+1)%n], gapEnd}} {
+		if !c.miter {
+			continue
+		}
+		side := proofbound.AbsSumUpper(c.gap, eta, eta)
+		area = proofbound.AbsSumUpper(area, proofbound.ProductUpper(side, side))
+	}
+	return area
 }

@@ -60,7 +60,7 @@ while the boolean refuses the operand.
 | **R3** | tess T2 | revolve, line generators only: cylinder/cone/plane/axis, poles, partial caps, both coordinate proofs, `Ecell`, export | first revolve export |
 | **R4** | tess T3 | revolve circular generators: sphere/torus, axis-to-axis minimum, intra-loop tube clearance, circular `Ecell` | extends R3's cells |
 | **R5** | tess T4 | `Mmeridian` + certified `Icell`; `symDiffOK` true; revolve admitted to booleans | the revolve occupied-volume proof |
-| **R6** | new: T7 | `capBlendPayload` tessellator: export for every band; `symDiffOK == true` for a band of line-line miters, exactly tangent joins and whole turns, and for a draft band's charged near-tangent joins (§7), `false` for every other band | reuses R3's cone/pole cells and R1's twist term |
+| **R6** | new: T7 | `capBlendPayload` tessellator: export for every band; `symDiffOK == true` for a band of line-line miters, exactly tangent joins and whole turns, for a prism chamfer's line-arc miters (§7.2), and for a draft band's charged near-tangent joins (§7), `false` for every other band | reuses R3's cone/pole cells and R1's twist term |
 
 R6 depends on R3 only. R5 and R6 are independent.
 
@@ -469,8 +469,9 @@ at fixed azimuths, so the proof is the prism's own two legs — a slice-wise cir
 vertex-motion `proofbound.SweptVolumeAllow`. A draft or cap-loop chamfer band's near-tangent join adds a third, its corner
 charge, and a chamfer band's arc whose recorded end is off its start's circle adds a fourth, its restatement
 charge (Admission below, §7.1). A prism cap-loop chamfer band's reflex corner adds a fifth, its connector's
-vertex motion and chord term ("Reflex connector" below). Every other band — a circular wall at a genuine miter —
-keeps `symDiffOK == false`, which tess §2 permits for an export-only mesh. DX3's "a strip whose densities
+vertex motion and chord term ("Reflex connector" below). A prism cap-loop chamfer band's genuine miter between a
+straight wall and a circular one adds a sixth, its wall's slice area (§7.2). Every other band — two circular walls at
+a genuine miter, and any such miter on a brep, draft, fillet or loft band — keeps `symDiffOK == false`, which tess §2 permits for an export-only mesh. DX3's "a strip whose densities
 disagree is not watertight" is answered by sharing ONE count per wall walk across the side wall, the band
 patch and the cap contour (below).
 
@@ -766,10 +767,10 @@ A non-finite term refuses (tess §12). The cap-blend path runs no facet-contact 
 at `VerifyAll`. The payload's own `Volume()` bound is a different composition (`capband.BandVolume`) and is not
 read here.
 
-**What is not admitted, and why.** A circular wall meeting a genuine (non-G1) miter has its cap window
-trimmed inside its side window, its true foot locus is a conic, and the ruled cells' sections are no longer
-chord polygons of the true offset sections: the sliver at the corner is covered by none of the terms above
-and needs §9's per-cell certified integral. It keeps `symDiffOK == false`. A reflex corner of a route L brep band,
+**What is not admitted, and why.** A circular wall meeting a genuine (non-G1) miter has a cap window that differs
+from its side window, its true foot locus is a conic, and the ruled cells' sections are no longer chord polygons of
+the true offset sections. §7.2 charges that for a prism cap-loop chamfer where the other wall is straight. Two
+circular walls at a genuine miter, and the other band kinds, keep `symDiffOK == false`. A reflex corner of a route L brep band,
 a draft band or a fillet band also stays refused: their mesh proofs charge no connector term.
 
 The matching axial loft's zero-or-one-bore, both-outer-cap chamfer is a narrow
@@ -784,6 +785,49 @@ motion terms cover the rest of the polygon band. The source loft's global
 payload publishes `symDiffOK` only when every term is finite, and the Boolean
 precheck admits the same payload. The general cap-band admission above admits reflex corners
 for the prism cap-loop chamfer only, and refuses them in other receivers.
+
+### 7.2 Genuine miters between a straight wall and a circular one
+
+`capband.LineArcMiter` admits the corner from the record, exactly: a natural-range `LineSeg` and a natural-range
+`ArcSeg` with `End` on its circle, one junction point, and `sin²θ > 2⁻²⁰`. Only a prism cap-loop chamfer takes it.
+
+**Level-matched gap** (`tessellation.CapBlendMatchedGap`). Let the foot at level `s ∈ [0, 1]` be `x(s)`, `t` the line's
+unit direction and `w(s) = (x(s) − C)·t`. The circle's radius and the line's signed distance from `C` both change by
+`d` per unit `s`, so `f(s) = w(s)²` is affine: the `s²` terms cancel. `x(s)` bends only through `w`, with
+`|w″| = f′² / (4·f^{3/2})`, so
+
+```text
+|x(s) − ((1−s)·x(0) + s·x(1))| <= g = f′² / (32·wmin³)      wmin = min(|w(0)|, |w(1)|),  f′ = w(1)² − w(0)²
+```
+
+`w(0)` and `w(1)` are read at the held corner and foot, widened by the corner's junction bound, the foot's contour
+displacement, `dsDelta` and the line direction's own error. A sign change or `wmin <= 0` answers `+Inf`.
+
+**Face bound.** For a circular patch whose two corners each have a finite matched gap (this one, zero for an exactly
+G1 join or a reflex foot), the window difference and the ruling's gap cost at most `g + 2δ`, `δ = max(R, R′)·σ²/4`,
+`σ` the patch's proven corner skew. `δ` bounds how far inside its circle a level of the surface ruled between the two
+arcs sits: `((1−s)R + sR′)² − |(1−s)R·u + sR′·v|² = 2s(1−s)RR′(1−cos σ)`. A true point whose azimuth the ruled level
+covers is within `δ` of it. One beyond the covered range lies between the ruling's end and the locus, within `g + 2δ`.
+The patch takes the smaller of this and `capRadius·σ + locusGap`, so no published bound grows. A `Plane` patch takes
+the smaller of `locusGap` and `g` at each corner. Area slack is unchanged.
+
+**Volume.** `B1` is as above except that a miter foot is the exact miter point and the miter wall's interior cap
+stations are the held ones. Its other walls keep their section: the line neighbour's ruling and its locus both lie on
+the offset line, so they differ along it and enclose no area. On each level the miter wall's `n` cells cut two
+segments each, through the diagonal, within `twist` of the chord joining the cell's rulings. That chord spans at most
+`Δ = |th1 − th0|/n + σ` in azimuth and its ends lie within `η = δ + station + dcDelta + band.delta + capRadiusRound` of
+the level's circle, `station` the cap stations' largest gap from the held circle. With `r = max(R, R′)` and
+`L = n·(rΔ + 2η)`,
+
+```text
+sliceArea = L·(twist + 2·motionMax + η) + n·r²·Δ³/12 + Σ_miter ends (g + 2η)²
+Nmiter    = Σ_chamfered caps Σ_miter walls (ds + dsDelta)·sliceArea
+```
+
+`Nmiter` joins `volSymDiff` beside `Mchord`, which keeps its own terms for the wall. A non-finite `Nmiter` leaves the
+mesh with `symDiffOK == false`. `NearTangentVolume` skips an admitted miter. On the tests' fixtures `Nmiter` is far
+below `Mchord`'s chord shortfall, so no whole-body fixture leaves its bound without it; unit tests pin the gap and the
+slice area against sampled sections.
 
 ### 7.0 Displaced loops
 
@@ -911,9 +955,12 @@ end arc, 8 mm thick, 0.5 mm chamfer) restates two arcs with `Δ ≈ 1.5·10⁻¹
   bound, where `V_flange = 16·(6528 − (4 − π)·144 − 324π) − (116 + 30π)`; the bound is below a stated
   ceiling and positive; the result is `Approximate`.
 - A chamfered pin as the TOOL of a `Cut`: the plate's volume minus the cylinder it removes, within bound.
-- A band with a genuine miter at a circular wall (a circular-segment section: one chord, one arc): every
-  boolean refuses `ErrUnsupported`, `errors.As` finds no `*BooleanError`, and the message names the loop and
-  corner; `Verify` reads an overlapping pair `Suspect` with `DiagUnsupportedPairPayload`.
+- A band with a genuine miter between two circular walls: every boolean refuses `ErrUnsupported`, `errors.As` finds
+  no `*BooleanError`, and the message names the loop and corner; `Verify` reads an overlapping pair `Suspect` with
+  `DiagUnsupportedPairPayload`.
+- A circular segment with its cap loop chamfered (§7.2): the mesh publishes the proof, no sampled point of the
+  denoted band lies past `Bound()`, a box cut clear of the band removes its closed-form volume, and `Cut` plus
+  `Intersect` across a miter corner add back to the body.
 - Reflex corners (`apitest/capblend_reflex_test.go`). `TestR3e49d585d74ada24`: a circle R18.1 plate with a D
   bore (arc r4.1, flat at y = 3.6) and three r1.3 holes, 5 mm thick, every start-cap loop chamfered 0.5 mm. The
   chamfered volume equals its closed form, a box cut clear of every band and a second cut on that result each
@@ -948,10 +995,9 @@ conditional on `volSymDiff`, which is why export-only tessellation does not admi
 
 ## 9. Open questions
 
-- **R6 occupied volume for the bands §7 does not admit.** §7's slice-wise proof admits a band of line-line
-  miters, exactly G1 joins, whole turns and a prism chamfer's reflex corners. A circular wall at a genuine miter needs a per-cell certified
-  interval integral over the explicit homotopy held-facet → bilinear → ruled → cone, tess §11's `Icell`
-  shape — the complete answer.
+- **R6 occupied volume for the bands §7 does not admit.** §7 and §7.2 admit a band of line-line miters, line-arc
+  miters on a prism chamfer, exactly G1 joins, whole turns and a prism chamfer's reflex corners. A genuine miter
+  between two circular walls needs its own locus bound and slice charge.
 
 ## 10. Tasks
 

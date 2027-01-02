@@ -43,7 +43,14 @@ func RequireNotReceiver(payload topo.Payload, op string) error {
 // proof budget charges and the first refusal reported.
 func OccupiedVolumeAdmission(budget *proofbound.WorkBudget, cbp Payload) (error, error) {
 	sharp, restate := cbp.cornerClass()
-	return admission(budget, cbp, sharp, restate, restate)
+	return admission(budget, cbp, sharp, restate, restate, restate)
+}
+
+// BrepOccupiedVolumeAdmission is OccupiedVolumeAdmission for a route L band of
+// a brep body, whose mesh charges no genuine miter at a circular wall.
+func BrepOccupiedVolumeAdmission(budget *proofbound.WorkBudget, cbp Payload) (error, error) {
+	sharp, restate := cbp.cornerClass()
+	return admission(budget, cbp, sharp, restate, restate, false)
 }
 
 // ExactOccupiedVolumeAdmission admits line-line miters, exactly tangent joins
@@ -51,7 +58,7 @@ func OccupiedVolumeAdmission(budget *proofbound.WorkBudget, cbp Payload) (error,
 // breprecord.OfCapBlend restates, and the ones a body with a side notch keeps
 // exact.
 func ExactOccupiedVolumeAdmission(budget *proofbound.WorkBudget, cbp Payload) (error, error) {
-	return admission(budget, cbp, nil, false, false)
+	return admission(budget, cbp, nil, false, false, false)
 }
 
 // cornerClass is the near-tangent amounts and the restatement a payload's
@@ -79,7 +86,7 @@ func (cbp Payload) cornerClass() (capband.SharpAmounts, bool) {
 	return cbp.sharpAmounts, true
 }
 
-func admission(budget *proofbound.WorkBudget, cbp Payload, sharp capband.SharpAmounts, restate, reflex bool) (error, error) {
+func admission(budget *proofbound.WorkBudget, cbp Payload, sharp capband.SharpAmounts, restate, reflex, miter bool) (error, error) {
 	return capband.OccupiedVolumeAdmission(budget, cbp.Noun(), cbp.Loops(), cbp.StartLoops, cbp.EndLoops,
 		func(li int, loop sectionrecord.LoopRecord) ([]survey2d.SideWalk, func() ([]bool, error), error) {
 			cl, err := OneLoopCornerLoop(budget, loop, freeform.NewFreeformWork())
@@ -97,7 +104,7 @@ func admission(budget *proofbound.WorkBudget, cbp Payload, sharp capband.SharpAm
 				}
 				return arcs, nil
 			}, nil
-		}, sharp, restate, reflex)
+		}, sharp, restate, reflex, miter)
 }
 
 // sharpAmounts is a draft view's per-walk amounts for loop li and the
