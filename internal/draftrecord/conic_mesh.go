@@ -23,9 +23,11 @@ import (
 // a denoted station exactly on the surface, and β, its distance from that
 // station, is measured over rational intervals. A facet of denoted stations of a cone whose vertices span an angle φ and radii Δr
 // apart stands within r·φ²/8 + Δr·φ/4 of it, and a chord of a parabola over a
-// parameter step h within |C|·h²/4 of it, C its square coefficient. A face's
-// bound is its chord term plus its largest β, both rounded outward. The mesh
-// states no occupied-volume proof, so mesh Booleans refuse it.
+// parameter step h within |C|·h²/4 of it, C its square coefficient. A vertex's
+// bound is its β plus the largest chord term of a face whose facets touch it,
+// rounded outward, and a face's bound is the largest of its corners' bounds
+// (agent-docs/faceted-vertex-bounds-design.md §2). The mesh states no
+// occupied-volume proof, so mesh Booleans refuse it.
 
 const conicMeshLimit = 1 << 20 // cells of one wall strip set
 
@@ -228,15 +230,22 @@ func TessellateConic(ctx context.Context, body *topo.Body, cp ConicPayload, chor
 	if err := tessellation.RequireVertexLinks(ctx, len(mesh.Vertices), mesh.Triangles); err != nil {
 		return nil, err
 	}
-	// Each face first holds its largest β, then that plus its chord term.
-	topobuild.SetVertexBounds(mesh, vertexBound)
-	for _, f := range topobuild.Faces(body) {
-		bound := proofbound.AbsSumUpper(chordOf[f], mesh.FaceBound[f])
-		if !(bound <= chord) {
+	// A vertex's bound is its β plus the largest chord term of a face whose
+	// facets touch it, so that every facet's true piece lies within the largest
+	// of its three corners' bounds.
+	chordAt := make([]float64, len(mesh.Vertices))
+	for t, tri := range mesh.Triangles {
+		for _, v := range tri {
+			chordAt[v] = math.Max(chordAt[v], chordOf[mesh.Source[t]])
+		}
+	}
+	for v, moved := range vertexBound {
+		vertexBound[v] = proofbound.AbsSumUpper(chordAt[v], moved)
+		if !(vertexBound[v] <= chord) {
 			return nil, fmt.Errorf(`%w: the requested tolerance is finer than this mesher places a drafted body with a parabolic edge`, decaderr.ErrUnsupported)
 		}
-		topobuild.SetFaceBound(mesh, f, bound)
 	}
+	topobuild.SetVertexBounds(mesh, vertexBound)
 
 	// The area slack is each face's facet area against its proven area.
 	facets := map[*topo.Face]float64{}
