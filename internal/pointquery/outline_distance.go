@@ -3,6 +3,7 @@ package pointquery
 import (
 	"context"
 	"math"
+	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
@@ -76,11 +77,47 @@ func RecordClosest(ctx context.Context, p r3.Vec, n *topo.Body, src History, unv
 	if err != nil || !ok {
 		return Closest{}, false, err
 	}
+	return closestAt(place, p)
+}
+
+// RoundedClosest answers a distance query for p, which the record of n leaves open because p lies by a wall that a rim
+// blend's rounding moved. That wall lies within the rounding of the part's boundary, which bounds the distance from above
+// (agent-docs/point-containment-design.md §10.5). ok is false for every other record and point.
+func RoundedClosest(ctx context.Context, p r3.Vec, n *topo.Body) (Closest, bool, error) {
+	budget := proofbound.NewWorkBudget(ctx)
+	kept, err := keptReading(ctx, budget, n)
+	if err != nil {
+		return Closest{}, false, err
+	}
+	r, ok := kept.reading.(*insetReading)
+	if !ok {
+		return Closest{}, false, nil
+	}
+	for _, tool := range r.holes {
+		blended, ok := asBlended(tool)
+		if !ok {
+			continue
+		}
+		wide, ok, err := blended.beside(budget, pointAt(p))
+		if err != nil {
+			return Closest{}, false, err
+		}
+		if !ok {
+			continue
+		}
+		distance, ok := RatIntervalMeasurement(new(big.Rat), proofarith.FloatRat(wide))
+		return Closest{Point: p, Distance: distance, OffSurface: wide}, ok, nil
+	}
+	return Closest{}, false, nil
+}
+
+// closestAt states place as the reading of the query point p.
+func closestAt(place nearestPlace, p r3.Vec) (Closest, bool, error) {
 	apart := intervaljet.Point(0)
 	for i, x := range vecArray(place.at) {
 		apart = apart.Add(intervaljet.Point(x).Sub(intervaljet.Point(vecArray(p)[i])).Sq())
 	}
-	apart, ok = apart.Sqrt()
+	apart, ok := apart.Sqrt()
 	if !ok || !apart.FiniteOrdered() || !place.least.FiniteOrdered() {
 		return Closest{}, false, nil
 	}
