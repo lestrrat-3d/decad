@@ -34,6 +34,8 @@ import (
 //   - a Revolve on the axis of an exactly orthonormal cylinder lies outside
 //     it when its least radius, scaled by its lift across the axis over its
 //     sweep, reaches the cylinder's radius (coaxial_reach.go);
+//   - a CutExtrude or CutRevolve result on one body lies where its target
+//     lies, so it inherits the cylinder that holds the target;
 //   - a Cut result lies outside the cylinder of its tool, or of a Union
 //     operand of its tool, that is a prism over one whole circle, when its
 //     target lies within the tool's levels: the target's part inside the
@@ -93,11 +95,11 @@ func insideCylinders(history boolchain.Source, body *topo.Body, depth int) []coa
 				return []coaxialCylinder{c}
 			}
 		}
-		return nil
+		return targetCylinders(history, body, depth)
 	}
 	op, inputs, ok := expandRecorded(history, body)
 	if !ok {
-		return nil
+		return targetCylinders(history, body, depth)
 	}
 	switch op {
 	case meshbool.OpCut:
@@ -125,6 +127,16 @@ func insideCylinders(history boolchain.Source, body *topo.Body, depth int) []coa
 		return out
 	}
 	return nil
+}
+
+// targetCylinders lists the cylinders that hold the solid body was cut from by
+// a cut feature, and so hold body.
+func targetCylinders(history boolchain.Source, body *topo.Body, depth int) []coaxialCylinder {
+	target, ok := cutTargetOf(history, body)
+	if !ok {
+		return nil
+	}
+	return insideCylinders(history, target, depth+1)
 }
 
 // insideCylinder reports whether c's closed solid holds body.
