@@ -21,6 +21,9 @@ type CapBlendChordInput struct {
 	FootDelta        float64
 	// Least, when set, holds the fewest chords each circular wall may take, by walk.
 	Least []int
+	// Matched asks for CapBlendChords.MatchedGap and Miter: a prism cap-loop
+	// chamfer, whose loci move by one setback.
+	Matched bool
 }
 
 // CapBlendChords records one count per wall shared by every side and cap ring.
@@ -31,6 +34,10 @@ type CapBlendChords struct {
 	ArcCount                  []int
 	ArcSag, ArcTh0, ArcTh1    []float64
 	LocusGap                  []float64
+	// MatchedGap is corner i's CapBlendMatchedGap, and Miter marks a genuine
+	// line-arc miter. Both are nil unless CapBlendChordInput.Matched.
+	MatchedGap []float64
+	Miter      []bool
 }
 
 // ChordCapBlendLoop chooses the side, cap, and reflex connector counts in the
@@ -92,6 +99,9 @@ func ChordCapBlendLoop(in CapBlendChordInput, budget *proofbound.WorkBudget,
 			out.CapSag[i] = ChordSagitta(out.CapRadius[i], math.Abs(out.CapTh1[i]-out.CapTh0[i]), count)
 		}
 	}
+	if in.Matched && in.Joins != nil {
+		out.MatchedGap, out.Miter = make([]float64, n), make([]bool, n)
+	}
 	for i := range n {
 		if in.Joins == nil {
 			break
@@ -100,6 +110,16 @@ func ChordCapBlendLoop(in CapBlendChordInput, budget *proofbound.WorkBudget,
 			return CapBlendChords{}, err
 		}
 		j := in.Joins[i]
+		if out.MatchedGap != nil {
+			gap, miter, err := CapBlendMatchedGap(CapBlendLocusInput{
+				Setback: in.Setback, Segments: in.Segments, Walks: in.Walks,
+				Corner: i, Join: j, FootDelta: in.FootDelta,
+			})
+			if err != nil {
+				return CapBlendChords{}, err
+			}
+			out.MatchedGap[i], out.Miter[i] = gap, miter
+		}
 		if !j.Arc {
 			gap, err := CapBlendCornerLocusGap(budget, CapBlendLocusInput{
 				Setback: in.Setback, Segments: in.Segments, Walks: in.Walks,

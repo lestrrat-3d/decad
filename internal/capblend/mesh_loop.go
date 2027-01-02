@@ -50,12 +50,20 @@ type LoopMesh struct {
 	ArcSag         []float64
 	ArcTh0, ArcTh1 []float64
 	LocusGap       []float64 // corner i's ruling-versus-locus gap, both caps alike
-	SidePts        []sectionrecord.Point2
-	SideBound      []proofbound.WalkEndBound
-	SideStart      []int // walk i's first side sample
-	CapPts         []sectionrecord.Point2
-	CapBound       []proofbound.WalkEndBound
-	CapWallStart   []int // walk i's first cap sample
+	// MatchedGap and Miter are tessellation.CapBlendChords', nil for a band
+	// that takes neither. MiterMotion is the largest held-to-ideal vertex
+	// distance EmitBand reads, and MiterVolume what a genuine miter's walls add
+	// to the occupied volume (agent-docs/tessellation-reach-design.md §7.2).
+	MatchedGap   []float64
+	Miter        []bool
+	MiterMotion  float64
+	MiterVolume  float64
+	SidePts      []sectionrecord.Point2
+	SideBound    []proofbound.WalkEndBound
+	SideStart    []int // walk i's first side sample
+	CapPts       []sectionrecord.Point2
+	CapBound     []proofbound.WalkEndBound
+	CapWallStart []int // walk i's first cap sample
 	// CapMotion is each cap sample's plane-local displacement from the point
 	// agent-docs/tessellation-reach-design.md §7's ideal polyhedron B1 places there,
 	// filled by CapMotion only when the occupied-volume proof is built.
@@ -108,8 +116,8 @@ func CapMotion(ctx context.Context, budget *proofbound.WorkBudget, cbp Payload, 
 		CapPts: slices.Clone(lm.CapPts), CapWallStart: lm.CapWallStart,
 		Whole: lm.Whole, D: cbp.LoopOffset(lm.LoopIndex), DDelta: cbp.LoopSetback(lm.LoopIndex).DcDelta,
 		Amounts:    cbp.WalkAmounts(lm.LoopIndex, lm.Walks, cbp.LoopOffset(lm.LoopIndex)),
-		Connectors: connectorsAdmitted(cbp),
-		Joins:      SampleJoins(lm.Joins), CapArcStart: lm.CapArcStart, CapBound: lm.CapBound,
+		Connectors: connectorsAdmitted(cbp), Miter: lm.Miter,
+		Joins: SampleJoins(lm.Joins), CapArcStart: lm.CapArcStart, CapBound: lm.CapBound,
 		SideBound: lm.SideBound, SideStart: lm.SideStart,
 	}
 	in.BandDelta[0], in.HasBandDelta[0] = cbp.BandDelta[BandKey{Loop: lm.LoopIndex, Start: true}]
@@ -217,10 +225,11 @@ func NearTangentVolume(budget *proofbound.WorkBudget, cbp Payload, lms []LoopMes
 		// A reflex corner's connector is charged by ChordVolume and CapMotion,
 		// not here: only a chamfer (restate) admits it.
 		var reflex []bool
+		// A genuine miter is charged by MiterVolume.
 		if restate && lm.Joins != nil {
 			reflex = make([]bool, len(lm.Joins))
 			for k, j := range lm.Joins {
-				reflex[k] = j.Arc
+				reflex[k] = j.Arc || (lm.Miter != nil && lm.Miter[k])
 			}
 		}
 		charges, err := capband.NearTangentCharges(budget, lm.Loop, lm.Walks, amounts, amountDelta, restate, reflex)
@@ -366,6 +375,7 @@ func ChordLoopAtLeast(ctx context.Context, budget *proofbound.WorkBudget, cbp Pa
 		Walks: walks, Segments: loop.Segments, Joins: SampleJoins(lm.Joins),
 		Whole: lm.Whole, Chamfered: lm.Chamfered, D: cbp.LoopOffset(li), Chord: chord,
 		Setback: ProofSetback(cbp.LoopSetback(li)), FootDelta: cbp.LoopBandDelta(li), Least: least,
+		Matched: connectorsAdmitted(cbp),
 	}, budget, func(w survey2d.SideWalk, d float64) (float64, error) {
 		// A collapsed walk, an LF9 sphere or an LF9′ arc, has no cap
 		// segment. Every LF9′ candidate reaching the mesh passed PoleRead when
@@ -386,6 +396,7 @@ func ChordLoopAtLeast(ctx context.Context, budget *proofbound.WorkBudget, cbp Pa
 	lm.CapRadius, lm.CapTh0, lm.CapTh1 = chords.CapRadius, chords.CapTh0, chords.CapTh1
 	lm.ArcCount, lm.ArcSag = chords.ArcCount, chords.ArcSag
 	lm.ArcTh0, lm.ArcTh1, lm.LocusGap = chords.ArcTh0, chords.ArcTh1, chords.LocusGap
+	lm.MatchedGap, lm.Miter = chords.MatchedGap, chords.Miter
 
 	if err := emitSamples(ctx, budget, cbp, &lm); err != nil {
 		return LoopMesh{}, err

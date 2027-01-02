@@ -3636,7 +3636,7 @@ reaches only the analytic bodies at the start of a chain.
 | **DX1** | mass properties / bounds | existing bounded path | bounded analytic patch integrals | bounded slab-region sums |
 | **DX2** | topology / structural Verify | existing builder | payload builder | slab-region union builder |
 | **DX3** | `Tessellate` / STL / OBJ | existing revolve tessellator | patch tessellator: one count per wall walk shared by the side wall, the band patch and the cap contour (`agent-docs/tessellation-reach-design.md` §7) | required slab-region tessellator |
-| **DX4** | mesh boolean | existing revolve operand path, with its own facet ceilings; no blend-specific gate | admitted for a band whose every corner is a line-line miter or an exactly G1 join, or a whole turn (`agent-docs/tessellation-reach-design.md` §7); a circular wall at a genuine miter or a reflex corner stays `ErrUnsupported` | available once DX3 exists |
+| **DX4** | mesh boolean | existing revolve operand path, with its own facet ceilings; no blend-specific gate | admitted for a band whose every corner is a line-line miter or an exactly G1 join, or a whole turn, and on a prism chamfer a line-arc miter or a reflex corner (`agent-docs/tessellation-reach-design.md` §7, §7.2); two circular walls at a genuine miter stay `ErrUnsupported` | available once DX3 exists |
 | **DX5** | `ThroughAll` directional extent | existing | analytic patch extrema, published beside the displacement a computed cap contour and the inherited axial levels give them (§8.4), and beside the frame, placement and endpoint-summation rounding every extent reading of this payload carries (evaluator §5); the stop charges that displacement to the level it resolves and refuses only where it straddles the sketch plane (evaluator §5) | union of slab-region extents |
 | **DX6** | clearance | existing revolve boundary reader | add trimmed patch faces to boundary model; undecidable cells stay `Suspect`; staged for the cap-loop chamfer, whose pairs read `Suspect` unless boxes already decide them | union exposed slab faces; never include cancelled interfaces |
 | **DX7** | undercut | existing revolve survey | bounded normal ranges per patch, each widened by the whole distance its own `Face.NormalAt` readings can sit from the patch's exactly enclosed normal model and by that patch's own proven departure from the surface it publishes (§8.3), a circular patch's window read through a proven enclosure rather than a float evaluation; a proven opposing point lists its patch, and a remaining straddle is undecided without removing another proven listing. The receiver's own unchanged walls and caps are not patches, and are read through the SAME three-valued rule, with the same undecided outcome — no reader may treat the receiver half as exempt | exact normal ranges per exposed face |
@@ -3664,8 +3664,8 @@ rather than a coarse one. The tessellator answers that with ONE count per wall
 walk, shared by the side wall, the band patch and the cap contour, and charges
 each patch its own positional departure; the design is
 `agent-docs/tessellation-reach-design.md` §7. DX4 reads that mesh's occupied-volume
-proof where §7 states one — a band of line-line miters, exactly G1 joins and
-whole turns — and every boolean refuses the operand for any other band, which
+proof where §7 states one — a band of line-line miters, exactly G1 joins,
+whole turns and a prism chamfer's line-arc miters and reflex corners — and every boolean refuses the operand for any other band, which
 serves export alone.
 
 The chamfer's DX6 reading is `Suspect` for any pair its bounding boxes do not
@@ -3879,7 +3879,7 @@ Every implementation PR MUST add geometry assertions, not run-only coverage.
 | **C3** | revolve shell side opening, full and partial turn, right-angle rims (§9.3.2) | none |
 | **C4** | the side opening of Part O §12: the rim rule and the revolve's slanted rim, the rectilinear prism side opening as a `brepPayload`, circular walks, oblique walks, arc–arc corners and oblique arc joins, a kept arc extended past its end | per that document's increment table |
 | **D** | partial-turn revolve shell with both angular caps removed and no side opening (BX7); full-turn closed shell under `ShellClosed` (BX6), §9.3.1 | none |
-| **E** | `capBlendPayload`; complete cap-loop chamfer at an equal setback and at two distances (§8.3.1); analytic integrals | DX4 admission for a mitered circular wall or a reflex corner; DX6 clearance model; partial cap-loop chamfers beyond modify-general §4.3a; mixed edge classes; faceted receivers |
+| **E** | `capBlendPayload`; complete cap-loop chamfer at an equal setback and at two distances (§8.3.1); analytic integrals | DX4 admission for two circular walls at a genuine miter; DX6 clearance model; partial cap-loop chamfers beyond modify-general §4.3a; mixed edge classes; faceted receivers |
 
 Each PR lands its result payload, structural topology, measurement path, and
 tests together. A PR may leave a DX question staged only where

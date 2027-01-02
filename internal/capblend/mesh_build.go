@@ -175,6 +175,16 @@ func tessellateMesh(ctx context.Context, b *topo.Body, cbp Payload, chord float6
 		}
 	}
 
+	if proveVolume {
+		moved, err := tessellation.StoreMax(motion)
+		if err != nil {
+			return nil, nil, err
+		}
+		for li := range lms {
+			lms[li].MiterMotion = moved
+		}
+	}
+
 	// Chamfer bands: the patch cells between the side ring at the band's own
 	// side level and the cap contour ring at its cap level.
 	for li := range lms {
@@ -316,6 +326,17 @@ func tessellateMesh(ctx context.Context, b *topo.Body, cbp Payload, chord float6
 	}
 	if corner > 0 {
 		terms = append(terms, corner)
+	}
+	for li := range lms {
+		if v := lms[li].MiterVolume; v != 0 {
+			if proofbound.IsNonFinite(v) {
+				// A miter whose locus the gap bound could not enclose leaves
+				// the mesh export-only (§7.2).
+				mesh.SymDiffOK = false
+				return lms, motion, nil
+			}
+			terms = append(terms, v)
+		}
 	}
 	restated, err := OffRadiusVolume(cbp, lms)
 	if err != nil {

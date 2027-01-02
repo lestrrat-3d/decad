@@ -101,8 +101,7 @@ func (m *Mesh) BoundaryVerified() bool { return m.n.BoundaryOK }
 // It is false below [VerifyAll], where that proof never ran, false until
 // [Document.Verify] has run each audit an operation left to it, and false at
 // [VerifyAll] too for a body whose payload class publishes no occupied-volume
-// proof at all — a cap-loop chamfer whose band has a mitered circular wall or
-// a reflex corner, a sheet, or a stitched body whose vertices are not proven
+// proof at all — a cap-loop chamfer whose band miters two circular walls, a sheet, or a stitched body whose vertices are not proven
 // exact. A false reading is the proof's ABSENCE, never
 // a bound of zero: a zero would be the claim that the mesh occupies exactly
 // the denoted volume.

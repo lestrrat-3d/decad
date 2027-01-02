@@ -192,7 +192,7 @@ func VolumeTerms(bands []Band, areaUpper map[*topo.Face]float64) []float64 {
 // (cornerCharges). refusal is the first band's
 // reason, nil when every band is admitted; err is a budget or context error.
 func OccupiedVolumeAdmission(budget *proofbound.WorkBudget, bp breprecord.Payload) (error, error) {
-	return admission(budget, bp, capblend.OccupiedVolumeAdmission)
+	return admission(budget, bp, capblend.BrepOccupiedVolumeAdmission)
 }
 
 // ExactOccupiedVolumeAdmission is OccupiedVolumeAdmission without the reflex
