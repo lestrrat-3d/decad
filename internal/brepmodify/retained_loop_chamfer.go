@@ -1072,7 +1072,12 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	sagitta, loose, place := cutterSagitta, 0.0, 0.0
 	// A cutter of lines alone is its own true solid, as a partial one is.
 	arcs := slices.ContainsFunc(l.segs, func(s loopSeg) bool { return s.arc })
-	if arcs || len(l.eaten) > 0 || l.slanted() {
+	joined, err := l.lineJoins(d+max(over, band), 0, len(l.segs), true)
+	if err != nil {
+		return cutterMesh{}, err
+	}
+	// A join charged for its walls' rounding can be far smaller than the rounding of the corners themselves.
+	if arcs || len(l.eaten) > 0 || l.slanted() || joined > 0 {
 		loose = 4 * touchSine * (d + max(over, band))
 		// A corner lies within 8 times the offset of the loop's own (corner), so inside this box.
 		reach, ends := l.box(8*(d+max(over, band))), 2*(d+over)
@@ -1085,8 +1090,8 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 			place = proofbound.AbsSumUpper(place, l.wallBound)
 		}
 	}
-	if err := l.lineJoins(0, len(l.segs), true); err != nil {
-		return cutterMesh{}, err
+	if joined > 0 {
+		place = proofbound.AbsSumUpper(place, joined)
 	}
 	corners := l.box(8 * (d + max(over, band)))
 	span := []r3.Vec{l.to3(corners[0], 2*(d+over)), l.to3(corners[2], -2*(d+over))}
