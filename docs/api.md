@@ -838,10 +838,11 @@ but a minimum-wall check can stay undecided. A blend of one of their inner edges
 wider bounds than the shell's own. A blend selected with `ParallelTo` alone can also take smooth tangent edges and be
 refused.
 
-A block with rectangular pockets or rectangular through holes, made by a Boolean, keeps exact
+A block with rectangular pockets, rectangular through holes or rectangular bosses, made by a Boolean, keeps exact
 rounded inner corners in an inward shell opened at one flat side that every feature stays more than twice the wall away
 from. `Verify` reads it as `decad.Sound`. With through holes, `Body.Section` answers it on planes square to
-a world axis; a plane that crosses a rounded corner carries a bound.
+a world axis; a plane that crosses a rounded corner carries a bound. With rectangular bosses, `Body.Section` refuses
+an upright plane that enters the cavity through the opened side.
 
 An inward `decad.Shell` of a mesh solid, or of a Boolean result it cannot shell exactly, can leave an inner corner sharp
 where the true wall is rounded with the thickness as radius. `Verify` reads that body, and every body built from it, as

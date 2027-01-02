@@ -4463,18 +4463,18 @@ stands at the opening, so the walls, floor and ceiling end flat on the rim.
 of the cavity outline runs `t` inside the wall, over the wall's extent less `t` at each end, and the moved coordinates
 are exact. The side is one the box cut does not reach. A side opening that fails a gate keeps the route that follows.
 
-The rectangular-boss builder (§3.1a) admits no side opening. Each upright inner edge of a boss well ends tangentially on
-the crease of two rounding cylinders, where a blend of the straight edge alone has no end decad models, so the sharp
-shell keeps the blends it can take.
+The rectangular-boss builder (§3.1a) admits no side opening; §3.1i opens its closed shell. Each upright inner edge of a
+boss well then ends tangentially on the crease of two rounding cylinders, where a blend of the straight edge alone has no
+end decad models.
 
 #### 3.1i Opening a side of a closed orthogonal shell
 
 An inward shell of an axis-square Boolean result that no stack's own routes take, and that removes one flat side,
 is the closed shell with that side opened (`internal/gridshell/open_side.go`, `internal/breprecord/open_side.go`).
 The cavity face inside the side is dropped, the cavity faces beside it run out to the side, and the side keeps a rim:
-its rectangle less the cavity's. A pocket band keeps its rounded patches, and its cavity rectangle runs out to the
-side. This covers sides of plates with rectangular through holes and blind pockets. A boss shell is not opened, for
-the reason §3.1h gives.
+its rectangle less the cavity's. A boss or pocket band keeps its rounded patches, and its cavity rectangle runs out to
+the side. This covers sides of plates with rectangular through holes, blind pockets and rectangular bosses. A boss
+shell's vertical Section does not read a plane on which the cavity reaches the side's rim: it refuses that plane.
 
 **Gates.** Every triangle on the removed plane is removed. The solid's sections from that plane to more than `2t`
 inside it are one rectangle, so every point of the slab `t` deep inside the side is `t` or more from every face but the
