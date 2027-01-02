@@ -53,6 +53,16 @@ func LoopsClear(budget *proofbound.WorkBudget, loop momentinput.LoopRecord, othe
 	return true, nil
 }
 
+// ProvenApart reports whether the walls a and b record never meet: they stay
+// more than nothing apart, compared in exact fractions. It reads lines, circles
+// and arcs; an arc counts as its whole circle unless it turns at most half way
+// and the other wall lies beyond its chord. true is proven. false says nothing.
+func ProvenApart(a, b momentinput.CurveSegment) bool {
+	p, okP := clearPartOf(a)
+	q, okQ := clearPartOf(b)
+	return okP && okQ && partsClear(p, q, new(big.Rat))
+}
+
 // NearMissClear reports whether every wall of tool stays off every wall of
 // target, the other operand's, by more than displaced, unless the two touch or
 // cross on the held sections. A pair counts as touching where its recorded

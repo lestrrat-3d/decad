@@ -1163,7 +1163,7 @@ Branch on a sentinel with `errors.Is`.
 | `decad.ErrStepScope` | A call broke the rules of `decad.RunSteps`: no step ctx, another step's body, a pre-run body consumed, a call that cannot name its step, or a step ctx used after its run. |
 | `decad.ErrStepIdentities` | A step used up its identity block. |
 | `decad.ErrMalformedMesh`, `decad.ErrMeshTooLarge` | An STL or OBJ file was malformed, or held more than the import limits allow. |
-| `decad.ErrForeignProfile`, `decad.ErrStaleProfile`, `decad.ErrInvalidProfile`, `decad.ErrUnrecordableProfile` | A sketch profile was rejected. |
+| `decad.ErrForeignProfile`, `decad.ErrStaleProfile`, `decad.ErrInvalidProfile`, `decad.ErrUnrecordableProfile` | A sketch profile was rejected. A region where straight walls or whole circles meet, such as a hole that touches the outline or another hole, is `ErrInvalidProfile`. Walls a positive distance apart, however small, build, and a touch on an arc or part of a circle is not checked. |
 
 `Tessellate` of a faceted body at a tolerance below its minimum mesh bound returns a `*decad.MeshBoundError`, which
 also satisfies `errors.Is(err, decad.ErrUnsupported)`. Read it with `errors.As`: `Floor()` is the smallest accepted

@@ -10,7 +10,9 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
+	"github.com/lestrrat-3d/decad/internal/prismcells"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
+	"github.com/lestrrat-3d/decad/internal/sectionaudit"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/sketch"
@@ -69,7 +71,14 @@ func RecordProfile(s *sketch.Sketch, p *sketch.Profile) (profileRecord, planeRec
 		return profileRecord{}, planeRecord{}, 0,
 			fmt.Errorf("%w: this bounded Section profile needs a consumer that carries its source bound", decaderr.ErrUnsupported)
 	}
-	return momentinput.RecordProfileWithArea(s, p)
+	profile, plane, area, err := momentinput.RecordProfileWithArea(s, p)
+	if err != nil {
+		return profileRecord{}, planeRecord{}, 0, err
+	}
+	if err := sectionaudit.RefuseTouching(append([]sectionrecord.LoopRecord{profile.Outer}, profile.Holes...), prismcells.ProvenApart); err != nil {
+		return profileRecord{}, planeRecord{}, 0, err
+	}
+	return profile, plane, area, nil
 }
 
 const obliqueSectionSource = "decad.section.oblique.v1"
