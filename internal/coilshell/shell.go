@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"math/big"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/coil"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -468,7 +467,7 @@ func Build(ctx context.Context, rec Record) (Shell, error) {
 	if err != nil {
 		return Shell{}, triangulation.WrapLoftError(err)
 	}
-	rec.turnable = slices.Contains(capTurns(rec, capTris, stride), true)
+	rec.turnable = canTurn(capTurns(rec, capTris, stride))
 
 	// Walls, ring by ring, in the prism's lateral order; then the caps from
 	// one triangulation of the recorded region, capStart reversed and capEnd

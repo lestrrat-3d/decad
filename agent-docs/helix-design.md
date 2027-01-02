@@ -716,16 +716,26 @@ then adds the caps:
    `coil.CellProofUpper`).
 
 Both caps add `proofbound.PerturbedTriangleAreaAllow` at `r` per triangle: the
-true corners lie within `r` of the held ones, and the true cap's area is the sum
-of the triples' signed areas there. Each true plane corner lies within the
+true corners lie within `r` of the held ones, and the true cap's area is the
+sum of the triples' signed areas there. Each true plane corner lies within the
 profile's `Round` of its recorded point, so the exact cross product on the
-recorded points shows whether a triple can turn over. A coil with a triple that
-may turn over takes the wider proof whole: `c = min(1, ρ_min/|Δρ|)` on every
-cell, the density floor `2h·L·ρ_min`, the caps at `δ`, and no located cells.
-The true cap also adds or removes the
-circular segment between each arc chord and its arc, of area at most
-`r²·Δφ³/12 ≤ Arc·arcSag`, which each cap adds once per arc chord. Every
-term goes through `proofbound.AbsSumUpper`.
+recorded points shows whether a triple can turn over. A coil with a triple
+that may turn over takes the wider proof whole: `c = min(1, ρ_min/|Δρ|)` on
+every cell, the density floor `2h·L·ρ_min`, the caps at `δ`, and no located
+cells.
+
+The allowance at `r` bounds `|S − H|`, and so `||S| − |H||`, `H` the held
+triple's area vector and `S` its true one. That covers a triple that keeps the
+cap's orientation, whose signed area is `|S|`. One that turns over has signed
+area `−|S|`, and `|S|` is then at most `τ`, half the amount by which the exact
+cross product on the recorded points falls short of what the corners can move
+it by, times the squared stretch of the frame map. Its signed area therefore
+lies within the allowance at `r` plus `2τ` of `|H|`, and it is charged the
+larger of that and its allowance at `δ`.
+
+The true cap also adds or removes the circular segment between each arc chord
+and its arc, of area at most `r²·Δφ³/12 ≤ Arc·arcSag`, which each cap adds
+once per arc chord. Every term goes through `proofbound.AbsSumUpper`.
 
 ### 8.2 `volSymDiff`
 
