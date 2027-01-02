@@ -509,11 +509,19 @@ these `sketch` answers:
   relative threshold, so the loops close;
 - whole entities were recorded from their defining data.
 
-The original live `sketch.Profile`, `BoundaryEdge.TExact`, and source arrangement
-are absent from the records. The internal recording path returns structural
-values only after the source profile and every recorded fragment pass the
-checks above. `MeasureProfile` exposes bounded 2D readings from the admitted
-record. The evaluator reads the record, not the original sketch.
+A drawn profile that a feature or the public `RecordProfile` records also passes
+the reject-only contact check (`sectionaudit.RefuseTouching`, through
+`sectioncert`). It reads only straight segments and whole circles. Two of them
+that are not neighbours, or stand in two loops, are `ErrInvalidProfile` when they
+come within the section audit's contact floor and the exact test
+`prismcells.ProvenApart` cannot show a positive gap between their recorded
+numbers; so is a whole circle inside a longer loop. The floor only picks the
+pairs to test: a wall of any positive width builds. A pair with an arc or a part
+of a circle is not read, since no test here decides it on the pieces themselves,
+so a region that touches itself there is admitted as `sketch` answered it. A
+drawn tangency whose rounded coordinates leave a positive gap builds too. A cell
+of a Boolean's own private scene does not pass this check, since a Boolean result
+may touch itself.
 
 ### 2.2 The open chain's record
 
