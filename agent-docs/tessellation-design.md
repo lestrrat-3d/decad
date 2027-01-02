@@ -902,10 +902,9 @@ use the same chorded polygon-with-holes and the same vertex indices. The start
 cap reverses the shared 2D triangulation; the end cap does not.
 
 A body placed so far out that a vertex's placement write rounds by 2⁻¹⁰ mm or
-more (some 10¹² mm) is meshed only where the shortest wall edge, section chord
-or height, is over four times that rounding; otherwise the rounding can merge
-neighbouring points, and `Tessellate` returns `ErrUnsupported`. Finer rounding
-is not tested.
+more (some 10¹² mm) is meshed only where every vertex is stored at its own
+point; where two are stored at one, facets have no area and `Tessellate` returns
+`ErrUnsupported`. Finer rounding is not tested.
 
 Before cap triangulation, prove:
 

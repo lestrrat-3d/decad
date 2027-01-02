@@ -51,8 +51,8 @@ so the refusal stays. Adding a case needs that reason.
   takes which distance on that edge, so no result is the one asked for, and no solid is mis-modelled. The message
   names the edge; a reference that names one face per edge, such as `Faces(Facing(+z)).Or(Facing(-z))`, builds
   (`agent-docs/modify-design.md` Part M §1.1, §5.6).
-- `Tessellate` of a prism placed so far out that float rounding can merge neighbouring points of its wall, some
-  10¹² mm and beyond: the mesh would have facets without area (`refuseMergedPoints` in
+- `Tessellate` of a prism placed so far out, some 10¹² mm and beyond, that float rounding stores two of its
+  vertices at one point: the mesh would have facets without area (`refuseMergedPoints` in
   `internal/prismtess/prism.go`, `agent-docs/tessellation-design.md` §5).
 
 ## Gaps that block ordinary parts
