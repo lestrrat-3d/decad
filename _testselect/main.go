@@ -80,6 +80,7 @@ type options struct {
 	max                    float64
 	race, list, noExamples bool
 	part, parts            int
+	overlap                bool
 	also                   *regexp.Regexp
 }
 
@@ -117,6 +118,8 @@ func run() error {
 	flag.BoolVar(&o.noExamples, "no-examples", false, "leave the examples to another job")
 	flag.IntVar(&o.part, "part", 0, "which part of the selection to run")
 	flag.IntVar(&o.parts, "parts", 1, "number of parts the selection is spread over")
+	flag.BoolVar(&o.overlap, "overlap", false,
+		"build and run the packages while the root and apitest binaries run, printing their output afterwards")
 	flag.StringVar(&also, "also", "", "also run root and apitest tests whose test file name matches this regexp")
 	flag.Parse()
 	if o.parts < 1 || o.part < 0 || o.part >= o.parts {
@@ -452,8 +455,43 @@ func execute(o options, p plan) error {
 		failed = append(failed, fmt.Sprintf("%s (%v)", what, err))
 	}
 
+	mine := sharePackages(o, p.packages)
+	var raced, plain []string
+	for _, dir := range mine {
+		if o.race && !noRace[dir] {
+			raced = append(raced, "./"+dir)
+		} else {
+			plain = append(plain, "./"+dir)
+		}
+	}
+	if p.examples && o.part == 0 {
+		if o.race {
+			raced = append(raced, "./examples/...")
+		} else {
+			plain = append(plain, "./examples/...")
+		}
+	}
+	runPackages := func(w io.Writer) {
+		if len(raced) > 0 {
+			report("race packages", stream(o.root, w, "go", goArgs(true, append([]string{"-timeout", "30m"}, raced...)...)...))
+		}
+		if len(plain) > 0 {
+			report("packages", stream(o.root, w, "go", goArgs(false, append([]string{"-timeout", "30m"}, plain...)...)...))
+		}
+	}
+	// wg covers the binaries, and with -overlap the packages beside them. No return leaves them running.
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	var packageLog bytes.Buffer
+	if o.overlap && !o.list {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			runPackages(&packageLog)
+		}()
+	}
+
 	if p.sharded {
-		var wg sync.WaitGroup
 		for _, b := range []struct{ name, dir, manifest string }{
 			{"decad.test", ".", ".github/test-shards.txt"},
 			{"apitest.test", "apitest", ".github/test-shards-apitest.txt"},
@@ -497,25 +535,8 @@ func execute(o options, p plan) error {
 				report(b.dir, err)
 			}()
 		}
-		wg.Wait()
 	}
 
-	mine := sharePackages(o, p.packages)
-	var raced, plain []string
-	for _, dir := range mine {
-		if o.race && !noRace[dir] {
-			raced = append(raced, "./"+dir)
-		} else {
-			plain = append(plain, "./"+dir)
-		}
-	}
-	if p.examples && o.part == 0 {
-		if o.race {
-			raced = append(raced, "./examples/...")
-		} else {
-			plain = append(plain, "./examples/...")
-		}
-	}
 	split := o.parts > 1 && slices.Contains(p.packages, splitPackage)
 	if o.list {
 		fmt.Printf("packages in this part: %s\n", strings.Join(append(raced, plain...), " "))
@@ -527,11 +548,11 @@ func execute(o options, p plan) error {
 		}
 		return nil
 	}
-	if len(raced) > 0 {
-		report("race packages", stream(o.root, os.Stdout, "go", goArgs(true, append([]string{"-timeout", "30m"}, raced...)...)...))
-	}
-	if len(plain) > 0 {
-		report("packages", stream(o.root, os.Stdout, "go", goArgs(false, append([]string{"-timeout", "30m"}, plain...)...)...))
+	wg.Wait()
+	if o.overlap {
+		_, _ = os.Stdout.Write(packageLog.Bytes())
+	} else {
+		runPackages(os.Stdout)
 	}
 	if split {
 		bin := filepath.Join(tmp, "split.test")
