@@ -159,7 +159,7 @@ func (g *gates) apart(s [2]side, low, high mark) bool {
 		}
 		return place[1].Sub(place[0]), slope[1].Sub(slope[0]), steady
 	}
-	clear := func(x iv) bool {
+	proven := func(x iv) bool {
 		size, _, _ := gap(x)
 		return size.Lo > g.pad
 	}
@@ -175,9 +175,9 @@ func (g *gates) apart(s [2]side, low, high mark) bool {
 		switch {
 		case size.Lo > g.pad:
 			continue
-		case steady && rate.Lo > 0 && (x.Lo == whole.Lo || clear(pt(x.Lo))):
+		case steady && rate.Lo > 0 && (x.Lo == whole.Lo || proven(pt(x.Lo))):
 			continue
-		case steady && rate.Hi < 0 && (x.Hi == whole.Hi || clear(pt(x.Hi))):
+		case steady && rate.Hi < 0 && (x.Hi == whole.Hi || proven(pt(x.Hi))):
 			continue
 		}
 		middle := x.Lo + (x.Hi-x.Lo)/2
