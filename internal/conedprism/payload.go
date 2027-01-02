@@ -49,6 +49,8 @@ type wall struct {
 type Payload struct {
 	Prism prismrecord.Payload
 	Tools []Tool
+	// Joins are the round solids joined to its ends afterward.
+	Joins []Join
 	// prism names the prism's faces.
 	prism []names
 	// proven is the layout that Of or Moved proved, which the mesh reads.
@@ -85,6 +87,9 @@ func Of(target, tool *topo.Body) (Payload, bool) {
 	var p Payload
 	switch held := target.Payload.(type) {
 	case Payload:
+		if len(held.Joins) > 0 { // the tool could take a part of a joined solid beyond the end
+			return Payload{}, false
+		}
 		p = Payload{Prism: held.Prism, Tools: slices.Clip(held.Tools), prism: held.prism}
 		if held.exact != nil {
 			p.exact, _ = chamferarea.Next(held.exact, nil, turned)
@@ -146,7 +151,17 @@ func Moved(ctx context.Context, env topo.Env, p Payload, motion r3.Transform) (*
 			return nil, false
 		}
 		from := p.Prism.Xform
-		p.Prism.Xform, p.proven, p.Tools = to, nil, slices.Clone(p.Tools)
+		p.Prism.Xform, p.proven, p.Tools, p.Joins = to, nil, slices.Clone(p.Tools), slices.Clone(p.Joins)
+		for i := range p.Joins {
+			at := &p.Joins[i].Turned.Xform
+			if p.Joins[i].Straight {
+				at = &p.Joins[i].Bar.Xform
+			}
+			if *at != from {
+				return nil, false
+			}
+			*at = to
+		}
 		for i := range p.Tools {
 			if p.Tools[i].Turned.Xform != from {
 				return nil, false

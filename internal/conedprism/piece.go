@@ -64,7 +64,7 @@ func (p Payload) namesOf(f Face) names {
 		return p.prism[len(l.Sides)+f.Index]
 	case OnEnd:
 		return p.prism[len(l.Sides)+len(l.Holes)+f.Index]
-	case OnCone:
+	case OnCone, OnPost:
 	}
 	c := &l.Cones[f.Index]
 	return p.Tools[c.Tool].faces[c.face]

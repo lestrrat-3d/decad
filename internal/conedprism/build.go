@@ -3,6 +3,7 @@ package conedprism
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/units"
 
@@ -28,10 +29,22 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	if err != nil {
 		return nil, err
 	}
-	if p.exact == nil && len(p.Tools) == 1 {
+	if p.exact == nil && len(p.Tools) == 1 && len(p.Joins) == 0 {
 		p.exact, _ = chamferarea.Next(nil, host, p.Tools[0].Turned)
 	}
 	b := &builder{Layout: l, payload: p, env: env, host: host, hosts: topobuild.Faces(host), body: env.Alloc.NewBody()}
+	for _, j := range p.Joins {
+		var made *topo.Body
+		if j.Straight {
+			made, err = j.Bar.Placed(ctx, env, j.Bar.Xform)
+		} else {
+			made, err = j.Turned.Placed(ctx, env, j.Turned.Xform)
+		}
+		if err != nil {
+			return nil, err
+		}
+		b.joined = append(b.joined, topobuild.Faces(made))
+	}
 	if !oneShell(host) || !b.sameFaces() {
 		return nil, errMiss
 	}
@@ -43,6 +56,13 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 	prisms := []prismrecord.Payload{p.Prism}
 	for _, t := range p.Tools {
 		m, ok := t.Turned.AxialMeridian()
+		if !ok {
+			return nil, errMiss
+		}
+		prisms = append(prisms, m.Prism)
+	}
+	for _, j := range p.Joins {
+		m, ok := j.meridian()
 		if !ok {
 			return nil, errMiss
 		}
@@ -63,7 +83,8 @@ type builder struct {
 	payload Payload
 	env     topo.Env
 	host    *topo.Body
-	hosts   []*topo.Face // the prism's: the sides in the order of its record, the holes, and the two ends
+	hosts   []*topo.Face   // the prism's: the sides in the order of its record, the holes, and the two ends
+	joined  [][]*topo.Face // of each joined solid
 	body    *topo.Body
 	at      []*topo.Vertex
 	lines   []*topo.Edge
@@ -169,6 +190,12 @@ func (b *builder) edges() bool {
 			}
 			length = h.Radius.Mul(two)
 			b.circle(&node, [3]iv{h.Centre[0], h.Centre[1], b.level(e.End, depth)}, h.Radius, true)
+		case PostRing:
+			p := &b.Posts[e.Post]
+			radius := p.Rings[e.Ring].Radius
+			node.Convex = e.Ring > 0 && p.bend(e.Ring).Hi < 0
+			length = radius.Mul(two)
+			b.circle(&node, [3]iv{{}, {}, b.RingHeight(p, e.Ring)}, radius, true)
 		}
 		if !ok || !(length.Lo > 0) {
 			return false
@@ -194,7 +221,10 @@ func (b *builder) faces() bool {
 	var made []*topo.Face
 	for _, f := range b.Faces {
 		var node topo.Face
-		who := b.payload.namesOf(f)
+		var who names
+		if f.Kind != OnPost {
+			who = b.payload.namesOf(f)
+		}
 		area, ok := iv{}, true
 		switch f.Kind {
 		case OnSide:
@@ -223,6 +253,15 @@ func (b *builder) faces() bool {
 			node = topo.Face{Surface: cone.surface, Reversed: cone.reversed, NormalRecord: cone.normal}
 			area, ok = b.plan(f)
 			area = area.Mul(c.slant())
+		case OnPost:
+			post, k := b.Wall(f)
+			p := &b.Posts[post]
+			at := b.payload.faceAt(p, k, b.joined[p.Join])
+			if at < 0 || at >= len(b.payload.Joins[p.Join].faces) {
+				return false
+			}
+			node, who = like(b.joined[p.Join][at]), b.payload.Joins[p.Join].faces[at]
+			area = p.wallArea(k)
 		}
 		if !ok || !(area.Lo > 0) {
 			return false
@@ -253,7 +292,7 @@ func (b *builder) whole(f Face) bool {
 			return false
 		}
 	}
-	return true
+	return !slices.ContainsFunc(b.Posts, func(p Stem) bool { return p.End == f.Index })
 }
 
 func areaOf(f *topo.Face) iv {
@@ -298,6 +337,17 @@ func (b *builder) measure() bool {
 			rise = b.Height.Mul(t.volume).Sub(rise)
 		}
 		moment[2] = moment[2].Sub(rise)
+	}
+	for i := range b.Posts {
+		p := &b.Posts[i]
+		more, rise := p.added()
+		volume = volume.Add(more)
+		if p.End == 1 {
+			rise = b.Height.Mul(more).Add(rise)
+		} else {
+			rise = rise.Neg()
+		}
+		moment[2] = moment[2].Add(rise)
 	}
 	if !b.bounds() || !b.Frame.Publish(b.body, volume, b.area, moment) {
 		return false

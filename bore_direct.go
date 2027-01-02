@@ -55,6 +55,9 @@ func deferredBars(ctx context.Context, d *Document, op meshbool.OperationKind, a
 	if p, ok := ownNode(out).ReadPayload().(boredshaft.Bars); ok && !p.Thicker(ownNode(a)) {
 		main, other = b, a
 	}
+	if op == meshbool.OpUnion && conedprism.Holds(ownNode(b)) {
+		main, other = b, a
+	}
 	parts := []*topo.Body{ownNode(main), ownNode(other)}
 	if main.cut != nil {
 		parts = append(slices.Clone(main.cut.parts), ownNode(other))
@@ -185,14 +188,19 @@ func flatMesh(ctx context.Context, p flatshaft.Payload, parts []*topo.Body) (*cr
 	return crossmesh.BuildFlat(ctx, p.Layout(), parts[0], tol[0])
 }
 
-// conedMesh meshes a prism with coned ends. parts are the prism and then the tools of the cones. The Boolean's mesh states the
-// chords of both operands together, and so does this one.
+// conedMesh meshes a prism with coned ends. parts are the prism and then the tools of the cones and the joined solids. The
+// Boolean's mesh of a cone states the chords of both operands together, and so does this one. A joined solid meets no cone, so its
+// Boolean states one chord, and the least of them all holds for the body.
 func conedMesh(ctx context.Context, p conedprism.Payload, parts []*topo.Body) (*crossmesh.Mesh, error) {
 	tol, err := partChords(ctx, parts)
 	if err != nil {
 		return nil, err
 	}
-	return crossmesh.BuildConed(ctx, p.Layout(), tol[0]+slices.Min(tol[1:]))
+	chord := tol[0] + slices.Min(tol[1:])
+	if len(p.Joins) > 0 {
+		chord = slices.Min(tol)
+	}
+	return crossmesh.BuildConed(ctx, p.Layout(), chord)
 }
 
 // coarseRatio is how many times the chord of its Booleans a tolerance has to be for Tessellate to mesh a bored pipe anew.
@@ -405,6 +413,15 @@ func (s *steppedFlats) leaves(a, b *topo.Body) bool {
 	return true
 }
 
+// joinedCones reads the record of a union of a prism with coned ends and a round solid on its axis. A run that may only mesh takes
+// none. It is in root because the operands are public bodies.
+func joinedCones(ctx context.Context, op meshbool.OperationKind, a, b *Body) (conedprism.Payload, bool) {
+	if op != meshbool.OpUnion || booleandispatch.MeshOnly(ctx) {
+		return conedprism.Payload{}, false
+	}
+	return conedprism.Joined(ownNode(a), ownNode(b))
+}
+
 // exactBars builds the exact faces of op on a and b and commits nothing. ok is false where the pair is outside the
 // class. It returns only a context error. [Document.IntersectionVolume] reads it too, so that it answers as Intersect does.
 func exactBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b *Body, ref producerID) (*Body, bool, error) {
@@ -443,11 +460,13 @@ func exactBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b
 			return nil, false, nil
 		}
 	} else {
-		p, ok := boredshaft.BarsOf(ownNode(a), ownNode(b), op == meshbool.OpIntersect)
-		if !ok {
+		if p, ok := joinedCones(ctx, op, a, b); ok {
+			out, err = conedprism.Build(ectx, env, p)
+		} else if p, ok := boredshaft.BarsOf(ownNode(a), ownNode(b), op == meshbool.OpIntersect); ok {
+			out, err = boredshaft.BuildBars(ectx, env, p)
+		} else {
 			return nil, false, nil
 		}
-		out, err = boredshaft.BuildBars(ectx, env, p)
 	}
 	if err != nil {
 		return nil, false, ctx.Err()

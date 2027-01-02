@@ -124,6 +124,9 @@ type Layout struct {
 	BoreRadius iv
 	// Holes are the round holes of the prism, with centres in the frame's coordinates.
 	Holes []Hole
+	// Posts are what the joined solids add beyond the ends.
+	Posts []Stem
+	walls []wallOf
 	// Widest bounds the outline's distance from the axis.
 	Widest iv
 	axis   prismrecord.Payload
@@ -145,23 +148,26 @@ func (l *Layout) meetsSide() bool {
 	return slices.ContainsFunc(l.Edges, func(e Edge) bool { return e.Kind == Curve })
 }
 
+// plain reports a sweep that no operation rounded, blended or mirrored.
+func plain(pp prismrecord.Payload) bool {
+	return pp.SectionDelta == 0 && pp.Z0Delta == 0 && pp.Z1Delta == 0 && pp.Rounded == nil && !pp.SurfaceResult && pp.Carriers == nil &&
+		pp.ExactCarriers == nil && len(pp.BlendSegs) == 0 && !pp.Xform.IsReflection() && pp.Z1 > pp.Z0 && !prismrecord.HasInset(pp)
+}
+
+func wholeCircle(s sectionrecord.CurveSegment) bool {
+	c, ok := s.(sectionrecord.CircleSeg)
+	return ok && min(c.TStart, c.TEnd) == 0 && max(c.TStart, c.TEnd) == 1
+}
+
 // straight reports whether pp is the plain sweep of whole lines with whole circles for holes.
 func straight(pp prismrecord.Payload) bool {
-	if pp.SectionDelta != 0 || pp.Z0Delta != 0 || pp.Z1Delta != 0 || pp.Rounded != nil || pp.SurfaceResult || pp.Carriers != nil ||
-		pp.ExactCarriers != nil || len(pp.BlendSegs) != 0 || pp.Xform.IsReflection() || !(pp.Z1 > pp.Z0) ||
-		prismrecord.HasInset(pp) || len(pp.Profile.Outer.Segments) < 3 || len(pp.Profile.Outer.Segments) > sideLimit ||
-		len(pp.Profile.Holes) > sideLimit {
+	sides := len(pp.Profile.Outer.Segments)
+	if !plain(pp) || sides < 3 || sides > sideLimit || len(pp.Profile.Holes) > sideLimit {
 		return false
 	}
-	for _, loop := range pp.Profile.Holes {
-		if len(loop.Segments) != 1 {
-			return false
-		}
-		if c, ok := loop.Segments[0].(sectionrecord.CircleSeg); !ok || min(c.TStart, c.TEnd) != 0 || max(c.TStart, c.TEnd) != 1 {
-			return false
-		}
-	}
-	return true
+	return !slices.ContainsFunc(pp.Profile.Holes, func(loop sectionrecord.LoopRecord) bool {
+		return len(loop.Segments) != 1 || !wholeCircle(loop.Segments[0])
+	})
 }
 
 // corners walks the outline, which a prism records counterclockwise. seg names the segment from each corner to the next.
@@ -217,7 +223,15 @@ func (p Payload) layout() (*Layout, bool) {
 		c.Tool = i
 		l.Cones = append(l.Cones, c)
 	}
-	return l, l.separate() && l.spans() && l.edges()
+	if !l.separate() || !l.spans() {
+		return nil, false
+	}
+	for i, j := range p.Joins {
+		if !l.post(i, j) {
+			return nil, false
+		}
+	}
+	return l, l.edges()
 }
 
 // seat puts the frame on the axis of the first tool, or on the hole that it is the axis of.
@@ -336,23 +350,27 @@ func (l *Layout) along(tool prismrecord.Payload) bool {
 	return tool.Xform == l.prism.Xform && (tool.Frame.N() == n || tool.Frame.N() == n.Scale(-1))
 }
 
-// axisOf encloses the heights of the two ends of tool, whose circle has its centre at c, and how far its axis is from the
-// frame's. Under one placement the two records are compared as they stand, which costs no more than the rounding of a few
+// axisOf encloses the height that place gives to a place z along tool, whose circle has its centre at c, and how far its axis is
+// from the frame's. Under one placement the two records are compared as they stand, which costs no more than the rounding of a few
 // products.
-func (l *Layout) axisOf(tool prismrecord.Payload, c sectionrecord.Point2) (height [2]iv, lean float64, ok bool) {
+func (l *Layout) axisOf(tool prismrecord.Payload, c sectionrecord.Point2) (height func(z float64) iv, lean float64, ok bool) {
 	cu, cv, ok := l.Frame.Centre()
 	if !ok {
-		return height, 0, false
+		return nil, 0, false
 	}
 	if !l.along(tool) {
+		var ends [2]iv
 		for i, z := range [2]float64{tool.Z0, tool.Z1} {
 			p, ok := l.Frame.Point(tool, c, z)
 			if !ok {
-				return height, 0, false
+				return nil, 0, false
 			}
-			height[i], lean = p[2], max(lean, p[0].Abs()+p[1].Abs())
+			ends[i], lean = p[2], max(lean, p[0].Abs()+p[1].Abs())
 		}
-		return height, lean, true
+		return func(z float64) iv {
+			share, _ := pt(z).Sub(pt(tool.Z0)).Div(pt(tool.Z1).Sub(pt(tool.Z0)))
+			return ends[0].Add(ends[1].Sub(ends[0]).Mul(share))
+		}, lean, true
 	}
 	frame, one := l.prism.Frame, l.Frame.Wide(1)
 	o, q := frame.Origin(), tool.Frame.Origin()
@@ -367,43 +385,58 @@ func (l *Layout) axisOf(tool prismrecord.Payload, c sectionrecord.Point2) (heigh
 	x := place(frame.U()).Sub(pt(cu)).Mul(one)
 	y := place(frame.V()).Sub(pt(cv)).Mul(one)
 	base := place(frame.N()).Sub(pt(l.prism.Z0))
-	for i, z := range [2]float64{tool.Z0, tool.Z1} {
+	return func(z float64) iv {
 		if tool.Frame.N() != frame.N() {
 			z = -z
 		}
-		height[i] = base.Add(pt(z)).Mul(one)
-	}
-	return height, intervaljet.Up(x.Abs() + y.Abs()), true
+		return base.Add(pt(z)).Mul(one)
+	}, intervaljet.Up(x.Abs() + y.Abs()), true
 }
 
-// cone reads the one line of the meridian that crosses the solid's range of heights and radii. Every other line is proven clear
-// of it, so inside that range the tool is one side of the cone.
-func (l *Layout) cone(m revolveplan.Meridian) (Cone, bool) {
+// run is a line of a meridian in the frame: its ends' distances from the axis and heights, in the tool's own order.
+type run struct{ r, z [2]iv }
+
+// lines places the lines of m in the frame. place gives the height of a place along m's axis. ok is false where m's axis is not
+// the frame's to rounding.
+func (l *Layout) lines(m revolveplan.Meridian) (out []run, place func(float64) iv, ok bool) {
 	circle, ok := m.Prism.Profile.Outer.Segments[0].(sectionrecord.CircleSeg)
 	if !ok {
-		return Cone{}, false
+		return nil, nil, false
 	}
 	height, lean, ok := l.axisOf(m.Prism, circle.Center)
-	if !ok {
-		return Cone{}, false
-	}
-	sweep := apart(height[1], height[0])
-	if !(lean <= square*l.Widest.Lo) || sweep == 0 {
-		return Cone{}, false
+	if !ok || !(lean <= square*l.Widest.Lo) || apart(height(m.Prism.Z1), height(m.Prism.Z0)) == 0 {
+		return nil, nil, false
 	}
 	// The axis runs within lean of the frame's. A circle about it is within tilt of one across the frame's axis.
-	span := height[1].Sub(height[0]).Abs()
+	span := height(m.Prism.Z1).Sub(height(m.Prism.Z0)).Abs()
 	tilt := intervaljet.Up(2 * lean / intervaljet.Down(span) * 2 * circle.Radius.Base())
 	if l.along(m.Prism) {
 		tilt = 0
 	}
 	if !(tilt <= square*l.Widest.Lo) {
+		return nil, nil, false
+	}
+	place = func(z float64) iv {
+		return height(z).Add(iv{Lo: -tilt, Hi: tilt})
+	}
+	out = make([]run, len(m.Lines))
+	for i, line := range m.Lines {
+		for k := range 2 {
+			out[i].r[k] = l.Frame.Wide(line.Radius[k]).Add(iv{Lo: -lean, Hi: lean})
+			out[i].z[k] = place(line.Z[k])
+		}
+	}
+	return out, place, true
+}
+
+// cone reads the one line of the meridian that crosses the solid's range of heights and radii. Every other line is proven clear
+// of it, so inside that range the tool is one side of the cone.
+func (l *Layout) cone(m revolveplan.Meridian) (Cone, bool) {
+	lines, place, ok := l.lines(m)
+	if !ok {
 		return Cone{}, false
 	}
-	place := func(z float64) iv {
-		share, _ := pt(z).Sub(pt(m.Prism.Z0)).Div(pt(m.Prism.Z1).Sub(pt(m.Prism.Z0)))
-		return height[0].Add(height[1].Sub(height[0]).Mul(share)).Add(iv{Lo: -tilt, Hi: tilt})
-	}
+	sweep := apart(place(m.Prism.Z1), place(m.Prism.Z0))
 	for _, c := range m.Curved {
 		if over := place(c[0]).Hull(place(c[1])); over.Hi >= 0 && over.Lo <= l.Height.Hi {
 			return Cone{}, false
@@ -411,15 +444,7 @@ func (l *Layout) cone(m revolveplan.Meridian) (Cone, bool) {
 	}
 	box := [2]iv{{Lo: l.BoreRadius.Lo, Hi: l.Widest.Hi}, {Lo: 0, Hi: l.Height.Hi}}
 	found := -1
-	type run struct{ r, z [2]iv }
-	lines := make([]run, len(m.Lines))
-	for i, line := range m.Lines {
-		var t run
-		for k := range 2 {
-			t.r[k] = l.Frame.Wide(line.Radius[k]).Add(iv{Lo: -lean, Hi: lean})
-			t.z[k] = place(line.Z[k])
-		}
-		lines[i] = t
+	for i, t := range lines {
 		if misses(t.r, t.z, box) {
 			continue
 		}

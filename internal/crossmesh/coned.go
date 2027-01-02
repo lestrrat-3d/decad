@@ -72,7 +72,7 @@ func BuildConed(ctx context.Context, l *conedprism.Layout, tol float64) (*Mesh, 
 		b.cones = append(b.cones, ringed{near: blank(), far: blank(), face: blank(), side: blank()})
 	}
 	b.out.Facets = make([][][3]int, len(l.Faces))
-	holes, err := b.chain()
+	holes, rings, err := b.chain()
 	if err != nil {
 		return nil, err
 	}
@@ -86,6 +86,12 @@ func BuildConed(ctx context.Context, l *conedprism.Layout, tol float64) (*Mesh, 
 			err = b.hole(budget, i, f, holes[f.Index])
 		case conedprism.OnCone:
 			b.markCone(i, f)
+		case conedprism.OnPost:
+			if post, k := b.Wall(f); b.Posts[post].Walls[k].Flat {
+				err = b.flat(ctx, i, f)
+			} else {
+				err = b.stem(budget, i, &b.Posts[post], rings[post][k], rings[post][k+1], k)
+			}
 		}
 		if err != nil {
 			return nil, err
@@ -183,6 +189,11 @@ func (b *conedMesher) parts(i int, gap float64, count int) int {
 	if b.Bore >= 0 {
 		need(b.BoreRadius.Hi)
 	}
+	for _, p := range b.Posts {
+		for _, r := range p.Rings {
+			need(r.Radius.Hi)
+		}
+	}
 	for _, c := range b.Cones {
 		if !c.Outward() || c.Round {
 			need(c.At.Hi * coneOff(c.Rise))
@@ -244,9 +255,10 @@ type rim struct {
 	half  float64
 }
 
-// chain adds the corners along every edge.
-func (b *conedMesher) chain() ([]rim, error) {
+// chain adds the corners along every edge, and returns the rims of the holes and the rings of each joined solid.
+func (b *conedMesher) chain() ([]rim, [][][]int, error) {
 	holes := make([]rim, len(b.Holes))
+	rings := make([][][]int, len(b.Posts))
 	n := len(b.rays)
 	all := func(radius, z iv) []int {
 		var out []int
@@ -264,7 +276,7 @@ func (b *conedMesher) chain() ([]rim, error) {
 			c := b.Cones[e.Cone]
 			from, to := b.on[e.From], b.on[e.To]
 			if from < 0 || to < 0 || from == to {
-				return nil, declined("an edge of a cone has no rays")
+				return nil, nil, declined("an edge of a cone has no rays")
 			}
 			run = []int{b.corner[e.From]}
 			for j := (from + 1) % n; j != to; j = (j + 1) % n {
@@ -273,7 +285,7 @@ func (b *conedMesher) chain() ([]rim, error) {
 				if e.Kind == conedprism.Curve {
 					var ok bool
 					if radius, _, ok = b.meets(r, &b.Sides[e.Side]); !ok {
-						return nil, declined("a ray misses a side")
+						return nil, nil, declined("a ray misses a side")
 					}
 					z = b.level(e.End, c.Depth(radius))
 				}
@@ -313,7 +325,7 @@ func (b *conedMesher) chain() ([]rim, error) {
 			} else {
 				count, _, err := chords(h.Radius.Hi, b.tol, 8)
 				if err != nil {
-					return nil, err
+					return nil, nil, err
 				}
 				step := 2 * math.Pi / float64(count)
 				holes[e.Hole].half = up(math.Sin(step / 2))
@@ -323,10 +335,14 @@ func (b *conedMesher) chain() ([]rim, error) {
 				}
 			}
 			holes[e.Hole].rings[e.End] = run
+		case conedprism.PostRing: // a solid's rings come in order
+			p := &b.Posts[e.Post]
+			run = all(p.Rings[e.Ring].Radius, b.RingHeight(p, e.Ring))
+			rings[e.Post] = append(rings[e.Post], run)
 		}
 		b.chains = append(b.chains, run)
 	}
-	return holes, nil
+	return holes, rings, nil
 }
 
 // segmentArea bounds the area between a chord of a circle and its arc.
@@ -375,7 +391,7 @@ func (b *conedMesher) flat(ctx context.Context, i int, f conedprism.Face) error 
 		place = func(v int) triangulation.Point2 {
 			return triangulation.Point2{U: b.at[v].X*x + b.at[v].Y*y, V: b.at[v].Z}
 		}
-	} else if f.Index == 0 {
+	} else if b.facesDown(f) {
 		out = r3.NewVec(0, 0, -1)
 		place = func(v int) triangulation.Point2 { return triangulation.Point2{U: b.at[v].Y, V: b.at[v].X} }
 	}
@@ -416,12 +432,23 @@ func (b *conedMesher) beside(e conedprism.Edge, run []int) (float64, error) {
 			if !c.Outward() {
 				continue
 			}
+			for _, p := range b.Posts {
+				if p.End == c.End && !(p.Rings[0].Radius.Hi < c.At.Lo-off) {
+					return 0, declined("a joined solid lies too close to a cone")
+				}
+			}
 			for i, h := range b.Holes { // the chord must pass outside every hole in the end
 				far, ok := h.Centre[0].Sq().Add(h.Centre[1].Sq()).Sqrt()
 				if i != b.Bore && !(ok && far.Add(h.Radius).Hi < c.At.Lo-off) {
 					return 0, declined("a hole lies too close to a cone")
 				}
 			}
+		}
+	case conedprism.PostRing:
+		radius := b.Posts[e.Post].Rings[e.Ring].Radius
+		for _, half := range b.half {
+			bound = max(bound, up(radius.Hi*fall(half)))
+			b.out.Area += segmentArea(radius, half)
 		}
 	case conedprism.Mouth, conedprism.HoleRim:
 		h := b.Holes[e.Hole]
@@ -432,6 +459,49 @@ func (b *conedMesher) beside(e conedprism.Edge, run []int) (float64, error) {
 		}
 	}
 	return bound, nil
+}
+
+// facesDown reports that the flat face f, an end or a wall of a joined solid, looks down the axis. Its outer loop then runs clockwise
+// about the axis.
+func (b *conedMesher) facesDown(f conedprism.Face) bool {
+	if f.Kind == conedprism.OnPost {
+		return !f.Loops[0][0].Forward
+	}
+	return f.Index == 0
+}
+
+// stem makes wall k of p, whose lines between the rings near and far are the solid's own. Two of them meet at the wall's tip or are
+// parallel, so the facets between two rays lie in one plane, and at each height they lie under the wall by the chord alone.
+func (b *conedMesher) stem(budget *proofbound.WorkBudget, i int, p *conedprism.Stem, near, far []int, k int) error {
+	r0, r1 := p.Rings[k].Radius, p.Rings[k+1].Radius
+	wide := iv{Lo: min(r0.Lo, r1.Lo), Hi: max(r0.Hi, r1.Hi)}
+	tall := p.Rings[k+1].Out.Sub(p.Rings[k].Out).Abs()
+	away := r1.Sub(r0).Abs()
+	for j := range near {
+		next := (j + 1) % len(near)
+		x, y, z, w := near[j], near[next], far[next], far[j]
+		facets := [][3]int{{x, y, z}, {x, z, w}}
+		if p.End == 0 {
+			facets = [][3]int{{x, z, y}, {x, w, z}}
+		}
+		b.out.Facets[i] = append(b.out.Facets[i], facets...)
+		half := b.half[j]
+		off := up(wide.Hi * fall(half))
+		b.charge(facets, off)
+		// The wall over half the angle a is (r0+r1)·a·√(tall²+away²), and the facets (r0+r1)·sin a·√(tall²+away²·cos²a).
+		a := math.Asin(half)
+		sin, cos := math.Sincos(a)
+		wall, flat := a*math.Hypot(tall, away), sin*math.Hypot(tall, away*cos)
+		b.out.Area += up((r0.Hi + r1.Hi) * (wall - flat + 0x1p-48*wall))
+		volume := up(segmentArea(wide, half) * tall)
+		b.out.Volume += volume
+		v := b.out.Verts
+		var err error
+		if b.out.Cells, err = topo.AppendSliver(budget, b.out.Cells, v[x], v[y], v[w], v[z], up(off+2*b.move), volume, 4); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (b *conedMesher) holeHalf(hole, k, count int) float64 {
@@ -507,7 +577,7 @@ func (b *conedMesher) markCone(i int, f conedprism.Face) {
 				for k := range len(b.chains[u.Edge]) - 1 {
 					ring.face[(b.on[e.From]+k)%len(b.rays)] = i
 				}
-			case conedprism.Rim, conedprism.Post, conedprism.Arc, conedprism.Circle, conedprism.HoleRim:
+			case conedprism.Rim, conedprism.Post, conedprism.Arc, conedprism.Circle, conedprism.HoleRim, conedprism.PostRing:
 			}
 		}
 	}

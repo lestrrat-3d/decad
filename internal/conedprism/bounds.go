@@ -30,6 +30,13 @@ func (b *builder) bounds() bool {
 				return false
 			}
 			at, off := held, intervaljet.Up(held-reach.Lo) // the result goes no farther than the prism did
+			if len(b.Posts) > 0 {                          // a joined solid can go farther than the prism
+				if reach.Lo > held {
+					off = math.Inf(1)
+				} else {
+					off = max(off, intervaljet.Up(reach.Hi-held))
+				}
+			}
 			if off > 4*was.Bound.Base()+0x1p-30 {
 				at = mid(reach)
 				off = intervaljet.Up(max(reach.Hi-at, at-reach.Lo))
@@ -80,6 +87,8 @@ func (b *builder) reach(way r3.Vec) iv {
 			if x, ok := b.curveReach(e, w); ok {
 				take(x)
 			}
+		case PostRing:
+			take(b.reachOf(e, flat, w))
 		case Rim, Post, Mouth, HoleRim: // a hole lies inside the outline and below the ends' planes
 		}
 	}

@@ -18,6 +18,8 @@ const (
 	OnHole
 	OnEnd
 	OnCone
+	// OnPost is a wall of a joined solid.
+	OnPost
 )
 
 // key names a wall of the result before its parts are told apart. index is the side, the hole, the end or the cone.
@@ -41,6 +43,8 @@ const (
 	// Mouth is the circle where a cone meets the wall of its hole, and HoleRim a rim of a hole that no cone takes.
 	Mouth
 	HoleRim
+	// PostRing is a circle of a joined solid.
+	PostRing
 )
 
 // Edge runs From one corner To another. An edge of a whole circle has no corners, and runs counterclockwise about the axis.
@@ -52,6 +56,7 @@ type Edge struct {
 	End        int
 	Cone       int
 	Hole       int
+	Post, Ring int
 	// left is the face on the edge's left, seen from outside, and right the other one.
 	left, right key
 }
@@ -114,6 +119,7 @@ func (l *Layout) edges() bool {
 			add(e)
 		}
 	}
+	l.ringEdges(add)
 	return l.close()
 }
 
@@ -185,10 +191,19 @@ func (l *Layout) close() bool {
 	for i := range l.Cones {
 		order = append(order, key{OnCone, i})
 	}
+	for i := range l.walls {
+		order = append(order, key{OnPost, i})
+	}
 	for _, k := range order {
 		loops, ok := l.loops(uses[k])
 		if !ok {
 			return false
+		}
+		if k.kind == OnPost {
+			// A flat wall's wider circle goes first.
+			slices.SortStableFunc(loops, func(a, b []Use) int { return cmp.Compare(l.ringSize(b), l.ringSize(a)) })
+			l.Faces = append(l.Faces, Face{Kind: k.kind, Index: k.index, Loops: loops})
+			continue
 		}
 		if k.kind == OnSide || k.kind == OnHole {
 			if k.kind == OnSide && len(loops) != 1 || k.kind == OnHole && len(loops) != 2 {
@@ -222,6 +237,11 @@ func (l *Layout) close() bool {
 		}
 	}
 	return true
+}
+
+func (l *Layout) ringSize(loop []Use) float64 {
+	e := l.Edges[loop[0].Edge]
+	return mid(l.Posts[e.Post].Rings[e.Ring].Radius)
 }
 
 // ends are the corners that a use runs between.
