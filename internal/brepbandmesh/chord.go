@@ -28,6 +28,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/filletband"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/partialband"
+	"github.com/lestrrat-3d/decad/internal/prismshell"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/tessellation"
@@ -191,6 +192,14 @@ func Chord(ctx context.Context, bp breprecord.Payload, btopo *breprecord.Topolog
 		shell := bp.BossShell
 		outers, inners := shell.Bosses()
 		for i, outer := range outers {
+			if i < len(shell.Rects) && shell.Rects[i].Flush != nil {
+				bc, err := chordFlushBoss(ctx, bp, shell, i, chord)
+				if err != nil {
+					return nil, nil, err
+				}
+				bands = append(bands, bc)
+				continue
+			}
 			b := breprecord.LoopBand{Face: shell.LedgeFace, Loop: i, Orig: outer.Outer,
 				Setback: capblend.Setback{Dc: shell.T, Ds: shell.T}, Sigma: 1, Kind: breprecord.BandFillet}
 			region := inners[i]
@@ -554,4 +563,27 @@ func onlyWholeLoops(bp breprecord.Payload) bool {
 	return bp.PocketShell == nil && bp.BossShell == nil &&
 		!slices.ContainsFunc(bp.LoopBands, func(b breprecord.LoopBand) bool { return b.Selected != nil || b.Walks != nil }) &&
 		!slices.ContainsFunc(bp.Junctions, func(j breprecord.BandJunction) bool { return j.Kind == breprecord.JunctionTerminal })
+}
+
+// chordFlushBoss chords the root transition of a flush boss: a partial fillet band over the boss's inner sides,
+// whose rings turn about the root edges as a whole boss's do, ending on the flush walls' arcs.
+func chordFlushBoss(ctx context.Context, bp breprecord.Payload, shell *prismshell.BossShellBand, i int,
+	chord float64) (Band, error) {
+	rect := shell.Rects[i]
+	flush := rect.Flush
+	b := breprecord.LoopBand{Face: shell.LedgeFace, Loop: 0, Orig: flush.Root.Profile().Outer,
+		Setback: capblend.Setback{Dc: shell.T, Ds: shell.T}, Sigma: 1, Kind: breprecord.BandFillet,
+		Selected: flush.Selected, CapWalk: flush.CapWalk, CapArc: flush.CapArc}
+	for _, t := range flush.Terminals {
+		b.Terminals = append(b.Terminals, breprecord.BandTerminal{Face: t.Face, Seg: t.Seg, Walk: t.Walk})
+	}
+	region := rect.Upper.Profile()
+	f := breprecord.Face{Frame: shell.Frame, Region: &region, Z0: shell.InterfaceZ, Z1: shell.InterfaceZ,
+		Outward: false, Role: "bossShellBand"}
+	bc, err := chordPartialFillet(ctx, b, f, b.TessView(f, bp.Xform), chord)
+	if err != nil {
+		return Band{}, err
+	}
+	bc.start, bc.bossShell = false, true
+	return bc, nil
 }

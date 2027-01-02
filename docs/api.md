@@ -846,6 +846,12 @@ A blend of an edge of such a slot shell may answer on the body's mesh, and may t
 a world axis; a plane that crosses a rounded corner carries a bound. With rectangular bosses, `Body.Section` refuses
 an upright plane that enters the cavity through the opened side.
 
+A plate with one rectangular boss flush with one of its sides, or with two adjacent ones, also keeps exact rounded
+inner corners in a closed inward shell or one opened at the boss top or the plate bottom, and `Verify` reads it as
+`decad.Sound`. A blend of one of its inner edges answers on the body's mesh, and some edges at the rounding refuse.
+A second `decad.ShellClosed` refuses it, and a `Body.Section` plane through the rounding carries a bound. Opening a side wall of such a plate still leaves the
+corner sharp.
+
 An inward `decad.Shell` of a mesh solid, or of a Boolean result it cannot shell exactly, can leave an inner corner sharp
 where the true wall is rounded with the thickness as radius. `Verify` reads that body, and every body built from it, as
 `decad.Suspect` with `decad.DiagSharpInnerCorner`. Its volume and area bounds do not cover the rounding.

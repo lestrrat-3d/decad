@@ -61,6 +61,10 @@ func OpenSide(ctx context.Context, bp Payload, o FlatSide) (Payload, bool, error
 	if proofbound.ExactSumRound(s.cavity, s.side, s.inward*o.T) != 0 {
 		return Payload{}, false, nil
 	}
+	// A flush boss's band names faces of its flush walls, which an opening would restate.
+	if bp.BossShell != nil && bp.BossShell.Flush() {
+		return Payload{}, false, nil
+	}
 	embeds, err := Embeds(bp.Faces)
 	if err != nil {
 		return Payload{}, false, nil //nolint:nilerr // a record with unrelated frames is not opened

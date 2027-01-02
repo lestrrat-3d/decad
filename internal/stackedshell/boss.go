@@ -36,7 +36,10 @@ func rectBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view 
 			return nil, false, nil
 		}
 		if b := bosses[i]; rectangular && !(b.U0 > plate.U0 && b.V0 > plate.V0 && b.U1 < plate.U1 && b.V1 < plate.V1) {
-			return nil, false, nil
+			// One boss alone may stand flush with one side of the plate, or with two adjacent ones.
+			if _, ok := flushSides(plate, b); !ok || len(bosses) != 1 {
+				return nil, false, nil
+			}
 		}
 		// Bosses that touch share a point of the ledge, which no face loop here records.
 		for _, o := range bosses[:i] {
@@ -51,8 +54,14 @@ func rectBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view 
 	if !call.Inward || (!closed && !call.CapEnd && !bottomOpen) {
 		return nil, false, nil
 	}
+	var flush [4]bool
+	isFlush := false
+	if rectangular && len(bosses) == 1 {
+		flush, isFlush = flushSides(plate, bosses[0])
+	}
 	refuse := func(why string) (*topo.Body, bool, error) {
-		if !rectangular {
+		// A flush boss this construction does not hold keeps the next route's answer.
+		if !rectangular || isFlush {
 			return nil, false, nil
 		}
 		return nil, true, fmt.Errorf("%w: stacked boss shell %s", decaderr.ErrUnsupported, why)
@@ -66,8 +75,8 @@ func rectBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view 
 	// is kept so every arm shares one exactness gate.
 	if !(a.Z1-a.Z0 > 2*t) || slices.ContainsFunc(bosses, func(b prismshell.BossRect) bool {
 		return !(b.Width() > 2*t && b.Height() > 2*t) ||
-			rectangular && !(b.U0 > plate.U0+t && b.V0 > plate.V0+t && b.U1 < plate.U1-t && b.V1 < plate.V1-t)
-	}) {
+			rectangular && !isFlush && !(b.U0 > plate.U0+t && b.V0 > plate.V0+t && b.U1 < plate.U1-t && b.V1 < plate.V1-t)
+	}) || isFlush && !flushRoom(plate, bosses[0], flush, t) {
 		return refuse("has insufficient plate thickness, wall, or root clearance")
 	}
 	if (closed || bottomOpen) && b.Z1-b.Z0 <= t {
@@ -148,7 +157,13 @@ func rectBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view 
 	} else {
 		r.plane(inside, cavityBottomZ, true)
 	}
-	r.walls(inside, cavityBottomZ, lowerZ, true)
+	for k, seg := range inside.Outer.Segments {
+		// A flush side's wall is the notched face appended with its boss.
+		if !isFlush || !flush[k] {
+			r.walls(momentinput.Profile{Outer: sectionrecord.LoopRecord{Segments: []sectionrecord.CurveSegment{seg}}},
+				cavityBottomZ, lowerZ, true)
+		}
+	}
 	for _, hole := range inside.Holes {
 		r.walls(momentinput.Profile{Outer: hole}, cavityBottomZ, lowerZ, true)
 	}
@@ -161,12 +176,28 @@ func rectBoss(ctx context.Context, env topo.Env, sp stackedrecord.Payload, view 
 		ledge.Holes = append(ledge.Holes, hole)
 	}
 	ledge.Holes = append(ledge.Holes, inside.Holes...)
+	var chain *prismshell.FlushBoss
+	if isFlush {
+		var ok bool
+		var err error
+		if chain, ok, err = flushChains(ctx, lower, bosses[0], flush, t); !ok || err != nil {
+			return nil, false, err
+		}
+		first, n, _ := openRun(flush)
+		gc := rectCorners(chain.Root)
+		ledge = momentinput.Profile{Outer: besideCut(lower, chain.Side, gc[first], gc[(first+n)%4], first, n)}
+	}
 	ledgeFace := r.plane(ledge, lowerZ, false)
 	rects := make([]prismshell.BossShellRect, len(bosses))
 	for i, boss := range bosses {
 		upper := boss.Inset(t)
-		rects[i] = prismshell.BossShellRect{Boss: boss, Upper: upper}
-		r.walls(upper.Profile(), b.Z0, cavityTopZ, true)
+		rects[i] = prismshell.BossShellRect{Boss: boss, Upper: upper, Flush: chain}
+		if chain == nil {
+			r.walls(upper.Profile(), b.Z0, cavityTopZ, true)
+		} else if ok := r.flushWalls(sp, lower, upper, chain, flush,
+			[4]float64{cavityBottomZ, lowerZ, b.Z0, cavityTopZ}, t); !ok {
+			return nil, false, nil
+		}
 		if closed || bottomOpen {
 			r.plane(upper.Profile(), cavityTopZ, false)
 			continue

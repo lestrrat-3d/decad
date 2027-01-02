@@ -145,6 +145,10 @@ func bossShellOpenEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo
 			// radius; a rectangle's corners are recorded coordinates.
 			start := placeVertex(from, 0, 0, proofbound.WalkEndBoundAllow(boundarywalk.DenotedStartBound(seg, w)))
 			end := placeVertex(to, 0, 0, proofbound.WalkEndBoundAllow(boundarywalk.DenotedEndBound(seg, w)))
+			if out.at == nil {
+				out.at = map[[3]float64]*topo.Vertex{}
+			}
+			out.at[from], out.at[to] = start, end
 			edge, err := bandEdge(alloc, view, w, true, start, end) //nolint:contextcheck // The ordinary wall builder has no replay context or budget.
 			if err != nil {
 				return err
@@ -156,6 +160,40 @@ func bossShellOpenEdges(ctx context.Context, alloc topo.Alloc, bp Payload, btopo
 			if ring == 1 {
 				out.cap[bi] = append(out.cap[bi], topo.CoEdge{Edge: edge, Forward: true})
 			}
+		}
+	}
+	return bossShellTerminalEdges(alloc, bp, btopo, out, bi) //nolint:contextcheck // The ordinary wall builder has no replay context or budget.
+}
+
+// bossShellTerminalEdges builds the quarter arcs of the flush walls, which the flush boss's patches end on.
+func bossShellTerminalEdges(alloc topo.Alloc, bp Payload, btopo *Topology, out *openSet, bi int) error {
+	for _, rect := range bp.BossShell.Rects {
+		if rect.Flush == nil {
+			continue
+		}
+		out.terminal[bi] = map[BandTerminal]*topo.Edge{}
+		for _, t := range rect.Flush.Terminals {
+			ui := -1
+			for _, candidate := range btopo.FaceUses[t.Face] {
+				if u := btopo.Uses[candidate]; u.Part == brepgeom.LoopSeg && u.Loop == 0 && u.Seg == t.Seg {
+					ui = candidate
+					break
+				}
+			}
+			if ui < 0 {
+				return fmt.Errorf("%w: a boss shell's flush wall has no arc", decaderr.ErrUnsupported)
+			}
+			u := btopo.Uses[ui]
+			start, end := out.vertex(u.DirFrom), out.vertex(u.DirTo)
+			if start == nil || end == nil {
+				return fmt.Errorf("%w: a boss shell's flush arc does not end on its rings", decaderr.ErrUnsupported)
+			}
+			edge, err := bandEdge(alloc, bp.Faces[t.Face].View(bp.Xform), u.Walk, false, start, end)
+			if err != nil {
+				return err
+			}
+			out.coedge[ui] = topo.CoEdge{Edge: edge, Forward: true}
+			out.terminal[bi][BandTerminal{Face: t.Face, Seg: t.Seg}] = edge
 		}
 	}
 	return nil
@@ -237,19 +275,40 @@ func attachBossShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body,
 		return nil, err
 	}
 	walks, insets := band.Rings()
-	const n = 4
-	if total := n * len(band.Rects); len(sideCo) != total || len(capCo) != total || len(walks) != total || len(insets) != total {
-		return nil, fmt.Errorf(`%w: a rectangular boss shell band has %d side and %d cap edges, expected four for each of %d bosses`,
-			decaderr.ErrUnsupported, len(sideCo), len(capCo), len(band.Rects))
+	total := 0
+	for _, r := range band.Rects {
+		if r.Flush != nil {
+			total += len(r.Flush.Side)
+			continue
+		}
+		total += 4
+	}
+	if len(sideCo) != total || len(capCo) != total || len(walks) != total || len(insets) != total {
+		return nil, fmt.Errorf(`%w: a rectangular boss shell band has %d side and %d cap edges, expected %d`,
+			decaderr.ErrUnsupported, len(sideCo), len(capCo), total)
 	}
 	// attach builds the patches of boss b, whose hole of the ledge is its loop b.
-	attach := func(b int) error {
+	attach := func(b, at int) error {
 		role := LoopBand{Face: band.LedgeFace, Loop: b, Kind: BandFillet}
 		rect := band.Rects[b]
-		sideCo, capCo := sideCo[n*b:n*(b+1)], capCo[n*b:n*(b+1)]
-		walks, insets := walks[n*b:n*(b+1)], insets[n*b:n*(b+1)]
+		// A flush boss's chains are open: they have one seam fewer than they have sides, and end on two arcs.
+		n, open0 := 4, 0
+		if rect.Flush != nil {
+			n, open0 = len(rect.Flush.Side), 1
+		}
+		sideCo, capCo := sideCo[at:at+n], capCo[at:at+n]
+		walks, insets := walks[at:at+n], insets[at:at+n]
 		roots := make([]sectionrecord.LineSeg, n)
-		seams := make([]*topo.Edge, n)
+		seams := make([]*topo.Edge, n+open0)
+		if rect.Flush != nil {
+			for i, t := range rect.Flush.Terminals {
+				edge := open.terminal[bi][BandTerminal{Face: t.Face, Seg: t.Seg}]
+				if edge == nil {
+					return fmt.Errorf(`%w: a boss shell's flush arc was not built`, decaderr.ErrUnsupported)
+				}
+				seams[i*n] = edge
+			}
+		}
 		for k := range n {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -260,6 +319,9 @@ func attachBossShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body,
 				return fmt.Errorf(`%w: a rectangular boss shell's root outline holds a curved segment`, decaderr.ErrUnsupported)
 			}
 			roots[k] = root
+			if k == 0 && rect.Flush != nil {
+				continue
+			}
 			capV, sideV := capCo[k].Edge.Start, sideCo[k].Edge.Start
 			// The seam's ellipse is centred on root corner k at the root level.
 			// Its major axis points from the corner toward the inset corner, the
@@ -284,10 +346,17 @@ func attachBossShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body,
 				Start: capV, End: sideV})
 		}
 		for i := range n {
-			next := (i + 1) % n
+			next := i + 1
+			if rect.Flush == nil {
+				next %= n
+			}
 			side, wall := sideCo[i].Edge, capCo[i].Edge
-			if wall.Start != seams[i].Start || wall.End != seams[next].Start ||
-				side.Start != seams[i].End || side.End != seams[next].End {
+			// A seam runs from the cap ring to the side ring; an end arc runs either way.
+			down := func(e *topo.Edge, capV *topo.Vertex) bool { return e.Start == capV }
+			joins := func(e *topo.Edge, capV, sideV *topo.Vertex) bool {
+				return e.Start == capV && e.End == sideV || e.Start == sideV && e.End == capV
+			}
+			if !joins(seams[i], wall.Start, side.Start) || !joins(seams[next], wall.End, side.End) {
 				return fmt.Errorf(`%w: a rectangular boss shell root patch %d does not close on its ring vertices`, decaderr.ErrUnsupported, i)
 			}
 			side.Convex, wall.Convex = false, false
@@ -299,28 +368,44 @@ func attachBossShellBand(ctx context.Context, alloc topo.Alloc, body *topo.Body,
 				return fmt.Errorf(`%w: a rectangular boss shell root edge is not axis-aligned`, decaderr.ErrUnsupported)
 			}
 			length := math.Abs(du) + math.Abs(dv)
+			// A mitered end shortens the patch by t·sin α; an end on a flush wall does not.
+			miters := 2
+			if rect.Flush != nil {
+				if i == 0 {
+					miters--
+				}
+				if i == n-1 {
+					miters--
+				}
+			}
 			// At angle α from the side ring, the patch's axial length is the root
 			// edge's length L less 2t·sin α, so its area is t·πL/2 − 2t².
 			lIv := proofbound.PointInterval(proofarith.FloatRat(length))
 			areaIv := proofbound.IntervalSub(proofbound.IntervalMul(proofbound.IntervalMul(rIv, lIv), proofbound.HalfPiInterval()),
-				proofbound.IntervalScale(proofbound.IntervalMul(rIv, rIv), big.NewRat(2, 1)))
+				proofbound.IntervalScale(proofbound.IntervalMul(rIv, rIv), big.NewRat(int64(miters), 1)))
 			cylinder := surfacegeom.Cylinder{Origin: pl.Point(root.Start.U, root.Start.V, band.InterfaceZ),
 				Axis: pl.Dir(du/length, dv/length, 0), Radius: units.Millimeters(band.T)}
 			if err := newPatch(role.PatchRole(i), cylinder, []*topo.Loop{topobuild.NewLoop(alloc, topo.Loop{Outer: true, CoEdges: []topo.CoEdge{
 				{Edge: side, Forward: true},
-				{Edge: seams[next], Forward: false},
+				{Edge: seams[next], Forward: !down(seams[next], wall.End)},
 				{Edge: wall, Forward: false},
-				{Edge: seams[i], Forward: true},
+				{Edge: seams[i], Forward: down(seams[i], wall.Start)},
 			}})}, areaIv, side.Start); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
-	for b := range band.Rects {
-		if err := attach(b); err != nil {
+	at := 0
+	for b, r := range band.Rects {
+		if err := attach(b, at); err != nil {
 			return nil, err
 		}
+		if r.Flush != nil {
+			at += len(r.Flush.Side)
+			continue
+		}
+		at += 4
 	}
 	return patches, nil
 }
@@ -429,9 +514,13 @@ func measureBossShell(ctx context.Context, bp Payload, body *topo.Body) error {
 		bandZ := add(mul(point(b.LowerZ), bandV),
 			add(add(scale(mul(area(r.Boss), t2), 1, 2),
 				sub(scale(mul(widths, t3), 2, 3), scale(mul(pi, mul(widths, t3)), 1, 2))), scale(t4, 5, 3)))
+		bandU, bandW := mul(bandV, centerU(r.Boss)), mul(bandV, centerV(r.Boss))
+		if r.Flush != nil {
+			bandV, bandU, bandW, bandZ = flushBossVoid(r.Flush, b.T, b.LowerZ)
+		}
 		volume = add(volume, sub(sub(bossV, upperV), bandV))
-		mu = add(mu, sub(sub(mul(bossV, centerU(r.Boss)), mul(upperV, centerU(r.Upper))), mul(bandV, centerU(r.Boss))))
-		mv = add(mv, sub(sub(mul(bossV, centerV(r.Boss)), mul(upperV, centerV(r.Upper))), mul(bandV, centerV(r.Boss))))
+		mu = add(mu, sub(sub(mul(bossV, centerU(r.Boss)), mul(upperV, centerU(r.Upper))), bandU))
+		mv = add(mv, sub(sub(mul(bossV, centerV(r.Boss)), mul(upperV, centerV(r.Upper))), bandW))
 		mz = add(mz, sub(sub(mul(bossV, bossCZ), mul(upperV, upperCZ)), bandZ))
 	}
 	if volume.Lo.Sign() <= 0 {
@@ -818,4 +907,56 @@ func measureRoundBossShell(ctx context.Context, bp Payload, body *topo.Body) err
 	}
 	body.Bounds = box
 	return topobuild.ValidateAnalyticMeasurements(body)
+}
+
+// flushBossVoid is the volume and the first moments of a flush boss's root transition. At s below the root the
+// void is Root inset by a(s) = sqrt(t² − s²) on each rounded side. Its sides on the flush walls stay. The area
+// and the moments are polynomials in a, integrated over 0 ≤ s ≤ t term by term.
+func flushBossVoid(flush *prismshell.FlushBoss, thickness, lowerZ float64) (volume, mu, mv, mz proofbound.RatInterval) {
+	point := func(x float64) proofbound.RatInterval { return proofbound.PointInterval(proofarith.FloatRat(x)) }
+	add, sub, mul := proofbound.IntervalAdd, proofbound.IntervalSub, proofbound.IntervalMul
+	scale := func(a proofbound.RatInterval, n, d int64) proofbound.RatInterval {
+		return proofbound.IntervalScale(a, big.NewRat(n, d))
+	}
+	pi := proofbound.Interval(proofbound.PiLower, proofbound.PiUpper)
+	t := point(thickness)
+	t2 := mul(t, t)
+	t3, t4 := mul(t2, t), mul(t2, t2)
+	// area[k] is ∫ a^k ds, and rise[k] is ∫ (t − s) a^k ds, the height above lowerZ.
+	area := []proofbound.RatInterval{t, scale(mul(pi, t2), 1, 4), scale(t3, 2, 3), scale(mul(pi, t4), 3, 16)}
+	rise := []proofbound.RatInterval{scale(t2, 1, 2), sub(scale(mul(pi, t3), 1, 4), scale(t3, 1, 3)), scale(t4, 5, 12)}
+	inner := func(k int) proofbound.RatInterval {
+		if flush.Selected[k] {
+			return point(1)
+		}
+		return point(0)
+	}
+	// Along each axis the void runs from lo + l·a to hi − h·a. length is its length and first its first moment,
+	// as coefficients of 1, a and a². The loop's sides are low V, high U, high V and low U.
+	axis := func(lo, hi, l, h proofbound.RatInterval) (length, first []proofbound.RatInterval) {
+		length = []proofbound.RatInterval{sub(hi, lo), sub(point(0), add(l, h))}
+		first = []proofbound.RatInterval{
+			scale(sub(mul(hi, hi), mul(lo, lo)), 1, 2),
+			sub(point(0), add(mul(h, hi), mul(l, lo))),
+			scale(sub(mul(h, h), mul(l, l)), 1, 2),
+		}
+		return length, first
+	}
+	r := flush.Root
+	lenU, firstU := axis(point(r.U0), point(r.U1), inner(3), inner(1))
+	lenV, firstV := axis(point(r.V0), point(r.V1), inner(0), inner(2))
+	integrate := func(x, y, by []proofbound.RatInterval) proofbound.RatInterval {
+		sum := point(0)
+		for i := range x {
+			for j := range y {
+				sum = add(sum, mul(mul(x[i], y[j]), by[i+j]))
+			}
+		}
+		return sum
+	}
+	volume = integrate(lenU, lenV, area)
+	mu = integrate(firstU, lenV, area)
+	mv = integrate(lenU, firstV, area)
+	mz = add(mul(point(lowerZ), volume), integrate(lenU, lenV, rise))
+	return volume, mu, mv, mz
 }

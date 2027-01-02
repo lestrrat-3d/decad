@@ -4192,6 +4192,16 @@ The plate and the lower cavity both use bounded section integrals of the recorde
 The upper cavity and rectangular root transitions use the same volume, first-moment and mesh calculations
 as on a rectangular plate. The exact rectangular route continues to use its closed forms.
 
+**Flush boss.** One boss alone may also stand flush with one side of a rectangular plate, or with two adjacent
+ones. The root is rounded on the boss's sides inside the plate only. Each rounding runs from the flush side's
+inner wall, where it ends flat in a quarter circle, and two roundings meet on the same `Ellipse3` seam as above.
+That inner wall is one face from the floor to the cavity's top, its outline holding the quarter circle, and the
+ledge is the plate inset less the boss clipped to it. The void of the transition at `s` is the clipped root
+inset by `sqrt(t² − s²)` on its rounded sides, so volume and first moments are polynomials in that inset,
+integrated term by term. The band meshes as a partial fillet band whose rings turn about the root edges, and
+`Section` reads it as it reads the other rectangular bosses, with each flush side left on its wall. A side opening
+does not read this record and stays on the route that follows. A flush boss that fails a gate keeps the following route's answer too.
+
 #### 3.1b Exact rectangular blind-pocket shell
 
 Before route S's through-cut reading, `stackedshell.Build` admits two slabs in

@@ -2,6 +2,7 @@ package brepfilletmesh
 
 import (
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -34,15 +35,25 @@ func (fr *Rings) PlacePartialPreset(in Input, partial *partialband.PartialBandLa
 	for c, col := range partial.Columns {
 		side[c], capPoints[c] = col.Side, col.Cap
 	}
-	points, err := tessellation.FilletRingGeometry(tessellation.FilletRingInput{
+	ring := tessellation.FilletRingInput{
 		Side: side, Cap: capPoints, Radius: in.Band.Setback.Dc,
 		RadiusDelta: in.Band.Setback.DcDelta, CapLevel: in.Face.Z0,
 		CapLevelDelta: in.Face.Z0Delta, SideLevel: in.SideZ,
 		MaterialSign: in.Band.MatSign(in.Face), Count: n,
 		Noun: "a partial fillet band", RingNoun: "a partial fillet",
-	})
+	}
+	if in.RootAxis {
+		// The same exchange of the two rings as a whole-loop root band (Rings.Place).
+		ring.Side, ring.Cap = capPoints, side
+		ring.SideLevel, ring.CapLevel, ring.CapLevelDelta = in.Face.Z0, in.SideZ, in.SideDelta
+		ring.MaterialSign = -ring.MaterialSign
+	}
+	points, err := tessellation.FilletRingGeometry(ring)
 	if err != nil {
 		return err
+	}
+	if in.RootAxis {
+		slices.Reverse(points[1:n])
 	}
 	for k := 1; k < n; k++ {
 		fr.RingV[k] = make([]int, N)
