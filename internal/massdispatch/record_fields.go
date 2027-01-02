@@ -56,10 +56,10 @@ var recordFields = map[reflect.Type]string{
 		"ellipses lengths",
 	reflect.TypeFor[breprecord.Face](): "InsetWall Frame Region Outward Sweep Wall Z0 Z1 Z0Delta Z1Delta Denoted Side0 Side1 Delta Role Blend " +
 		"WallCarrier WallLine CarrierKnown CarrierDelta Rounded Rim0Cuts Rim1Cuts Joined",
-	reflect.TypeFor[breprecord.LoopBand](): "Face Loop Orig Setback Sigma Kind Selected CapWalk CapArc Terminals Restore Walks Corners " +
+	reflect.TypeFor[breprecord.LoopBand](): "Face Loop Orig Setback Sigma Kind Selected CapWalk CapArc Terminals Restore Walks Corners ShortWall " +
 		"SphereFaces Motion ConeCorners",
 	reflect.TypeFor[capblend.Payload](): "Profile Frame Z0 Z1 Z0Delta Z1Delta Z1Denoted Xform Rounded Start End StartLoops EndLoops " +
-		"Patches BandDelta Draft insetBlend Fillet DraftKept LoftSource Upstream ConeCorners",
+		"Patches BandDelta Draft insetBlend Fillet DraftKept ShortWall LoftSource Upstream ConeCorners",
 	reflect.TypeFor[draftrecord.Payload](): "Profile Frame Z0 Z1 Z0Delta Z1Delta NearStart Taper TaperDelta Xform Kept Rounded " +
 		"D DDelta Far FarDelta Patches BandDelta inset MeshChord",
 	reflect.TypeFor[capblend.Setback](): "Dc DcDelta Ds DsDelta",

@@ -50,9 +50,9 @@ func capChamferAgain(ctx context.Context, env topo.Env, b *topo.Body, cbp capble
 			return nil, false, nil
 		}
 	}
-	body, err := capblend.BuildChecked(ctx, env, prismrecord.Payload{Profile: cbp.Profile, Frame: cbp.Frame,
+	body, err := capblend.BuildCheckedShortWalls(ctx, env, prismrecord.Payload{Profile: cbp.Profile, Frame: cbp.Frame,
 		Xform: cbp.Xform, Z0: cbp.Z0, Z1: cbp.Z1, Z0Delta: cbp.Z0Delta, Z1Delta: cbp.Z1Delta},
-		start, end, startLoops, endLoops, nil)
+		start, end, startLoops, endLoops, cbp.ShortWall)
 	if err != nil {
 		return nil, true, err
 	}
