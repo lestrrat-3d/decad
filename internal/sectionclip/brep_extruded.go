@@ -173,7 +173,7 @@ func (t *extrudedTrace) face(f breprecord.Face, tr r3.Transform) bool {
 				hits = append(hits, found...)
 			}
 		}
-		return t.pairHits(a, f, hits, k, sense)
+		return t.pairHits(a, hits, sense)
 	}
 	if across == 2 {
 		lo, hi := a.side(2, f.Z0), a.side(2, f.Z1)
@@ -327,7 +327,7 @@ func (t *extrudedTrace) cross(a faceAxes, seg curveSegment, k int, z float64) ([
 	}
 }
 
-func (t *extrudedTrace) pairHits(a faceAxes, f breprecord.Face, hits []extrudedHit, k int, sense float64) bool {
+func (t *extrudedTrace) pairHits(a faceAxes, hits []extrudedHit, sense float64) bool {
 	if len(hits)%2 != 0 {
 		return false
 	}
@@ -374,8 +374,7 @@ func (t *extrudedTrace) whole(a faceAxes, f breprecord.Face) bool {
 		}
 		return okP && okQ && t.add(p, extrudedPiece{segment: lineSeg{Start: p, End: q, TEnd: 1}, end: q})
 	case arcSeg:
-		quarter, ok := quarterArc(s)
-		if !ok {
+		if _, ok := quarterArc(s); !ok {
 			return false
 		}
 		start, end := s.Start, s.End
@@ -398,7 +397,7 @@ func (t *extrudedTrace) whole(a faceAxes, f breprecord.Face) bool {
 		if !forward {
 			arc = arcSeg{Center: c, Start: q, End: p, TStart: 1}
 		}
-		return t.add(p, extrudedPiece{segment: arc, end: q, samples: quarterSamples(c, p, q, quarter.radius)})
+		return t.add(p, extrudedPiece{segment: arc, end: q, samples: quarterSamples(c, p, q)})
 	default:
 		return false
 	}
@@ -436,7 +435,7 @@ func quarterArc(s arcSeg) (quarter, bool) {
 }
 
 // quarterSamples are points along the quarter from p to q, for nesting alone.
-func quarterSamples(c, p, q planePoint, radius float64) []planePoint {
+func quarterSamples(c, p, q planePoint) []planePoint {
 	const n = 8
 	out := make([]planePoint, 0, n-1)
 	for i := 1; i < n; i++ {
