@@ -2453,7 +2453,8 @@ the meridian is read over its whole carrier circle. `throughFlats` also proves a
 The result is the Revolve with a hole in each of the two faces and one cylinder wall between them, on the record of
 §29.7's bore (`revolvebore.Payload`) with `Candidate.Through` set. Volume, area, centroid and inertia are read from the
 two records. `internal/revolveboretess` sews the wall's two rims into the faces and refuses a mesh whose allowances reach
-`Margin`. A mesh is asked at the caller's chord and, where that build fails for any reason, at up to four halvings of it.
+`Margin`. A mesh is asked at the caller's chord and, where that build fails for any reason, at up to four halvings of it. A build refused at a facet ceiling at its own counts ends the
+halvings, because a finer chord takes no fewer facets.
 Past them the first error stands, typed as a clearance refusal, which the kept mesh answers. A full turn keeps the mesh Boolean.
 
 **Kept mesh Boolean.** The result sets `hooks.Partial` alone, so the kept result is the one the mesh Boolean would have given.
