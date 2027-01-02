@@ -222,8 +222,8 @@ func (g *gates) read(o operand, f frame2, names int, reach float64) (*outline, b
 		}
 		switch {
 		case a0.Cmp(a1) == 0 && w0.Cmp(w1) != 0:
-			p := piece{from: markOf(w0), to: markOf(w1), high: true}
-			p.curve = &curve{flat: true, at: a0, carrier: g.carrier, faces: []int{face}}
+			wall := &curve{flat: true, at: a0, carrier: g.carrier, faces: []int{face}}
+			p := piece{curve: wall, from: markOf(w0), to: markOf(w1), high: true}
 			if w0.Cmp(w1) > 0 {
 				p.from, p.to, p.high = p.to, p.from, false
 			}
@@ -398,8 +398,7 @@ func (g *gates) arc(pieces *[]piece, w survey2d.SegmentWalk, f frame2, face int,
 		if k >= 2 {
 			c.up = -1
 		}
-		var p piece
-		p.curve = c
+		p := piece{curve: c}
 		rising := c.sign > 0 // w grows along the counterclockwise walk on the right of the center
 		low, high := a, b
 		if !rising {
