@@ -466,6 +466,7 @@ package.
   - [func (\*Container) Parent](<#Container.Parent>)
   - [func (\*Container) Path](<#Container.Path>)
   - [func (\*Container) Planes](<#Container.Planes>)
+  - [func (\*Container) Remove](<#Container.Remove>)
   - [func (\*Container) Sketches](<#Container.Sketches>)
 - [type ContainerReport](<#ContainerReport>)
   - [func (\*ContainerReport) Err](<#ContainerReport.Err>)
@@ -474,6 +475,10 @@ package.
   - [func Copy](<#Copy>)
   - [func (\*CopyCommand) Do](<#CopyCommand.Do>)
   - [func (\*CopyCommand) Place](<#CopyCommand.Place>)
+- [type CopyEachCommand](<#CopyEachCommand>)
+  - [func CopyEach](<#CopyEach>)
+  - [func (\*CopyEachCommand) Do](<#CopyEachCommand.Do>)
+  - [func (\*CopyEachCommand) Place](<#CopyEachCommand.Place>)
 - [type CopyLiftTranslation](<#CopyLiftTranslation>)
 - [type CopyPlacement](<#CopyPlacement>)
 - [type CopyRotation](<#CopyRotation>)
@@ -486,10 +491,19 @@ package.
   - [func Cut](<#Cut>)
   - [func (\*CutCommand) Do](<#CutCommand.Do>)
   - [func (\*CutCommand) MatchingFaces](<#CutCommand.MatchingFaces>)
+- [type CutExtrudeBodiesCommand](<#CutExtrudeBodiesCommand>)
+  - [func CutExtrudeBodies](<#CutExtrudeBodies>)
+  - [func (\*CutExtrudeBodiesCommand) Do](<#CutExtrudeBodiesCommand.Do>)
+  - [func (\*CutExtrudeBodiesCommand) StartOffset](<#CutExtrudeBodiesCommand.StartOffset>)
+  - [func (\*CutExtrudeBodiesCommand) Taper](<#CutExtrudeBodiesCommand.Taper>)
 - [type CutExtrudeCommand](<#CutExtrudeCommand>)
   - [func CutExtrude](<#CutExtrude>)
   - [func (\*CutExtrudeCommand) Do](<#CutExtrudeCommand.Do>)
+  - [func (\*CutExtrudeCommand) StartOffset](<#CutExtrudeCommand.StartOffset>)
   - [func (\*CutExtrudeCommand) Taper](<#CutExtrudeCommand.Taper>)
+- [type CutRevolveBodiesCommand](<#CutRevolveBodiesCommand>)
+  - [func CutRevolveBodies](<#CutRevolveBodies>)
+  - [func (\*CutRevolveBodiesCommand) Do](<#CutRevolveBodiesCommand.Do>)
 - [type CutRevolveCommand](<#CutRevolveCommand>)
   - [func CutRevolve](<#CutRevolve>)
   - [func (\*CutRevolveCommand) Do](<#CutRevolveCommand.Do>)
@@ -587,6 +601,7 @@ package.
 - [type ExtrudeCommand](<#ExtrudeCommand>)
   - [func Extrude](<#Extrude>)
   - [func (\*ExtrudeCommand) Do](<#ExtrudeCommand.Do>)
+  - [func (\*ExtrudeCommand) StartOffset](<#ExtrudeCommand.StartOffset>)
   - [func (\*ExtrudeCommand) SurfaceResult](<#ExtrudeCommand.SurfaceResult>)
   - [func (\*ExtrudeCommand) Taper](<#ExtrudeCommand.Taper>)
 - [type Face](<#Face>)
@@ -814,6 +829,9 @@ package.
 - [type MirroredCopyCommand](<#MirroredCopyCommand>)
   - [func MirroredCopy](<#MirroredCopy>)
   - [func (\*MirroredCopyCommand) Do](<#MirroredCopyCommand.Do>)
+- [type MirroredCopyEachCommand](<#MirroredCopyEachCommand>)
+  - [func MirroredCopyEach](<#MirroredCopyEach>)
+  - [func (\*MirroredCopyEachCommand) Do](<#MirroredCopyEachCommand.Do>)
 - [type MirroredJoinCommand](<#MirroredJoinCommand>)
   - [func MirroredJoin](<#MirroredJoin>)
   - [func (\*MirroredJoinCommand) Do](<#MirroredJoinCommand.Do>)
@@ -895,6 +913,9 @@ package.
 - [type PatternCopiesCommand](<#PatternCopiesCommand>)
   - [func PatternCopies](<#PatternCopies>)
   - [func (\*PatternCopiesCommand) Do](<#PatternCopiesCommand.Do>)
+- [type PatternCopiesEachCommand](<#PatternCopiesEachCommand>)
+  - [func PatternCopiesEach](<#PatternCopiesEach>)
+  - [func (\*PatternCopiesEachCommand) Do](<#PatternCopiesEachCommand.Do>)
 - [type PatternSpec](<#PatternSpec>)
 - [type PatternedCommand](<#PatternedCommand>)
   - [func Patterned](<#Patterned>)
@@ -1358,6 +1379,13 @@ ErrContainerLayout is the error [ContainerReport](<#ContainerReport>).Err return
 directly in the root or a non-root container holds no bodies
 (agent-docs/container-design.md §6).
 
+<a name="ErrContainerNotEmpty"></a>
+
+<pre>var ErrContainerNotEmpty = fmt.Errorf(&#34;decad: container is not empty&#34;)</pre>
+
+ErrContainerNotEmpty is returned by [Container](<#Container>).Remove for a container that
+still holds a child container, a sketch, a plane or a live body.
+
 <a name="ErrCrossContainer"></a>
 
 <pre>var ErrCrossContainer = fmt.Errorf(&#34;decad: operands sit in different containers&#34;)</pre>
@@ -1468,6 +1496,13 @@ turn it inside out.
 ErrNotSolid is returned by a region quantity of a body that is not a valid
 solid — a volume or centroid of a body with no enclosed region. It is never
 a zero value: a zero volume and "not a solid" are different answers.
+
+<a name="ErrRemovedContainer"></a>
+
+<pre>var ErrRemovedContainer = fmt.Errorf(&#34;decad: container has been removed&#34;)</pre>
+
+ErrRemovedContainer is returned when a mutation names a container that
+[Container](<#Container>).Remove has taken out of its document.
 
 <a name="ErrRetiredBody"></a>
 
@@ -1942,7 +1977,8 @@ input body is retired from its document (core §6).
 
 <pre>func (b *<a href="#Body">Body</a>) Area() (<a href="#Measurement">Measurement</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
-Area returns the total surface area of the body's boundary.
+Area returns the total surface area of the body's boundary. A body whose Cut left a
+round cavity reads it from the exact record of that Cut where that is narrower.
 
 <a name="Body.Bounds"></a>
 #### func (\*Body) Bounds
@@ -2319,11 +2355,11 @@ A cap-loop chamfer result meshes its trimmed side walls, its chamfer band and
 its two cap faces from ONE chord count per wall walk, shared by the side
 wall's own rings, the band patch ruled off them and the cap contour the band
 ends on, so no strip is sampled at two densities and the mesh is watertight
-by construction. Where every band is a whole turn or joins only line-line
-miters and exactly tangent corners, it also proves the volume it and the
-body it stands for differ by, so [Union](<#Union>), [Cut](<#Cut>) and [Intersect](<#Intersect>) take it as
-an operand; a band with a mitered circular wall or a reflex corner carries
-no such proof, and that mesh serves export while the booleans refuse it.
+by construction. Where every band is a whole turn or joins lines with lines
+or with arcs, or two walls exactly tangent, it also proves the volume it and
+the body it stands for differ by, so [Union](<#Union>), [Cut](<#Cut>) and [Intersect](<#Intersect>) take it
+as an operand; a band that miters two circular walls carries no such proof,
+and that mesh serves export while the booleans refuse it.
 
 A tapered extrude (a draft body, agent-docs/modify-design.md Part D) meshes as that same
 band with no straight slab: one ruled wall per section walk between the near
@@ -2942,8 +2978,9 @@ to within a small distance (agent-docs/modify-design.md Part R §8.3).
 
 All twelve straight edges of an exact axis-aligned box take
 agent-docs/modify-design.md Part G §4.3b's simultaneous chamfer, with or
-without circular bores through the box along one of its axes: the three
-bevels at a corner meet in one point, and each bore stays as it was. A
+without circular bores through the box along one of its axes: a flat
+triangle cuts off each corner, through the three points where the chamfer
+lines of the box faces meet, and each bore stays as it was. A
 selection that holds those twelve edges beside others, such as every edge of
 a box with holes and pockets, takes §4.3d: the box's bevels are the same,
 and the other edges take the bevels they take alone. Other partial cap selections outside §8.3.2 and
@@ -2987,16 +3024,29 @@ area, centroid and box answer, which Verify, placement and a further modify
 op read; it tessellates, exports to STEP (analytic where every patch is a
 plane, faceted where a cone is), and its undercut and concave-radius
 surveys read the patches. It is a boolean operand where each band is a whole
-turn, line-line miters or exact tangent joins; a band with a cone at a
-reflex corner is export-only and ErrUnsupported as an operand. Several convex edges of a faceted solid every face of
+turn, or its corners are miters of straight and arc walls, reflex corners or
+exact tangent joins; a band that miters two circular walls is export-only and
+ErrUnsupported as an operand. Several convex edges of a solid every face of
 which squares to a world axis, which share corners and so have no route of their own, are the solid less the wedge
-of each edge, or with concave edges the solid plus it (agent-docs/orthogonal-design.md B17, B18), a faceted result
-with a bound. A clearance
+of each edge, or with concave edges the solid plus it, each corner of three edges cut or filled to the flat triangle
+(agent-docs/orthogonal-design.md B17, B18), a faceted result
+with a bound. The solid is a mesh result or an exact brep or stacked Boolean result. A clearance
 pair its boxes do not decide reads Suspect. A selection that is part of a loop, mixes loops with lone edges or
 holds two loops sharing an edge is SL1, a face beside a loop that is curved,
 oblique, split or on both sides of the loop's face is SL2, and a band
 reaching a far face end is SX7 (each ErrUnsupported); a setback that
 empties a loop's offset is SX6 (ErrDegenerate).
+
+A Chamfer of further whole cap loops of a cap-loop chamfer body builds where one
+chamfer could name the old loops and the new ones together, and is that
+chamfer's body: a cap keeps one setback, and the other cap takes any. Any
+other Chamfer, Fillet or Shell of such a body is ErrUnsupported
+(agent-docs/modify-design.md Part R §8.3.4).
+
+Where all of the above refuse an equal-setback chamfer of straight edges of a
+brep body that kept no slabs, one of them ending on a slanted flat face such as
+an earlier chamfer, the retained edge blend runs on the faceted view (agent-docs/modify-design.md Part B §2.4). That
+result is a mesh-held body, not an exact record.
 
 The routes that cut with a mesh cutter, and the blends built directly as a
 mesh, leave their checks to [Document.Verify](<#Document.Verify>): a cutter whose faces cross or
@@ -3102,7 +3152,8 @@ ClosestPoint is the nearest point to a query point that [Body](<#Body>).ClosestP
 patch), and its distance from the query point is within OffSurface of the
 true minimum distance. [Distance](<#Distance>) is the reading DistanceToPoint gives. A
 query point proven inside or on a solid is its own closest point, with
-OffSurface zero. Where [Body.LocatePoint](<#Body.LocatePoint>) leaves the location undecided, Point
+OffSurface zero. So is one that lies by a wall a blended rim's rounding moved,
+with OffSurface a bound on its distance, of that rounding's size. Where [Body.LocatePoint](<#Body.LocatePoint>) leaves the location undecided, Point
 is on the mesh and OffSurface is no less than its distance from the query
 point.
 
@@ -3388,8 +3439,8 @@ transform, instances nothing and changes no geometry (agent-docs/container-desig
 
 A Container belongs to one document for life. Its readers are safe to call
 concurrently with Bodies, Remove and Verify; NewChild, ChildNamed, NewUniqueChild,
-AddSketch, AddPlane and AddBody mutate the document and are not safe to
-run concurrently with another mutation.
+AddSketch, AddPlane, AddBody and Container.Remove mutate the document and are not
+safe to run concurrently with another mutation.
 
 <a name="Container.AddBody"></a>
 #### func (\*Container) AddBody
@@ -3400,7 +3451,8 @@ AddBody places the live body b in c and takes it out of the container it was
 in. Adding b to the container it is already in changes nothing. Nothing else
 changes: b keeps its handle, coordinates, provenance and measurements, and no
 producer identity advances. A nil c or b is ErrDegenerate, a body of another
-document ErrForeignBody, and a retired body ErrRetiredBody.
+document ErrForeignBody, a retired body ErrRetiredBody, and a removed c
+ErrRemovedContainer.
 
 <a name="Container.AddPlane"></a>
 #### func (\*Container) AddPlane
@@ -3417,7 +3469,7 @@ AddSketch does for a sketch.
 
 AddSketch places s in c and takes it out of the container it was in. Adding it
 again to c changes nothing. A sketch never added belongs to the root. A nil s is
-ErrDegenerate.
+ErrDegenerate, and a removed c is ErrRemovedContainer.
 
 <a name="Container.Bodies"></a>
 #### func (\*Container) Bodies
@@ -3434,7 +3486,7 @@ of a child container is not listed. A retired body has left its container.
 
 ChildNamed returns the child of c named name, adding it when c has none. Calls
 with one name on one container return the same container. The name is checked as
-NewChild checks it (ErrDegenerate).
+NewChild checks it (ErrDegenerate), and a removed c is ErrRemovedContainer.
 
 <a name="Container.Children"></a>
 #### func (\*Container) Children
@@ -3456,8 +3508,7 @@ Name returns the container's name; the root's is "".
 <pre>func (c *<a href="#Container">Container</a>) NewChild(name <a href="https://pkg.go.dev/builtin#string">string</a>) (*<a href="#Container">Container</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
 
 NewChild adds a container named name under c. The name must be non-empty and
-unique among c's children (ErrDegenerate); a container of another document is
-ErrForeignBody.
+unique among c's children (ErrDegenerate); a removed c is ErrRemovedContainer.
 
 <a name="Container.NewUniqueChild"></a>
 #### func (\*Container) NewUniqueChild
@@ -3466,7 +3517,8 @@ ErrForeignBody.
 
 NewUniqueChild adds a container under c named name, or, when a child already has
 that name, name followed by " 2", " 3" and so on: the first free one. The name is
-checked as NewChild checks it (ErrDegenerate).
+checked as NewChild checks it (ErrDegenerate), and a removed c is
+ErrRemovedContainer.
 
 <a name="Container.Parent"></a>
 #### func (\*Container) Parent
@@ -3488,6 +3540,27 @@ Parent returns the container c nests in, or nil for the root.
 <pre>func (c *<a href="#Container">Container</a>) Planes() []*sketch.Plane</pre>
 
 Planes lists the planes added to c, in the order they were added.
+
+<a name="Container.Remove"></a>
+#### func (\*Container) Remove
+
+<pre>func (c *<a href="#Container">Container</a>) Remove() <a href="https://pkg.go.dev/builtin#error">error</a></pre>
+
+Remove takes the empty container c out of its parent, so the parent's Children
+and [Document](<#Document>).VerifyContainers no longer list it and its name is free for a new
+child. An empty container holds no child container, sketch, plane or live body.
+A retired or removed body does not count.
+
+A container that holds one of those is ErrContainerNotEmpty, and the message
+says what it holds. Remove empties nothing itself: move bodies, sketches and
+planes with AddBody, AddSketch and AddPlane, and remove child containers first.
+A nil c, the root and a container outside the document's tree (a copy of a
+[Container](<#Container>) value, or a child made on such a copy) are ErrDegenerate, and a
+container already removed is ErrRemovedContainer. A refused call changes nothing.
+
+A removed container still answers Name, [Path](<#Path>) and Parent as it did, and its
+member lists are empty. NewChild, ChildNamed, NewUniqueChild, AddSketch,
+AddPlane and AddBody on it are ErrRemovedContainer.
 
 <a name="Container.Sketches"></a>
 #### func (\*Container) Sketches
@@ -3571,6 +3644,47 @@ non-finite one ErrNotFinite and a wrong unit kind ErrUnitKind. A
 [CopyTransform](<#CopyTransform>) is not checked here: the source's own gate checks it after the
 retired-body check, and the fault names no subject. A second call replaces
 the first.
+
+<a name="CopyEachCommand"></a>
+### type CopyEachCommand
+
+<pre>type CopyEachCommand struct {
+    // contains filtered or unexported fields
+}</pre>
+
+CopyEachCommand copies several bodies. Build it with [CopyEach](<#CopyEach>).
+
+<a name="CopyEach"></a>
+#### func CopyEach
+
+<pre>func CopyEach(bodies []*<a href="#Body">Body</a>) *<a href="#CopyEachCommand">CopyEachCommand</a></pre>
+
+CopyEach returns the command that copies several bodies at once. Do returns
+one new live body for each of bodies, in order, and leaves every source live.
+Each is the body [Copy](<#Copy>) of that source gives, placed by
+[CopyEachCommand.Place](<#CopyEachCommand.Place>) where it is called. The whole call is one operation
+of [OperationHistory](<#OperationHistory>), with kind [OperationCopy](<#OperationCopy>).
+
+An empty list, a nil body or a body named twice is ErrDegenerate, and every
+body must be a live body of one document. A refusal of any body is returned
+naming its index, with nothing committed.
+
+<a name="CopyEachCommand.Do"></a>
+#### func (\*CopyEachCommand) Do
+
+<pre>func (c *<a href="#CopyEachCommand">CopyEachCommand</a>) Do(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>) ([]*<a href="#Body">Body</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+Do copies the bodies, or returns the error of the first gate that refuses,
+with nothing committed. A nil ctx is ErrDegenerate, and a second call
+returns ErrConsumed.
+
+<a name="CopyEachCommand.Place"></a>
+#### func (\*CopyEachCommand) Place
+
+<pre>func (c *<a href="#CopyEachCommand">CopyEachCommand</a>) Place(p <a href="#CopyPlacement">CopyPlacement</a>) *<a href="#CopyEachCommand">CopyEachCommand</a></pre>
+
+Place composes one rigid motion onto every copy's placement, as
+[CopyCommand.Place](<#CopyCommand.Place>) does for one.
 
 <a name="CopyLiftTranslation"></a>
 ### type CopyLiftTranslation
@@ -3734,6 +3848,62 @@ Do runs the cut once and returns the result body. A second Do returns
 MatchingFaces tells the cut that the operands' faces are meant to match
 where they meet; see [IntersectCommand.MatchingFaces](<#IntersectCommand.MatchingFaces>).
 
+<a name="CutExtrudeBodiesCommand"></a>
+### type CutExtrudeBodiesCommand
+
+<pre>type CutExtrudeBodiesCommand struct {
+    // contains filtered or unexported fields
+}</pre>
+
+CutExtrudeBodiesCommand removes the volume a profile extrude would fill from
+several bodies. Build it with [CutExtrudeBodies](<#CutExtrudeBodies>).
+
+<a name="CutExtrudeBodies"></a>
+#### func CutExtrudeBodies
+
+<pre>func CutExtrudeBodies(targets []*<a href="#Body">Body</a>, s *sketch.Sketch, profiles []*sketch.Profile,
+    e <a href="#Extent">Extent</a>) *<a href="#CutExtrudeBodiesCommand">CutExtrudeBodiesCommand</a></pre>
+
+CutExtrudeBodies removes from each of targets the volume that sweeping
+profiles of s along the sketch normal per e would fill, as one feature
+(agent-docs/cut-profile-design.md §2). Do returns the results in the order of
+targets and retires every target. Each result is the body [CutExtrude](<#CutExtrude>) gives
+for that target alone, read against the document as it was before the call,
+and stays in that target's container. A [ThroughAll](<#ThroughAll>) or [ToFace](<#ToFace>) stop therefore
+reads no other target's result.
+
+Every target MUST be a live solid of one document, each named once. An empty
+list, a nil target or a repeated target is ErrDegenerate, ahead of any
+target's own refusal. Every other refusal is CutExtrude's, for the first
+target in the list that refuses. A refusal leaves every target live and the
+document unchanged. The history records one OperationCutExtrude
+whose consumed inputs are targets and whose outputs are the results.
+
+<a name="CutExtrudeBodiesCommand.Do"></a>
+#### func (\*CutExtrudeBodiesCommand) Do
+
+<pre>func (c *<a href="#CutExtrudeBodiesCommand">CutExtrudeBodiesCommand</a>) Do(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>) ([]*<a href="#Body">Body</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+Do cuts the targets and retires them, or returns the error of the first gate
+that refuses, leaving every target live and the document unchanged. A nil ctx
+is ErrDegenerate, and a second call returns ErrConsumed.
+
+<a name="CutExtrudeBodiesCommand.StartOffset"></a>
+#### func (\*CutExtrudeBodiesCommand) StartOffset
+
+<pre>func (c *<a href="#CutExtrudeBodiesCommand">CutExtrudeBodiesCommand</a>) StartOffset(d units.Value) *<a href="#CutExtrudeBodiesCommand">CutExtrudeBodiesCommand</a></pre>
+
+StartOffset starts each tool's sweep on an offset plane, as
+[CutExtrudeCommand.StartOffset](<#CutExtrudeCommand.StartOffset>) does. A second call replaces the first.
+
+<a name="CutExtrudeBodiesCommand.Taper"></a>
+#### func (\*CutExtrudeBodiesCommand) Taper
+
+<pre>func (c *<a href="#CutExtrudeBodiesCommand">CutExtrudeBodiesCommand</a>) Taper(a units.Value) *<a href="#CutExtrudeBodiesCommand">CutExtrudeBodiesCommand</a></pre>
+
+Taper leans the tool's walls as [CutExtrudeCommand.Taper](<#CutExtrudeCommand.Taper>) does. A second call
+replaces the first.
+
 <a name="CutExtrudeCommand"></a>
 ### type CutExtrudeCommand
 
@@ -3758,8 +3928,9 @@ registered, and leaves no body in the document.
 Every profile obeys Extrude's gates and Taper, and the extent resolves
 exactly as Extrude resolves it, so a [ToFace](<#ToFace>) or [ThroughAll](<#ThroughAll>) stop reads live
 bodies, target among them. Several profiles are one feature: their tools are
-united with one another and target is cut once. Profiles whose tools touch
-or overlap are therefore removed as one volume.
+removed together, and profiles whose tools touch or overlap are removed as
+one volume. Where the cut by the united tools is refused as unsupported,
+target is cut by each tool in turn.
 
 target MUST be a live solid. A nil context, target or sketch, or an empty
 or nil profile list, is ErrDegenerate. A tool that removes everything is
@@ -3776,6 +3947,15 @@ Do cuts the target and retires it, or returns the error of the first gate
 that refuses, leaving the target live and the document unchanged. A nil ctx
 is ErrDegenerate, and a second call returns ErrConsumed.
 
+<a name="CutExtrudeCommand.StartOffset"></a>
+#### func (\*CutExtrudeCommand) StartOffset
+
+<pre>func (c *<a href="#CutExtrudeCommand">CutExtrudeCommand</a>) StartOffset(d units.Value) *<a href="#CutExtrudeCommand">CutExtrudeCommand</a></pre>
+
+StartOffset starts each tool's sweep on the plane offset from the sketch
+plane by d, as [ExtrudeCommand.StartOffset](<#ExtrudeCommand.StartOffset>) does. A second call replaces the
+first.
+
 <a name="CutExtrudeCommand.Taper"></a>
 #### func (\*CutExtrudeCommand) Taper
 
@@ -3783,6 +3963,35 @@ is ErrDegenerate, and a second call returns ErrConsumed.
 
 Taper leans the tool's walls as [ExtrudeCommand.Taper](<#ExtrudeCommand.Taper>) does for each
 profile. A second call replaces the first.
+
+<a name="CutRevolveBodiesCommand"></a>
+### type CutRevolveBodiesCommand
+
+<pre>type CutRevolveBodiesCommand struct {
+    // contains filtered or unexported fields
+}</pre>
+
+CutRevolveBodiesCommand removes the volume a profile revolve would fill from
+several bodies. Build it with [CutRevolveBodies](<#CutRevolveBodies>). It has no method.
+
+<a name="CutRevolveBodies"></a>
+#### func CutRevolveBodies
+
+<pre>func CutRevolveBodies(targets []*<a href="#Body">Body</a>, s *sketch.Sketch, profiles []*sketch.Profile, axis <a href="#Axis">Axis</a>,
+    a <a href="#AngularExtent">AngularExtent</a>) *<a href="#CutRevolveBodiesCommand">CutRevolveBodiesCommand</a></pre>
+
+CutRevolveBodies removes from each of targets the volume that revolving
+profiles of s about axis through a would fill, as one feature. It has the
+results, gates and failure behaviour of [CutExtrudeBodies](<#CutExtrudeBodies>), with each result
+the body [CutRevolve](<#CutRevolve>) gives for that target alone. The history records one
+OperationCutRevolve.
+
+<a name="CutRevolveBodiesCommand.Do"></a>
+#### func (\*CutRevolveBodiesCommand) Do
+
+<pre>func (c *<a href="#CutRevolveBodiesCommand">CutRevolveBodiesCommand</a>) Do(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>) ([]*<a href="#Body">Body</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+Do cuts the targets as [CutExtrudeBodiesCommand.Do](<#CutExtrudeBodiesCommand.Do>) does.
 
 <a name="CutRevolveCommand"></a>
 ### type CutRevolveCommand
@@ -5196,6 +5405,23 @@ Do sweeps the section, registers the new body and returns it, or returns the
 error of the first gate that refuses, leaving the document unchanged. A nil
 ctx is ErrDegenerate, and a second call returns ErrConsumed.
 
+<a name="ExtrudeCommand.StartOffset"></a>
+#### func (\*ExtrudeCommand) StartOffset
+
+<pre>func (c *<a href="#ExtrudeCommand">ExtrudeCommand</a>) StartOffset(d units.Value) *<a href="#ExtrudeCommand">ExtrudeCommand</a></pre>
+
+StartOffset starts the extrude on the plane offset from the sketch plane by
+d, a SIGNED length along the sketch plane's normal: positive is the Along
+side. The extent is measured from that plane — a distance runs from it, and
+a [ThroughAll](<#ThroughAll>) or [ToFace](<#ToFace>) stop lies beyond it — and a Taper leans the walls
+from it. A zero offset is the sketch plane. The section keeps its place in
+the plane, so the body is the one a sketch on a plane offset by d would
+extrude.
+
+A [ToFace](<#ToFace>) stop at a face tilted from the sweep, or at a face of a faceted
+body, builds from the offset plane as it does from the sketch plane. A second
+call replaces the first.
+
 <a name="ExtrudeCommand.SurfaceResult"></a>
 #### func (\*ExtrudeCommand) SurfaceResult
 
@@ -5253,8 +5479,9 @@ covers the curve its profile records.
 
 Centroid returns the area centroid of a face with a proved certificate.
 Point-loft far caps, their planar Split caps, the planar faces of a
-SolidFromMesh body and the flat faces with straight edges of a prism whose
-corners are exact floats provide one; other faces currently return ErrUnsupported.
+SolidFromMesh body and the flat faces with straight edges of a prism or a
+line-only blind Cut whose corners are exact floats provide one.
+Other faces currently return ErrUnsupported.
 
 <a name="Face.ClosestPoint"></a>
 #### func (\*Face) ClosestPoint
@@ -5812,6 +6039,11 @@ a rooted oblique circular boss and rectangular plate also accepts its one
 complete root junction (agent-docs/modify-design.md Part A). Any other
 receiver outside those routes, loft §17 and draft §10.4 is S3
 (ErrUnsupported).
+
+Where all of the above refuse straight edges one of which ends on a slanted
+flat face, such as an earlier chamfer, a brep body that kept no slabs and one
+straight cap edge of an exact prism take the retained edge blend on the faceted
+view (agent-docs/modify-design.md Part B §2.4). That result is a mesh-held body, not an exact record.
 
 A faceted Union of two rectangular prisms also admits one untouched outer
 vertical edge when the other prism is certified clear of the full removed
@@ -7114,8 +7346,7 @@ volSymDiff). It is what admits the mesh to [Union](<#Union>), [Cut](<#Cut>) and 
 It is false below [VerifyAll](<#VerifyAll>), where that proof never ran, false until
 [Document.Verify](<#Document.Verify>) has run each audit an operation left to it, and false at
 [VerifyAll](<#VerifyAll>) too for a body whose payload class publishes no occupied-volume
-proof at all — a cap-loop chamfer whose band has a mitered circular wall or
-a reflex corner, a sheet, or a stitched body whose vertices are not proven
+proof at all — a cap-loop chamfer whose band miters two circular walls, a sheet, or a stitched body whose vertices are not proven
 exact. A false reading is the proof's ABSENCE, never
 a bound of zero: a zero would be the claim that the mesh occupies exactly
 the denoted volume.
@@ -8142,6 +8373,37 @@ Do copies the body mirrored and leaves it live, or returns the error of the
 first gate that refuses. A nil ctx is ErrDegenerate, and a second call
 returns ErrConsumed.
 
+<a name="MirroredCopyEachCommand"></a>
+### type MirroredCopyEachCommand
+
+<pre>type MirroredCopyEachCommand struct {
+    // contains filtered or unexported fields
+}</pre>
+
+MirroredCopyEachCommand mirrors copies of several bodies. Build it with
+[MirroredCopyEach](<#MirroredCopyEach>).
+
+<a name="MirroredCopyEach"></a>
+#### func MirroredCopyEach
+
+<pre>func MirroredCopyEach(bodies []*<a href="#Body">Body</a>, plane <a href="#MirrorPlane">MirrorPlane</a>) *<a href="#MirroredCopyEachCommand">MirroredCopyEachCommand</a></pre>
+
+MirroredCopyEach returns the command that mirrors several bodies across one
+plane at once. Do returns one new live body for each of bodies, in order, and
+leaves every source live. Each is the body [MirroredCopy](<#MirroredCopy>) of that source
+across plane gives. The whole call is one operation of [OperationHistory](<#OperationHistory>),
+with kind [OperationMirroredCopy](<#OperationMirroredCopy>). The operands are gated as [CopyEach](<#CopyEach>) gates
+them, and plane as [Mirrored](<#Mirrored>) gates it.
+
+<a name="MirroredCopyEachCommand.Do"></a>
+#### func (\*MirroredCopyEachCommand) Do
+
+<pre>func (c *<a href="#MirroredCopyEachCommand">MirroredCopyEachCommand</a>) Do(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>) ([]*<a href="#Body">Body</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+Do mirrors copies of the bodies, or returns the error of the first gate that
+refuses, with nothing committed. A nil ctx is ErrDegenerate, and a second
+call returns ErrConsumed.
+
 <a name="MirroredJoinCommand"></a>
 ### type MirroredJoinCommand
 
@@ -9076,6 +9338,38 @@ Union leaves every operand live, the copies included; [Remove](<#Remove>) them.
 
 Do builds the copies and returns them, or returns the error of the first
 gate that refuses, with nothing committed. A nil ctx is ErrDegenerate, and a
+second call returns ErrConsumed.
+
+<a name="PatternCopiesEachCommand"></a>
+### type PatternCopiesEachCommand
+
+<pre>type PatternCopiesEachCommand struct {
+    // contains filtered or unexported fields
+}</pre>
+
+PatternCopiesEachCommand repeats several bodies as separate live copies.
+Build it with [PatternCopiesEach](<#PatternCopiesEach>).
+
+<a name="PatternCopiesEach"></a>
+#### func PatternCopiesEach
+
+<pre>func PatternCopiesEach(bodies []*<a href="#Body">Body</a>, spec <a href="#PatternSpec">PatternSpec</a>) *<a href="#PatternCopiesEachCommand">PatternCopiesEachCommand</a></pre>
+
+PatternCopiesEach returns the command that repeats several bodies by one spec
+at once. Do returns Count−1 new live bodies for each of bodies and leaves
+every source live, ordered by instance and then by body: instance i of
+bodies\[k\] is at (i−1)·len(bodies)+k. Each is the body [PatternCopies](<#PatternCopies>) of
+that source gives at that instance. The whole call is one operation of
+[OperationHistory](<#OperationHistory>), with kind [OperationPatternCopies](<#OperationPatternCopies>). The operands are
+gated as [CopyEach](<#CopyEach>) gates them, and spec as [PatternCopies](<#PatternCopies>) gates it.
+
+<a name="PatternCopiesEachCommand.Do"></a>
+#### func (\*PatternCopiesEachCommand) Do
+
+<pre>func (c *<a href="#PatternCopiesEachCommand">PatternCopiesEachCommand</a>) Do(ctx context.<a href="https://pkg.go.dev/context#Context">Context</a>) ([]*<a href="#Body">Body</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</pre>
+
+Do builds the copies and returns them, or returns the error of the first gate
+that refuses, with nothing committed. A nil ctx is ErrDegenerate, and a
 second call returns ErrConsumed.
 
 <a name="PatternSpec"></a>

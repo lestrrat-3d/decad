@@ -321,7 +321,8 @@ faces, lines, circles and ellipses. Other boundaries write their mesh as planar 
 connected part of a source face whose triangles lie exactly on one plane, else one per triangle.
 A solid with cavities writes a BREP\_WITH\_VOIDS: the outer shell and each void
 shell as an ORIENTED\_CLOSED\_SHELL
-(agent-docs/step-export-design.md §9). A body of several lumps writes one
+(agent-docs/step-export-design.md §9). A round cavity that a Cut left strictly inside a prism is written with its
+exact faces on the body that Cut returned, although it holds a mesh. A body of several lumps writes one
 solid per lump, all as items of one representation. A supported sheet is an open surface model.
 ctx and body must not be nil.
 
@@ -390,6 +391,8 @@ timestamp option is supplied, STEP uses the current UTC time.
 A faceted solid with one closed outer shell uses a compact FACETED\_BREP,
 unless a facet edge is shorter than 1e-7 mm: the file then holds the same
 facets as NewSTEPFile writes them.
+A file with analytic surfaces is refused with decad.ErrUnsupported where a vertex bound of a body that is not faceted,
+or the distance from an end of a circle or arc to the circle written for it, is above tol.
 Geometry and references are built before the writer is touched. Invalid
 header data also leaves the writer untouched. An I/O error may leave a
 partial file. ctx, w, and body must not be nil.
