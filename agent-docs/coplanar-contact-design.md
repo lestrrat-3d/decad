@@ -2608,3 +2608,6 @@ record, whose faces keep the operands' origins beside the `Cut`'s own `side(0,i)
 **Kept mesh Boolean.** The result sets `hooks.Partial`, so an operation that refuses the record runs on the mesh
 Boolean's result, which is built only then. `FinerMesh` is not set: a later mesh Boolean tessellates the record at its
 own chord.
+
+**Meshes.** The record is meshed at the chord each reader asks, where the mesh Boolean's result holds one fixed mesh. A
+reading states a bound within its request. At a request coarser than that fixed mesh, the record's mesh is coarser too.
