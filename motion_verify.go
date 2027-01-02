@@ -3,6 +3,7 @@ package decad
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/motionengine"
 	"github.com/lestrrat-3d/decad/internal/motionoption"
@@ -87,17 +88,33 @@ func (d *Document) VerifyMotion(ctx context.Context, moving []*Body, m Motion, o
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if live, err = verifiedOperands(ctx, live); err != nil {
+	live, nodes, err := movingOperands(ctx, live, moving)
+	if err != nil {
 		return nil, err
 	}
 	run := motionengine.NewRun(ctx, motionHooks(), &d.n, live, cfg)
 	run.Spec = spec
-	run.Setup(bodyNodes(moving))
+	run.Setup(nodes)
 	poses, spans, err := run.Refine()
 	if err != nil {
 		return nil, err
 	}
 	return report.LiftMotionReport(&verifyLift, run.Publish(poses, spans), m), nil
+}
+
+// movingOperands is verifiedOperands of live and the movers among them: a mover that it reads as the mesh of a turned Cut
+// moves as that mesh.
+func movingOperands(ctx context.Context, live []*topo.Body, moving []*Body) (read, movers []*topo.Body, err error) {
+	movers = bodyNodes(moving)
+	if read, err = verifiedOperands(ctx, live); err != nil {
+		return nil, nil, err
+	}
+	for i, n := range movers {
+		if at := slices.Index(live, n); at >= 0 && turnedCut(n) {
+			movers[i] = read[at]
+		}
+	}
+	return read, movers, nil
 }
 
 // motionHooks are the services the motion engine takes from the document: the

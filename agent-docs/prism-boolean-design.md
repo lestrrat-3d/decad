@@ -331,7 +331,7 @@ or the route misses. A route that cannot carry the charge states no turned map.
 A turned map is read only for a target whose record frame and placement are together exactly orthonormal
 (`booleandispatch.PlacedExactly`): no record mesher charges a placement, so no new bound rests on one. A `Transform` or
 copy of such a result that leaves it not exactly placed moves the mesh Boolean's result of the pair instead of the
-record. A circular pattern with such a copy reads that mesh too. A body a further operation makes from the exact result moves as any record does.
+record. A circular pattern with such a copy, `VerifyMotion` and `VerifyLinkage` read that mesh too. A body a further operation makes from the exact result moves as any record does.
 
 Such a result meshes from its record at the requested chord, coarser than the mesh Boolean's own mesh of the pair,
 within the same request. The record's mesher refuses a chord so coarse that two walls could meet; where the body keeps

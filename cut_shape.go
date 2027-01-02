@@ -315,6 +315,12 @@ func (b *Body) finalRefusal(ctx context.Context, refusal error) error {
 	}
 }
 
+// turnedCut reports that n is the record of a Cut that only a turned tool's exact route answers.
+func turnedCut(n *topo.Body) bool {
+	b := bodyHandle(n)
+	return b.spare != nil && b.spare.turned
+}
+
 // turnedMesh is the mesh of a Cut that only a turned tool's exact route answers, which a move off an exact placement
 // reads in place of the record (agent-docs/prism-boolean-design.md §3.1 "A tool turned about its sweep"). Any other
 // body, and one whose mesh is refused, is b itself.
@@ -497,12 +503,13 @@ func verifiedOperands(ctx context.Context, live []*topo.Body) ([]*topo.Body, err
 	if err != nil {
 		return nil, err
 	}
-	// The motion engine reads no record of a cavity cut or of an exact run chamfer, so it takes the mesh of the pair.
+	// The motion engine reads no record of a cavity cut or of an exact run chamfer, so it takes the mesh of the pair. It
+	// places a record under each pose, so it takes the mesh of a turned Cut too (turnedMesh).
 	for i, n := range live {
 		b := bodyHandle(n)
 		_, cavity := n.ReadPayload().(cavityrecord.Payload)
 		_, chamfer := n.ReadPayload().(runchamfer.Payload)
-		if !cavity && !chamfer || b.spare == nil {
+		if !cavity && !chamfer && !turnedCut(n) || b.spare == nil {
 			continue
 		}
 		o, err := b.shapeOf(ctx, b.spare)
