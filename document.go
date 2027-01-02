@@ -251,6 +251,7 @@ func (d *Document) commitOperationSpanPrefixTransformIn(ctx context.Context, c *
 	consumed ...*Body) error {
 	publicOperands(ctx, inputs, consumed, produced)
 	inheritHeldChecks(ctx, inputs, produced)
+	namePublic(inputs, consumed)
 	if stage := outputStageOf(ctx, d); stage != nil {
 		return stage.hold(ctx, c, inputs, produced)
 	}
@@ -347,6 +348,7 @@ func (d *Document) commitOperationManyFacesIn(ctx context.Context, c *Container,
 	inputs []OperationInput, produced []*Body, faceSuccessors map[*Face]FaceHistory, span producerID, consumed ...*Body) error {
 	publicOperands(ctx, inputs, consumed, produced...)
 	inheritHeldChecks(ctx, inputs, produced...)
+	namePublic(inputs, consumed)
 	if stage := outputStageOf(ctx, d); stage != nil {
 		return stage.hold(ctx, c, inputs, produced...)
 	}
@@ -831,11 +833,15 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 	if err != nil {
 		return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
 	}
+	shape, err := body.posed(ctx, composed)
+	if err != nil {
+		return nil, err
+	}
 	ref := d.producerAt(ctx)
 	place := func(ctx context.Context, shape *Body) (*Body, error) {
-		composed, err := ownNode(shape).ReadPayload().Transform().Then(t) // a mesh can hold another placement than body
+		shape, composed, err := shape.composed(ctx, t)
 		if err != nil {
-			return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
+			return nil, err
 		}
 		placed, err := placeBodyPayload(ctx, shape, d, ref, composed, movesRigidly(kind))
 		if err != nil {
@@ -850,9 +856,14 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 		}
 		return placed, nil
 	}
-	placed, moved, err := movedBores(ctx, d, body, t, place)
-	if err == nil && !moved {
-		placed, err = body.image(ctx, d, 1, 0, place)
+	var placed *Body
+	if shape != body {
+		placed, err = place(ctx, shape)
+	} else {
+		var moved bool
+		if placed, moved, err = movedBores(ctx, d, body, t, place); err == nil && !moved {
+			placed, err = body.image(ctx, d, 1, 0, place)
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -869,6 +880,23 @@ func transform(ctx context.Context, body *Body, t r3.Transform, kind OperationKi
 		return nil, err
 	}
 	return placed, nil
+}
+
+// composed is the shape of b that stands under its placement followed by motion (Body.posed), with that placement. A mesh
+// can hold another placement than the record.
+func (b *Body) composed(ctx context.Context, motion r3.Transform) (*Body, r3.Transform, error) {
+	at, err := ownNode(b).ReadPayload().Transform().Then(motion)
+	if err != nil {
+		return nil, at, fmt.Errorf(`decad: composing the placement failed: %w`, err)
+	}
+	shape, err := b.posed(ctx, at)
+	if err != nil || shape == b {
+		return shape, at, err
+	}
+	if at, err = ownNode(shape).ReadPayload().Transform().Then(motion); err != nil {
+		return nil, at, fmt.Errorf(`decad: composing the placement failed: %w`, err)
+	}
+	return shape, at, nil
 }
 
 // movesRigidly reports whether an operation of this kind places its one source under a rigid motion, so that
@@ -1119,18 +1147,19 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 		return nil, err
 	}
 	held := node.ReadPayload().Transform()
-	if _, err := held.Then(motion); err != nil {
-		return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
+	posed, _, err := b.composed(ctx, motion)
+	if err != nil {
+		return nil, err
 	}
 	ref := d.producerAt(ctx)
 	place := func(ctx context.Context, shape *Body) (*Body, error) {
-		node := ownNode(shape)
-		composed, err := node.ReadPayload().Transform().Then(motion) // a mesh can hold another placement than b
+		shape, composed, err := shape.composed(ctx, motion)
 		if err != nil {
-			return nil, fmt.Errorf(`decad: composing the placement failed: %w`, err)
+			return nil, err
 		}
+		node := ownNode(shape)
 		exact := exact
-		if b.inRunOnMeshes(shape) && !onMeshes(ctx) && !b.spare.booleans {
+		if !b.turned() && b.inRunOnMeshes(shape) && !onMeshes(ctx) && !b.spare.booleans {
 			// This is the mesh of the copied record, which moves by the float motion whatever exact says. The two are one solid
 			// only where both held one placement.
 			if node.ReadPayload().Transform() != held {
@@ -1196,8 +1225,10 @@ func (b *Body) copyUnder(ctx context.Context, motion r3.Transform, exact *exactr
 		return copied, nil
 	}
 	var copied *Body
-	var err error
-	if exact == nil {
+	switch {
+	case posed != b:
+		copied, err = place(ctx, posed)
+	case exact == nil:
 		copied, _, err = movedBores(ctx, d, b, motion, place)
 	}
 	if err == nil && copied == nil {

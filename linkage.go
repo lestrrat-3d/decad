@@ -108,7 +108,7 @@ func (d *Document) linkageHooks(ctx context.Context, live []*topo.Body) (hooks l
 		return err
 	}
 	return linkage.Hooks[*Body]{
-		Engine: motionHooks(), Doc: &d.n, Live: live, Node: bodyNode, Handle: bodyHandle,
+		Engine: motionHooks(), Doc: &d.n, Live: live, Node: movingNode, Handle: bodyHandle,
 	}, ready
 }
 

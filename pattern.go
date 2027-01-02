@@ -205,6 +205,10 @@ func (b *Body) patternReceiver(ctx context.Context, spec PatternSpec) (*Document
 	if err := readOperands(ctx, &b); err != nil {
 		return nil, nil, resolvedPattern{}, false, err
 	}
+	// A pattern places a body many times over, so it reads a turned one as its mesh.
+	if b, err = b.turnedMesh(ctx); err != nil {
+		return nil, nil, resolvedPattern{}, false, err
+	}
 	payload := bodyNode(b).ReadPayload()
 	if payload == nil {
 		return nil, nil, resolvedPattern{}, false, fmt.Errorf(`%w: this evaluator cannot copy a body it did not build`, ErrUnsupported)

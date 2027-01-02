@@ -92,12 +92,21 @@ func (d *Document) VerifyMotion(ctx context.Context, moving []*Body, m Motion, o
 	}
 	run := motionengine.NewRun(ctx, motionHooks(), &d.n, live, cfg)
 	run.Spec = spec
-	run.Setup(bodyNodes(moving))
+	run.Setup(movingNodes(moving))
 	poses, spans, err := run.Refine()
 	if err != nil {
 		return nil, err
 	}
 	return report.LiftMotionReport(&verifyLift, run.Publish(poses, spans), m), nil
+}
+
+// movingNodes is movingNode of each mover.
+func movingNodes(moving []*Body) []*topo.Body {
+	out := make([]*topo.Body, len(moving))
+	for i, b := range moving {
+		out[i] = movingNode(b)
+	}
+	return out
 }
 
 // motionHooks are the services the motion engine takes from the document: the

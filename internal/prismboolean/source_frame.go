@@ -21,10 +21,16 @@ import (
 
 // frameChange is the exact map of a plane's records into a parallel plane whose
 // axes are the first one's up to order and sign, each under its own placement. Its offset need not be a float:
-// only the image of each record must be one.
+// only the image of each record must be one. A turned map takes only a circle about the source origin, and rounds
+// its levels with that rounding charged.
 type frameChange struct {
 	same bool
 	prismplacement.AxisMap
+	// stretch is set for a turned map (prismplacement.TurnedMap), whose U and V are zero.
+	stretch *big.Rat
+	// defect is a turned map's prismplacement.TurnedMap.Defect, and nil for every other map. A caller of a change that
+	// has one charges radiusCharge to its result.
+	defect *big.Rat
 }
 
 // frameInto is the change from frame from to frame ref, both under xform.
@@ -39,8 +45,14 @@ func placedInto(into, from prismplacement.Operand) (frameChange, bool) {
 	if into == from {
 		return frameChange{same: true}, true
 	}
-	m, ok := prismplacement.AxisMapOf(into, from)
-	return frameChange{AxisMap: m}, ok
+	if m, ok := prismplacement.AxisMapOf(into, from); ok {
+		return frameChange{AxisMap: m}, true
+	}
+	m, ok := prismplacement.TurnedMapOf(into, from)
+	if !ok {
+		return frameChange{}, false
+	}
+	return frameChange{At: m.At, Flip: m.Flip, stretch: m.Stretch, defect: m.Defect}, true
 }
 
 // movedInto is placedInto from frame from under own to frame ref under xform. A placement
@@ -68,6 +80,9 @@ func exactFloatSum(at *big.Rat, terms ...float64) (float64, bool) {
 func (c frameChange) point(p momentinput.Point2) (momentinput.Point2, bool) {
 	if c.same {
 		return p, true
+	}
+	if c.stretch != nil && p != (momentinput.Point2{}) {
+		return p, false
 	}
 	u, okU := exactFloatSum(c.At[0], c.U.X*p.U, c.V.X*p.V)
 	v, okV := exactFloatSum(c.At[1], c.U.Y*p.U, c.V.Y*p.V)
@@ -102,6 +117,9 @@ func (c frameChange) loop(budget *proofbound.WorkBudget, in momentinput.LoopReco
 			at = len(in.Segments) - 1 - i
 		}
 		var a, b, m bool
+		if _, circle := segment.(momentinput.CircleSeg); !circle && c.stretch != nil {
+			return out, false, nil
+		}
 		switch s := segment.(type) {
 		case momentinput.CircleSeg:
 			s.Center, m = c.point(s.Center)
@@ -132,6 +150,29 @@ func (c frameChange) loop(budget *proofbound.WorkBudget, in momentinput.LoopReco
 		}
 	}
 	return out, true, nil
+}
+
+// radiusCharge is how far the circles of region may lie from the ones the map's placement denotes
+// (prismplacement.TurnedMap.Defect), rounded up.
+func (c frameChange) radiusCharge(region momentinput.Profile) float64 {
+	if c.defect == nil || c.defect.Sign() == 0 {
+		return 0
+	}
+	charge := 0.0
+	for _, loop := range append([]momentinput.LoopRecord{region.Outer}, region.Holes...) {
+		for _, segment := range loop.Segments {
+			circle, ok := segment.(momentinput.CircleSeg)
+			if !ok {
+				continue
+			}
+			radius := proof.FloatRat(circle.Radius.Base())
+			if radius == nil {
+				return math.Inf(1)
+			}
+			charge = max(charge, proofbound.RatFloatUp(radius.Mul(radius, c.defect)))
+		}
+	}
+	return charge
 }
 
 // sameRadius reports whether p and q stand exactly as far from center.
@@ -175,6 +216,22 @@ func (c frameChange) slab(budget *proofbound.WorkBudget, in stackedrecord.Slab) 
 		region.Holes = append(region.Holes, moved)
 	}
 	in.Regions = []momentinput.Profile{region}
+	if c.stretch != nil {
+		if !plainLevel(in.Z0, in.Z0Delta, in.Z0Denoted) || !plainLevel(in.Z1, in.Z1Delta, in.Z1Denoted) {
+			return in, false, nil
+		}
+		low, high := c.level(in.Z0), c.level(in.Z1)
+		if c.Flip {
+			low, high = high, low
+		}
+		if low == nil || high == nil {
+			return in, false, nil
+		}
+		var okLow, okHigh bool
+		in.Z0, in.Z0Delta, in.Z0Denoted, okLow = roundedLevel(low)
+		in.Z1, in.Z1Delta, in.Z1Denoted, okHigh = roundedLevel(high)
+		return in, okLow && okHigh, nil
+	}
 	// A moved level's record is stated for the leaf's own placement.
 	in.Z0Denoted, in.Z1Denoted = in.Z0Denoted.Unshared(), in.Z1Denoted.Unshared()
 	if c.At[2].Sign() == 0 && !c.Flip {
@@ -194,11 +251,34 @@ func (c frameChange) slab(budget *proofbound.WorkBudget, in stackedrecord.Slab) 
 	return in, okLow && okHigh, nil
 }
 
+// level is the exact image of a level of a turned map.
+func (c frameChange) level(z float64) *big.Rat {
+	r := proof.FloatRat(z)
+	if r == nil {
+		return nil
+	}
+	r.Mul(r, c.stretch)
+	if c.Flip {
+		r.Neg(r)
+	}
+	return r.Add(r, c.At[2])
+}
+
+// roundedLevel holds an exact level as its nearest float, with that rounding charged and the level denoted.
+func roundedLevel(exact *big.Rat) (float64, float64, prismplacement.LevelDenotation, bool) {
+	held, _ := exact.Float64()
+	if math.IsInf(held, 0) {
+		return 0, 0, prismplacement.LevelDenotation{}, false
+	}
+	delta := proof.RationalFloatError(exact, held)
+	return held, delta, prismplacement.DenoteLevel(exact, held, delta), true
+}
+
 // through is slab for a tool that a cut takes out of a target between the levels low and high, where the tool reaches past
 // both of them. The cut reads nothing of the tool's own levels then, so they need no exact image: the slab takes whole
 // numbers past the target's levels instead.
 func (c frameChange) through(budget *proofbound.WorkBudget, in stackedrecord.Slab, low, high float64) (stackedrecord.Slab, bool, error) {
-	if c.same || !plainLevel(in.Z0, in.Z0Delta, in.Z0Denoted) || !plainLevel(in.Z1, in.Z1Delta, in.Z1Denoted) {
+	if c.same || c.stretch != nil || !plainLevel(in.Z0, in.Z0Delta, in.Z0Denoted) || !plainLevel(in.Z1, in.Z1Delta, in.Z1Denoted) {
 		return in, false, nil
 	}
 	from, to := in.Z0, in.Z1
@@ -223,6 +303,7 @@ type frameChanges struct {
 	ref   r3.Frame
 	xform r3.Transform
 	own   r3.Transform
+	pass  *TurnedPass
 	known map[r3.Frame]statedChange
 }
 
@@ -244,6 +325,7 @@ func (c *frameChanges) from(budget *proofbound.WorkBudget, own r3.Frame) (stated
 	}
 	var out statedChange
 	out.frameChange, out.ok = movedInto(c.ref, own, c.xform, c.own)
+	out.ok = out.ok && c.pass.admits(out.frameChange)
 	if c.known == nil {
 		c.known = map[r3.Frame]statedChange{}
 	}

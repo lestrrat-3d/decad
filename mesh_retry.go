@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/boolchain"
+	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/brepbandmesh"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/cavityrecord"
@@ -303,15 +304,27 @@ func askMitre(ctx context.Context, b *Body, result *topo.Body) error {
 // finerSpare reports that b has a recipe whose mesh the mesh route of a later Boolean reads ahead of the record.
 func (b *Body) finerSpare() bool { return b.cut == nil && b.spare != nil && b.spare.finer }
 
-// storedMeshes gives the mesh route of a Boolean of a and b, which no exact route took, the mesh of each with finerSpare.
+// storedMesh reports that the mesh route of a later Boolean reads a kept mesh of b ahead of its record. It reads that of a
+// turned body because the record is meshed coarser, and the result would state a wider box.
+func (b *Body) storedMesh() bool { return b.finerSpare() || b.turned() }
+
+// storedMeshes gives the mesh route of a Boolean of a and b, which no exact route took, the mesh of each with storedMesh.
 func storedMeshes(a, b *Body) func(context.Context, *topo.Body, *topo.Body) (*topo.Body, *topo.Body, bool, error) {
 	return func(ctx context.Context, na, nb *topo.Body) (*topo.Body, *topo.Body, bool, error) {
 		nodes, changed := [2]*topo.Body{na, nb}, false
 		for i, o := range [2]*Body{a, b} {
-			if !o.finerSpare() {
+			if !o.storedMesh() {
 				continue
 			}
-			mesh, err := o.shapeOf(ctx, o.spare)
+			var mesh *Body
+			var err error
+			if o.turned() {
+				if mesh, err = o.turnedMesh(ctx); err != nil && ctx.Err() == nil {
+					continue // it has no mesh, and its record is meshed in its own placement
+				}
+			} else {
+				mesh, err = o.shapeOf(ctx, o.spare)
+			}
 			if err != nil {
 				return nil, nil, false, err
 			}
@@ -376,10 +389,17 @@ func (b *Body) meshOf(n *topo.Body) *Body {
 func (b *Body) isMesh(n *topo.Body) bool { return b.meshOf(n) != nil }
 
 // public is the body that b, the private handle of its mesh, stands for, and b itself for any other handle. The handle of a
-// thread's cut stays itself, because Verify hands it out (Recheck.Cut) and it is no body of the document.
+// thread's cut stays itself, because Verify hands it out (Recheck.Cut) and it is no body of the document. A mesh of such a
+// cut stands for the body the cut is of (Body.turnedMesh).
 func (b *Body) public() *Body {
-	if b != nil && b.cutOf != nil && b.cutOf.isBuiltMesh(b) {
-		return b.cutOf
+	if b == nil {
+		return nil
+	}
+	for of, mesh := b.cutOf, false; of != nil; of = b.cutOf {
+		if !of.isBuiltMesh(b) && (!mesh || of.builtCut() != b) {
+			break
+		}
+		b, mesh = of, true
 	}
 	return b
 }
@@ -390,18 +410,24 @@ func publicOperands(ctx context.Context, inputs []OperationInput, consumed []*Bo
 	if !onMeshes(ctx) {
 		return
 	}
-	for i := range inputs {
-		inputs[i].Body = inputs[i].Body.public()
-	}
-	for i, b := range consumed {
-		consumed[i] = b.public()
-	}
+	namePublic(inputs, consumed)
 	r, _ := ctx.Value(facesRunKey{}).(*facesRun)
 	for _, b := range produced {
 		b.fromMeshes = true
 		if r != nil && r.read {
 			b.facesRun = r
 		}
+	}
+}
+
+// namePublic puts the public bodies in inputs and consumed in place of the handles of their meshes. Outside a run on meshes
+// a commit calls it once the result has inherited the checks of the mesh an operation read (Body.turnedMesh).
+func namePublic(inputs []OperationInput, consumed []*Body) {
+	for i := range inputs {
+		inputs[i].Body = inputs[i].Body.public()
+	}
+	for i, b := range consumed {
+		consumed[i] = b.public()
 	}
 }
 
@@ -419,10 +445,13 @@ func operandHandle(n *topo.Body) *Body {
 // chain of steps that made x and y.
 func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Body, ref producerID, cfg booleanConfig) {
 	cfg.ordinary = true
-	b.spare = &cutShape{values: ctx, build: func(ctx context.Context) (*Body, error) {
+	b.spare = &cutShape{values: ctx, turned: x.turned() || y.turned(), build: func(ctx context.Context) (*Body, error) {
 		ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), x.n.Doc)
 		defer release()
 		shapes := [2]*Body{x, y}
+		if b.turned() {
+			return b.buildUnturned(ctx, op, shapes)
+		}
 		for i, s := range shapes {
 			if s.cut != nil && s.cut.strict { // the tool of several flats
 				o, err := s.operandIn(ctx)
@@ -463,6 +492,32 @@ func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Bo
 		topo.InheritHeldChecks(ctx, ownNode(out), []*topo.Body{bodyNode(shapes[0]), bodyNode(shapes[1])})
 		return out, nil
 	}}
+}
+
+// buildUnturned is the recipe of a turned body: what op gives on the meshes of its turned operands where no route reads a
+// turned tool. It takes every step of a public Boolean, so the result states the bounds the pair has without the record.
+func (b *Body) buildUnturned(ctx context.Context, op meshbool.OperationKind, shapes [2]*Body) (*Body, error) {
+	var missed [2]*topo.Body
+	if b.spare.missed {
+		missed = [2]*topo.Body{bodyNode(shapes[0]), bodyNode(shapes[1])}
+	}
+	ctx = booleandispatch.WithTurnedHeld(ctx, missed)
+	for i, s := range shapes {
+		o, err := s.turnedMesh(ctx)
+		if err != nil {
+			return nil, err
+		}
+		shapes[i] = o
+	}
+	if err := readOperands(ctx, &shapes[0], &shapes[1]); err != nil {
+		return nil, err
+	}
+	build, err := buildBoolean(ctx, documentHandle(b.n.Doc), op, shapes[0], shapes[1], booleanConfig{})
+	if err != nil {
+		return nil, err
+	}
+	topo.InheritHeldChecks(ctx, ownNode(build.body), []*topo.Body{bodyNode(shapes[0]), bodyNode(shapes[1])})
+	return build.body, nil
 }
 
 // clippedDraft reports that b's record is a draft clipped by a half-space.
@@ -519,10 +574,11 @@ func (b *Body) keepChainMesh(ctx context.Context, d *Document, ref producerID, o
 	}}
 }
 
-// keepMeshImage gives out, the image of b that place built, the recipe of the image of b's mesh.
+// keepMeshImage gives out, the image of b that place built, the recipe of the image of b's mesh. A faceted image charges
+// its own placement, so it is not turned (Body.turned).
 func (b *Body) keepMeshImage(ctx context.Context, out *Body, ref producerID, place func(context.Context, *Body) (*Body, error)) {
 	out.spare = &cutShape{values: ctx, finer: b.finerSpare(), booleans: b.spare.booleans, blendOnMesh: b.spare.blendOnMesh,
-		blendFirst: b.spare.blendFirst, notches: b.notches(), build: func(ctx context.Context) (*Body, error) {
+		blendFirst: b.spare.blendFirst, turned: b.spare.turned && !isFaceted(out), notches: b.notches(), build: func(ctx context.Context) (*Body, error) {
 			ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), b.n.Doc)
 			defer release()
 			o, err := b.shapeOf(ctx, b.spare)

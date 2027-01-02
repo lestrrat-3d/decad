@@ -383,6 +383,14 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 		return nil, fmt.Errorf(`%w: a boolean needs two distinct bodies`, ErrDegenerate)
 	}
 	var flats *steppedFlats
+	if op != meshbool.OpCut {
+		// A record of a Union or an Intersect would cost its own build and, once placed, the mesh's too (Body.turned).
+		pair := []*Body{a, b}
+		if err := readTurned(ctx, pair); err != nil {
+			return nil, err
+		}
+		a, b = pair[0], pair[1]
+	}
 	if cfg == (booleanConfig{}) {
 		ctx, flats = withSteppedFlats(ctx)
 		if out, ok, err := directBars(ctx, d, op, a, b); ok || err != nil {
@@ -412,6 +420,9 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 	}
 	if err != nil {
 		return nil, err
+	}
+	if body := build.body; (a.turned() || b.turned()) && !body.turned() && !isFaceted(body) {
+		body.keepMesh(ctx, op, a, b, body.n.Origin.Producer, cfg) // a route of its own built a record that has no mesh yet
 	}
 	return commitBoolean(d, op, a, b, build)
 }
@@ -743,13 +754,14 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	var ceiling, partial, finer bool
 	hooks := booleanHooks(cfg)
 	hooks.ConfirmEmpty, hooks.NoMesh = confirmEmpty(d), noMesh
-	var mitre, blendOnMesh, blendFirst bool
+	var mitre, blendOnMesh, blendFirst, turned bool
+	hooks.Turned = &turned
 	hooks.Partial, hooks.FinerMesh, hooks.MitreOnMesh, hooks.BlendOnMesh = &partial, &finer, &mitre, &blendOnMesh
 	hooks.BlendFirst = &blendFirst
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}
 	hooks.Inset = !cfg.matchingFaces && (d.defersBoolean(ctx) || d.stagesPipe(ctx, op, a, b))
 	ofStored := false
-	if !cfg.ordinary && !onMeshes(ctx) && (a.finerSpare() || b.finerSpare()) {
+	if !cfg.ordinary && !onMeshes(ctx) && (a.storedMesh() || b.storedMesh()) {
 		hooks.StoredMeshes, hooks.OfStored = storedMeshes(a, b), &ofStored
 	}
 	result, err := bodyResult(booleandispatch.Body(ctx, op, envOf(documentNode(d), ref), bodyNode(a), bodyNode(b), hooks))
@@ -761,8 +773,10 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 			result.fromMeshes = true // it is the ordinary result already
 		} else if result.sewnRecord() {
 			result.keepBoolean(ctx, op, a, b, ref, cfg)
-		} else if !cfg.ordinary && !cfg.boredRecord && (partial || a.spare != nil || b.spare != nil) {
+		} else if !cfg.ordinary && (turned || a.turned() || b.turned() || !cfg.boredRecord && (partial || a.spare != nil || b.spare != nil)) {
 			result.keepMesh(ctx, op, a, b, ref, cfg)
+			result.spare.missed = turned && !partial && !finer && !mitre && !blendOnMesh && !blendFirst && !result.spare.turned
+			result.spare.turned = result.spare.turned || turned
 			result.spare.finer = finer || a.finerSpare() || b.finerSpare()
 			result.spare.blendOnMesh = blendOnMesh
 			result.spare.blendFirst = blendFirst || a.blendFirst() || b.blendFirst()
@@ -988,7 +1002,28 @@ func blendTurned(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery,
 		return nil, err
 	}
 	out := bodyHandle(n)
-	out.cut = &cutShape{values: evalCtx, room: math.Inf(1),
+	onShape := func(ctx context.Context, o *Body) (*Body, error) {
+		at, ok := pickAt(q, edges, refs, ownNode(o))
+		if !ok {
+			return nil, ErrUnsupported
+		}
+		r, err := blend(ctx, o, at, true)
+		if err != nil {
+			return nil, err
+		}
+		// Later operations have the identities after the first by now, and a shift makes another solid.
+		// Neither may other edges, which make another solid than the record.
+		if r.Span > 1 || r.Body.Origin != n.Origin || !boolchain.WarningsMoveNoGeometry(r.Body) ||
+			len(r.edges) != len(next.edges) || !sameSelection(bodyHandle(base), o, next, r) {
+			return nil, ErrUnsupported
+		}
+		if err := boolupstream.AttachBlended(ctx, r.Body, ownNode(o)); err != nil {
+			return nil, err
+		}
+		topo.InheritHeldChecks(ctx, r.Body, []*topo.Body{ownNode(o)})
+		return bodyHandle(r.Body), nil
+	}
+	out.cut = &cutShape{values: evalCtx, room: math.Inf(1), turned: b.turned(),
 		build: func(ctx context.Context) (*Body, error) {
 			ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), b.n.Doc)
 			defer release()
@@ -996,25 +1031,14 @@ func blendTurned(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery,
 			if err != nil {
 				return nil, err
 			}
-			at, ok := pickAt(q, edges, refs, ownNode(o))
-			if o == b || !ok {
+			if o == b {
 				return nil, ErrUnsupported
 			}
-			r, err := blend(ctx, o, at, true)
-			if err != nil {
-				return nil, err
+			r, err := onShape(ctx, o)
+			if err == nil && o.spare != nil && o.turned() && !isFaceted(r) {
+				o.keepMeshImage(ctx, r, ref, onShape) // r is a record of a turned cut too
 			}
-			// Later operations have the identities after the first by now, and a shift makes another solid.
-			// Neither may other edges, which make another solid than the record.
-			if r.Span > 1 || r.Body.Origin != n.Origin || !boolchain.WarningsMoveNoGeometry(r.Body) ||
-				len(r.edges) != len(next.edges) || !sameSelection(bodyHandle(base), o, next, r) {
-				return nil, ErrUnsupported
-			}
-			if err := boolupstream.AttachBlended(ctx, r.Body, ownNode(o)); err != nil {
-				return nil, err
-			}
-			topo.InheritHeldChecks(ctx, r.Body, []*topo.Body{ownNode(o)})
-			return bodyHandle(r.Body), nil
+			return r, err
 		},
 		floor: func(context.Context) (float64, error) { return 0, nil }}
 	return commitModifyResult(ctx, kind, b, out)
@@ -1024,7 +1048,7 @@ func blendTurned(ctx context.Context, kind OperationKind, b *Body, q *EdgeQuery,
 // (agent-docs/coplanar-contact-design.md §29.6). Every other operation reads that one, so it does all it did without the
 // record.
 func (b *Body) keepBoolean(ctx context.Context, op meshbool.OperationKind, x, y *Body, ref producerID, cfg booleanConfig) {
-	b.cut = &cutShape{values: ctx, room: math.Inf(1),
+	b.cut = &cutShape{values: ctx, room: math.Inf(1), turned: x.turned() || y.turned(),
 		build: func(ctx context.Context) (*Body, error) {
 			// A build under private identities takes no such record.
 			ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), x.n.Doc)

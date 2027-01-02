@@ -23,11 +23,14 @@ import (
 // the routes a tool drawn in that frame takes. A result with a displaced section
 // misses, as does every refusal: the mesh path builds those pairs.
 func OwnPlaneCut(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
-	tool, ok, err := ownPlaneTool(ctx, a, b, true)
+	tool, radius, ok, err := ownPlaneTool(ctx, a, b, true)
 	if err != nil || !ok {
 		return nil, false, err
 	}
 	out, ok, err := cutInFrame(ctx, a, tool)
+	if ok && err == nil {
+		out, ok, err = chargeRadius(proofbound.NewWorkBudget(ctx), out, radius)
+	}
 	if errors.Is(err, decaderr.ErrUnsupported) {
 		return nil, false, ctx.Err()
 	}
@@ -42,11 +45,14 @@ func OwnPlaneCut(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, er
 // displacement, as it does for two prisms drawn in one frame. Every refusal misses:
 // the mesh path builds those pairs.
 func OwnPlaneUnion(ctx context.Context, a, b topo.Payload) (topo.Payload, bool, error) {
-	tool, ok, err := statedTool(ctx, a, b, false, false, true)
+	tool, radius, ok, err := statedTool(ctx, a, b, false, false, true)
 	if err != nil || !ok {
 		return nil, false, err
 	}
 	out, ok, err := unionInFrame(ctx, a, tool)
+	if ok && err == nil {
+		out, ok, err = chargeRadius(proofbound.NewWorkBudget(ctx), out, radius)
+	}
 	if prismcells.TrialDeclined(err) {
 		return nil, false, ctx.Err()
 	}
@@ -66,7 +72,7 @@ func OwnPlaneIntersect(ctx context.Context, a, b topo.Payload) (topo.Payload, bo
 	if holed, ok := b.(prismrecord.Payload); ok && len(holed.Profile.Holes) != 0 {
 		a, b = b, a
 	}
-	tool, ok, err := ownPlaneTool(ctx, a, b, false)
+	tool, radius, ok, err := ownPlaneTool(ctx, a, b, false)
 	if err != nil || !ok {
 		return nil, false, err
 	}
@@ -74,7 +80,10 @@ func OwnPlaneIntersect(ctx context.Context, a, b topo.Payload) (topo.Payload, bo
 	if prismcells.TrialDeclined(err) {
 		return nil, false, ctx.Err()
 	}
-	return out, ok && err == nil && out.SectionDelta == 0, err
+	if !ok || err != nil || out.SectionDelta != 0 {
+		return nil, false, err
+	}
+	return chargeRadius(proofbound.NewWorkBudget(ctx), out, radius)
 }
 
 // unrounded reports whether payload is a prism that no blend or other rewrite left
@@ -87,18 +96,18 @@ func unrounded(payload topo.Payload) bool {
 // PlacedTool states b, placed differently from a as a tool moved by Transform is, in a's frame and placement, whatever
 // axes the two share: the routes that want one placement then read it (agent-docs/prism-boolean-design.md §3.1 "Tool on
 // its own plane"). It misses where the two are placed alike, and wherever ownPlaneTool cannot state b exactly.
-func PlacedTool(ctx context.Context, a, b topo.Payload, cut bool) (prismrecord.Payload, bool, error) {
+func PlacedTool(ctx context.Context, a, b topo.Payload, cut bool) (prismrecord.Payload, float64, bool, error) {
 	if a == nil || b == nil || a.Transform() == b.Transform() {
-		return prismrecord.Payload{}, false, nil
+		return prismrecord.Payload{}, 0, false, nil
 	}
 	return statedTool(ctx, a, b, cut, true, false)
 }
 
 // ToolInFrame states b in a's frame, whether b is drawn on its own plane or moved there (agent-docs/prism-boolean-design.md
 // Part G §3 "Counterbore of a banded body"). It misses wherever ownPlaneTool cannot state b exactly.
-func ToolInFrame(ctx context.Context, a, b topo.Payload) (prismrecord.Payload, bool, error) {
+func ToolInFrame(ctx context.Context, a, b topo.Payload) (prismrecord.Payload, float64, bool, error) {
 	if a == nil || b == nil {
-		return prismrecord.Payload{}, false, nil
+		return prismrecord.Payload{}, 0, false, nil
 	}
 	return statedTool(ctx, a, b, true, true, false)
 }
@@ -108,70 +117,70 @@ func ToolInFrame(ctx context.Context, a, b topo.Payload) (prismrecord.Payload, b
 // has an exact image there, and unless the routes before it could not read b. The two may be placed differently, as a tool
 // moved by Transform is. cut says that b is taken out of a, and a tool that reaches past both ends of a then needs no exact
 // image of its own levels.
-func ownPlaneTool(ctx context.Context, a, b topo.Payload, cut bool) (prismrecord.Payload, bool, error) {
+func ownPlaneTool(ctx context.Context, a, b topo.Payload, cut bool) (prismrecord.Payload, float64, bool, error) {
 	return statedTool(ctx, a, b, cut, false, false)
 }
 
 // statedTool is ownPlaneTool. With shared it also states a tool that shares the target's axes, and with holed a tool
 // whose profile has holes, which only a Union reads.
-func statedTool(ctx context.Context, a, b topo.Payload, cut, shared, holed bool) (prismrecord.Payload, bool, error) {
+func statedTool(ctx context.Context, a, b topo.Payload, cut, shared, holed bool) (prismrecord.Payload, float64, bool, error) {
 	tool, ok := b.(prismrecord.Payload)
 	if !ok || tool.SurfaceResult || prismrecord.HasInset(tool) || tool.SectionDelta != 0 ||
 		!holed && len(tool.Profile.Holes) != 0 {
-		return prismrecord.Payload{}, false, nil
+		return prismrecord.Payload{}, 0, false, nil
 	}
 	var frame r3.Frame
 	var low, high float64 // a's ends
 	switch target := a.(type) {
 	case breprecord.Payload:
 		if !shared || len(target.Faces) == 0 || target.SectionDelta() != 0 {
-			return prismrecord.Payload{}, false, nil
+			return prismrecord.Payload{}, 0, false, nil
 		}
 		// A BRep has no sweep of its own, so the frame takes the tool's, and no pair of ends, so the tool keeps its
 		// own levels.
 		var turned bool
 		into := prismplacement.Operand{Frame: target.Faces[0].Frame, Xform: a.Transform()}
-		if frame, turned = sweepFrame(into, tool.PlacementOperand()); !turned {
-			return prismrecord.Payload{}, false, nil
+		if frame, turned = sweepFrame(into, tool.PlacementOperand(), turnedPassOf(ctx)); !turned {
+			return prismrecord.Payload{}, 0, false, nil
 		}
 		cut = false
 	case prismrecord.Payload:
 		if target.SectionDelta != 0 {
-			return prismrecord.Payload{}, false, nil
+			return prismrecord.Payload{}, 0, false, nil
 		}
 		frame, cut = target.Frame, cut && plainLevel(target.Z0, target.Z0Delta, target.Z0Denoted) &&
 			plainLevel(target.Z1, target.Z1Delta, target.Z1Denoted)
 		low, high = target.Z0, target.Z1
 	case stackedrecord.Payload:
 		if target.SectionDelta != 0 {
-			return prismrecord.Payload{}, false, nil
+			return prismrecord.Payload{}, 0, false, nil
 		}
 		frame, cut = target.Frame, false
 	default:
-		return prismrecord.Payload{}, false, nil
+		return prismrecord.Payload{}, 0, false, nil
 	}
 	budget := proofbound.NewWorkBudget(ctx)
 	if err := budget.Err(); err != nil {
-		return prismrecord.Payload{}, false, err
+		return prismrecord.Payload{}, 0, false, err
 	}
 	for _, loop := range append([]momentinput.LoopRecord{tool.Profile.Outer}, tool.Profile.Holes...) {
 		for _, segment := range loop.Segments {
 			if err := budget.Step(); err != nil {
-				return prismrecord.Payload{}, false, err
+				return prismrecord.Payload{}, 0, false, err
 			}
 			if !wholeAnalytic(segment) {
-				return prismrecord.Payload{}, false, nil
+				return prismrecord.Payload{}, 0, false, nil
 			}
 		}
 	}
 	into := prismplacement.Operand{Frame: frame, Xform: a.Transform()}
 	if !shared && prismplacement.SharedAxisOf(into, tool.PlacementOperand()).OK {
 		// The routes before this one read a tool that shares the target's axes.
-		return prismrecord.Payload{}, false, nil
+		return prismrecord.Payload{}, 0, false, nil
 	}
 	change, stated := placedInto(into, tool.PlacementOperand())
-	if !stated {
-		return prismrecord.Payload{}, false, nil
+	if !stated || !turnedPassOf(ctx).admits(change) {
+		return prismrecord.Payload{}, 0, false, nil
 	}
 	own := stackedrecord.Slab{Regions: []momentinput.Profile{tool.Profile},
 		Z0: tool.Z0, Z1: tool.Z1, Z0Delta: tool.Z0Delta, Z1Delta: tool.Z1Delta,
@@ -181,17 +190,37 @@ func statedTool(ctx context.Context, a, b topo.Payload, cut, shared, holed bool)
 		slab, stated, err = change.through(budget, own, low, high)
 	}
 	if err != nil || !stated {
-		return prismrecord.Payload{}, false, err
+		return prismrecord.Payload{}, 0, false, err
+	}
+	radius := change.radiusCharge(slab.Regions[0])
+	if radius != 0 {
+		// The routes decide on the recorded circles, so each must be proven clear of the target's outlines first. A
+		// BRep's faces are recorded in frames of their own, and no such proof reads them.
+		var outlines []momentinput.LoopRecord
+		switch target := a.(type) {
+		case prismrecord.Payload:
+			outlines = loopsOf(target.Profile)
+		case stackedrecord.Payload:
+			for _, s := range target.Slabs {
+				outlines = append(outlines, loopsOf(s.Regions...)...)
+			}
+		default:
+			return prismrecord.Payload{}, 0, false, nil
+		}
+		apart, err := circlesClearOf(budget, slab.Regions[0], outlines, proofbound.AbsSumUpper(radius, radius))
+		if err != nil || !apart {
+			return prismrecord.Payload{}, 0, false, err
+		}
 	}
 	return prismrecord.Payload{Frame: frame, Xform: into.Xform, Profile: slab.Regions[0],
 		Z0: slab.Z0, Z1: slab.Z1, Z0Delta: slab.Z0Delta, Z1Delta: slab.Z1Delta,
-		Z0Denoted: slab.Z0Denoted, Z1Denoted: slab.Z1Denoted}, true, nil
+		Z0Denoted: slab.Z0Denoted, Z1Denoted: slab.Z1Denoted}, radius, true, nil
 }
 
 // sweepFrame is into's frame, or the frame at its origin with its axes taken in turn, whose sweep is the one of tool.
 // The tool's axes are a signed permutation of that frame's exactly, so its record can be stated there. ok is false for a
 // tool turned by any other angle.
-func sweepFrame(into, tool prismplacement.Operand) (r3.Frame, bool) {
+func sweepFrame(into, tool prismplacement.Operand, pass *TurnedPass) (r3.Frame, bool) {
 	u, v, n := into.Frame.U(), into.Frame.V(), into.Frame.N()
 	for i, axes := range [3][2]r3.Vec{{u, v}, {v, n}, {n, u}} {
 		frame := into.Frame
@@ -202,7 +231,7 @@ func sweepFrame(into, tool prismplacement.Operand) (r3.Frame, bool) {
 				continue
 			}
 		}
-		if _, ok := placedInto(prismplacement.Operand{Frame: frame, Xform: into.Xform}, tool); ok {
+		if c, ok := placedInto(prismplacement.Operand{Frame: frame, Xform: into.Xform}, tool); ok && pass.admits(c) {
 			return frame, true
 		}
 	}

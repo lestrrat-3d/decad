@@ -300,6 +300,61 @@ path, after the exact routes of `Analytic` and `BodyScaled`; it keeps that path 
 as `insideRoundWalls` does, so the ordinary mesh stays beside the record for the operations that refuse it. The chamfer of a
 square pocket's rim is the one of the record: its band goes round the inside corners, as for a tool drawn in place.
 
+**A tool turned about its sweep.** A placement that turns a drill about its own axis leaves its plane axes off the
+target's, and its sweep axis parallel to the target's with a length that rounding can leave other than one (a 60° turn
+holds it as 0.9999999999999999). `prismplacement.TurnedMapOf` admits such a pair when, over exact rationals, both plane
+axes of the tool have no component along the target's sweep, and the tool's sweep axis has none across it. Only whole
+circles centred on the tool's own origin have an image: the center is the tool's origin in the target's axes, which must
+be a float exactly, and the radius is the recorded one, as a rigid map keeps it (§7). Each level is
+`At[2] ± stretch·z`, exact, held as the nearest float with that rounding charged to the level and the level denoted.
+An off-centre circle, another section, a tilted axis and a flipped remembered source keep the mesh path.
+
+The map is read only for a `Cut` that no route takes without it. `booleandispatch.Analytic` runs every route with turned
+maps held back (`prismboolean.WithoutTurned`), and runs them again with them only for a `Cut` whose attempt missed and
+passed one over. A pair that another route builds keeps that route's record, bounds and cost, and a `Union` or an
+`Intersect` states no turned map.
+
+The held plane axes of a turned tool are not exactly unit length and at right angles, so the hole they denote is not the
+recorded circle. With M the exact matrix that takes the tool's plane axes to the target's and D the sum of the absolute
+entries of `MᵀM - I` (`TurnedMap.Defect`), every point of the denoted circle lies within `r·D` of the recorded one,
+since each stretch factor s of M has `|s - 1| <= |s² - 1| <= D`. D is zero for an axis swap. The routes decide on the
+recorded circles (§7), so each charged circle must first be proven farther than the charges from every other outline,
+exactly between two circles and by boxes otherwise: nearer than that, two equal records may be two curves with a wall
+between them. A stated tool clears every loop of a prism or stacked target, a BRep target takes no charged tool, and a
+rebuild from remembered sources shares no section with a charged one and clears it from every other. A pair that fails
+misses. The largest `r·D` is then added to the result: to a prism's or a stack's `SectionDelta`, or to
+every face of a BRep. A remembered source keeps it (`SourcePrisms`), so a later build charges it again. A prism that had
+no displacement also takes a carrier record with `r·D` on each circle and zero elsewhere (Part K §3.2), which `Fillet`
+and `Chamfer` read; each circle must clear every other loop by more than `2·r·D`, decided exactly between two circles,
+or the route misses. A route that cannot carry the charge states no turned map.
+
+A turned map is read only for a target whose record frame and placement are each exactly orthonormal
+(`booleandispatch.PlacedExactly`): no record mesher charges a placement, so no new bound rests on one.
+
+The result, and each record a later operation or placement makes from it, is a *turned* body (`Body.turned`),
+which keeps the mesh Boolean's result of the pair beside its record. That mesh is built as a public Boolean builds it,
+with no turned map read (`booleandispatch.WithTurnedHeld`). A turned body stands under a placement as its record only
+where that placement is exactly orthonormal. Otherwise it is read as its mesh. A faceted result charges its own
+placement, so it is never turned.
+
+- `Transform`, `Mirrored`, `QuarterTurn`, `Arrange`, every copy and a path pattern ask `Body.posed` with the composed
+  placement. `ScaledAt` keeps the placement's axes, so it keeps the record and its mesh.
+- A linear or circular pattern places a body many times over, so it reads the mesh for every instance.
+- `VerifyMotion`, `VerifyLinkage`, `VerifyJointBox`, `ContactPair`, `ProvePairSeparated` and `SweepPair` take a pose per
+  query, so they read the mesh.
+- `Union`, `Intersect` and `Refine` read the mesh too: their record would cost its own build and, once placed, the
+  mesh's as well. A `Cut` by several tools goes one tool at a time, because its build in one step keeps no mesh.
+
+A later Cut that no exact route takes reads that mesh too (`Body.storedMesh`), so its box is no wider than without the
+record. Where the mesh Boolean refuses the pair, the mesh of the record itself is read (`Body.facetsInstead`). The record is
+placed exactly, so that mesh states a proven bound, and it charges each later placement. Where the record gives no mesh
+either, each of these calls is refused. An operation that takes the mesh names the public body in its history.
+
+Such a result meshes from its record at the requested chord, coarser than the mesh Boolean's own mesh of the pair,
+within the same request. The record's mesher refuses a chord so coarse that two walls could meet; where the body keeps
+the mesh Boolean's result, `Tessellate` clamps a tenth of the request to the diagonal of the body's box and takes
+the first of that chord and its tenths that the mesher answers, whose bound is within the request too.
+
 An arc drawn on a plane that faces the other way has no image where its two ends
 are not exactly as far from its centre: the image swaps the ends, and an arc's
 radius is its start's distance from the centre, so the swap would state another

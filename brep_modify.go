@@ -93,7 +93,8 @@ func commitBlend(ctx context.Context, kind OperationKind, b *Body, on blendPick,
 		return res.committed, err
 	}
 	if res.recipe != nil {
-		bodyHandle(res.Body).spare = &cutShape{values: ctx, build: res.recipe}
+		out := bodyHandle(res.Body)
+		out.spare = &cutShape{values: ctx, build: res.recipe, turned: b.turned() && !isFaceted(out)}
 	} else if out := bodyHandle(res.Body); b.spare != nil {
 		b.keepMeshImage(ctx, out, ref, func(ctx context.Context, mesh *Body) (*Body, error) {
 			r, err := blend(ctx, mesh, on, true)

@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
+	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -23,6 +24,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/threadpart"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/decad/internal/verifyrun"
+	"github.com/lestrrat-3d/r3"
 	"github.com/lestrrat-3d/units"
 )
 
@@ -58,6 +60,12 @@ type cutShape struct {
 	notches []provenance.Producer
 	// slanted says that the cut is sure to have a facet that squares to no axis, as a thread's flanks have.
 	slanted bool
+	// turned marks the second shape of a Cut that only a turned tool's exact route answers, and that of each Boolean,
+	// blend and placement made from one. Whatever puts the body under a pose reads this shape (Body.posed).
+	turned bool
+	// missed says, of a turned Cut's own pair, that every exact route misses it without the turned tool and asks nothing
+	// of its mesh. The mesh Boolean then looks for none again.
+	missed bool
 	// threads is what the own mesh was built from, or nil for an image. A further thread builds it anew with one more wall.
 	threads *threadpart.Request
 	// ballRim marks the second shape of a ball pocket's blended rim. The record's point reader meshes the ball, so
@@ -139,6 +147,9 @@ func (b *Body) operandIn(ctx context.Context) (*Body, error) {
 func (b *Body) shapeOf(ctx context.Context, s *cutShape) (*Body, error) {
 	out, err := s.cell.Get(ctx, func(ctx context.Context) (*Body, error) {
 		o, err := s.build(s.call(ctx))
+		if err != nil && s.turned && ctx.Err() == nil {
+			o, err = b.facetsInstead(s.call(ctx), err)
+		}
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, ctxErr
@@ -311,6 +322,79 @@ func (b *Body) finalRefusal(ctx context.Context, refusal error) error {
 	}
 }
 
+// turned reports that b is, or that operations read it as, the record of a Cut that only a turned tool's exact route
+// answers, or was made from one. No record mesher charges a placement, so no such record goes under a pose
+// (agent-docs/prism-boolean-design.md §3.1 "A tool turned about its sweep").
+func (b *Body) turned() bool {
+	_, s := b.turnedShape()
+	return s != nil
+}
+
+// turnedShape is the marked second shape of b or of its built cut, with the body that holds it, or nil.
+func (b *Body) turnedShape() (*Body, *cutShape) {
+	for ; b != nil; b = b.builtCut() {
+		for _, s := range []*cutShape{b.spare, b.cut} {
+			if s != nil && s.turned {
+				return b, s
+			}
+		}
+	}
+	return nil, nil
+}
+
+// facetsInstead is the mesh of the record of b, a turned body, where the mesh Boolean refuses with cause. The record is
+// placed exactly, so that mesh states a proven bound, and it charges each later placement. Where the record gives no mesh
+// either, or is not placed exactly, cause is returned.
+func (b *Body) facetsInstead(ctx context.Context, cause error) (*Body, error) {
+	if !booleandispatch.MovedExactly(ownNode(b).ReadPayload().Transform()) {
+		return nil, cause
+	}
+	o, err := b.ownFacets(ctx, b.n.Origin.Producer)
+	if err != nil {
+		return nil, cause
+	}
+	return o, nil
+}
+
+// turnedMesh is the mesh Boolean's result of a turned body, or its record's own mesh where that Boolean refuses
+// (facetsInstead), and b itself for any other body. A turned body with neither mesh is refused: its record is never
+// handed to a reader that poses it.
+func (b *Body) turnedMesh(ctx context.Context) (*Body, error) {
+	for holder, s := b.turnedShape(); s != nil; holder, s = b.turnedShape() {
+		o, err := holder.shapeOf(ctx, s)
+		if err != nil {
+			return nil, err
+		}
+		if o == holder {
+			return nil, fmt.Errorf(`%w: the cut by a turned tool has no mesh to read under a placement`, ErrUnsupported)
+		}
+		b = o
+	}
+	return b, nil
+}
+
+// posed is the shape of b that may stand under the placement at: b itself where b is not turned or at is exactly
+// orthonormal, and its mesh otherwise. Everything that places a body for good reads it. A reader that takes a pose per
+// query, or places a body many times, reads turnedMesh.
+func (b *Body) posed(ctx context.Context, at r3.Transform) (*Body, error) {
+	if !b.turned() || booleandispatch.MovedExactly(at) {
+		return b, nil
+	}
+	return b.turnedMesh(ctx)
+}
+
+// movingNode is the node of b that the motion engine places, once verifiedOperands has built it.
+func movingNode(b *Body) *topo.Body {
+	for holder, s := b.turnedShape(); s != nil; holder, s = b.turnedShape() {
+		o := s.cell.Load()
+		if o == nil || o == holder {
+			break
+		}
+		b = o
+	}
+	return bodyNode(b)
+}
+
 // image is b's image under one placement or scaling, which place builds from the shape it is given. area is the factor
 // the map multiplies areas by, and far the size of the fixed point's coordinates. The result keeps two shapes where b
 // does: the image of b's own mesh now, and the image of its cut when an operation first reads it. It takes the cut's
@@ -323,7 +407,7 @@ func (b *Body) image(ctx context.Context, d *Document, area, far float64, place 
 		}
 		ref := d.producerAt(ctx)
 		out, err := place(ctx, shape)
-		if err == nil && shape == b && b.spare != nil {
+		if err == nil && shape == b && b.spare != nil && (!b.turned() || !isFaceted(out)) {
 			b.keepMeshImage(ctx, out, ref, place)
 		}
 		return out, err
@@ -340,6 +424,9 @@ func (b *Body) image(ctx context.Context, d *Document, area, far float64, place 
 	o, err := b.operandIn(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if o != b && o.turned() {
+		return o.image(ctx, d, area, far, place) // its own mesh goes with it
 	}
 	return place(ctx, o)
 }
@@ -368,14 +455,19 @@ func (b *Body) ownImage(ctx context.Context, d *Document, area, far float64, pla
 	if !(room > 0) {
 		return nil, ctx.Err()
 	}
-	out.cut = &cutShape{values: ctx, room: room, slanted: b.cut.slanted,
+	out.cut = &cutShape{values: ctx, room: room, slanted: b.cut.slanted, turned: b.cut.turned,
 		build: func(ctx context.Context) (*Body, error) {
 			ctx = topo.WithProducer(ctx, next)
 			o, err := b.operandIn(ctx)
 			if err != nil {
 				return nil, err
 			}
-			placed, err := place(ctx, o)
+			var placed *Body
+			if o.turned() {
+				placed, err = o.image(ctx, d, area, far, place) // its own mesh goes with it
+			} else {
+				placed, err = place(ctx, o)
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -474,9 +566,17 @@ func verifiedOperands(ctx context.Context, live []*topo.Body) ([]*topo.Body, err
 	if err != nil {
 		return nil, err
 	}
-	// The motion engine reads no record of a cavity cut or of an exact run chamfer, so it takes the mesh of the pair.
+	// The motion engine reads no record of a cavity cut or of an exact run chamfer, so it takes the mesh of the pair. It
+	// places a body under each pose, so it takes the mesh of a turned one too.
 	for i, n := range live {
 		b := bodyHandle(n)
+		if b.turned() {
+			if _, err := b.turnedMesh(ctx); err != nil {
+				return nil, err
+			}
+			out[i] = movingNode(b)
+			continue
+		}
 		_, cavity := n.ReadPayload().(cavityrecord.Payload)
 		_, chamfer := n.ReadPayload().(runchamfer.Payload)
 		if !cavity && !chamfer || b.spare == nil {

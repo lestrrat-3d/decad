@@ -8,9 +8,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 	"slices"
-
-	"github.com/lestrrat-3d/units"
 
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/axialsection"
@@ -37,6 +36,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftmirror"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/lyingpair"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
@@ -62,6 +62,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/turnedoutline"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/units"
 )
 
 // Hooks are the root-owned parts of the dispatch.
@@ -98,6 +99,8 @@ type Hooks struct {
 	// give another result. FinerMesh, not nil with it, is set too unless the record is a drilled rounded plate: its own mesh
 	// at a later pair's chord is as fine as the one Ordinary gives, and costs less.
 	Partial, FinerMesh *bool
+	// Turned is set where a Cut is answered only by reading a tool turned about its sweep.
+	Turned *bool
 	// fused is set by the route that joins two bored prisms into one, whose walls take both operands' names.
 	fused *bool
 	// MitreOnMesh is set, unless it is nil, where the result is a plain side notch (sideNotchLast): a cap-loop chamfer of
@@ -161,6 +164,20 @@ func WithMeshOnly(ctx context.Context) context.Context {
 	return context.WithValue(ctx, meshOnlyKey{}, struct{}{})
 }
 
+type turnedHeldKey struct{}
+
+// WithTurnedHeld returns a context under which no Cut reads a tool turned about its sweep. missed is the target and tool
+// of a Cut that Analytic is known to miss without such a map, which it then answers at once, or two nil bodies.
+func WithTurnedHeld(ctx context.Context, missed [2]*topo.Body) context.Context {
+	return context.WithValue(ctx, turnedHeldKey{}, missed)
+}
+
+// turnedHeld reports that ctx holds turned maps back, and that the Cut of a by b is the one known to miss.
+func turnedHeld(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (held, missed bool) {
+	pair, held := ctx.Value(turnedHeldKey{}).([2]*topo.Body)
+	return held, held && op == meshbool.OpCut && pair[0] == a && pair[1] == b
+}
+
 // Analytic runs every route Body tries before the mesh pipeline, in Body's order.
 // ok=false with a nil error is a miss. A non-nil error is the route's refusal, already
 // mapped through hooks.AsBooleanError where Body maps it. It writes nothing to the
@@ -168,6 +185,60 @@ func WithMeshOnly(ctx context.Context) context.Context {
 // the operand roles boolupstream.Attach proves they lie inside
 // (agent-docs/prism-boolean-design.md §11).
 func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
+	hooks Hooks) (*topo.Body, bool, error) {
+	// A map that turns a tool about its sweep is read only for a Cut that no route takes without one
+	// (agent-docs/prism-boolean-design.md §3.1 "A tool turned about its sweep").
+	// It is read only for a target placed exactly: a record's mesher proves no bound for the image of one that is not.
+	// Ordinary never reads one: its result is the mesh that stands beside such a record.
+	held, missed := turnedHeld(ctx, op, a, b)
+	if missed {
+		return nil, false, ctx.Err()
+	}
+	plain, pass := prismboolean.WithoutTurned(ctx)
+	body, ok, err := analytic(plain, op, env, a, b, hooks)
+	if err != nil || ok || op != meshbool.OpCut || hooks.Ordinary || held || !pass.Declined() || !PlacedExactly(a) {
+		return body, ok, err
+	}
+	body, ok, err = analytic(prismboolean.WithTurned(ctx), op, env, a, b, hooks)
+	if ok && hooks.Turned != nil {
+		*hooks.Turned = true
+	}
+	return body, ok, err
+}
+
+// PlacedExactly reports whether n's record frame and its placement are each exactly orthonormal, so that its lengths,
+// areas and volumes are its image's, and stay so under any exact placement. It is false for a record of another kind.
+func PlacedExactly(n *topo.Body) bool {
+	var frame r3.Frame
+	var xform r3.Transform
+	switch p := n.Payload.(type) {
+	case prismrecord.Payload:
+		frame, xform = p.Frame, p.Xform
+	case breprecord.Payload:
+		frame, xform = p.Faces[0].Frame, p.Xform
+	case stackedrecord.Payload:
+		frame, xform = p.Frame, p.Xform
+	default:
+		return false
+	}
+	matrix, err := massmoment.PrismRotation(frame, r3.Identity())
+	return err == nil && isometry(matrix) && MovedExactly(xform)
+}
+
+// MovedExactly reports whether xform is exactly orthonormal, so that a record of an exactly placed target stays so
+// under it.
+func MovedExactly(xform r3.Transform) bool {
+	matrix, err := massmoment.PlacementRotation(xform)
+	return err == nil && isometry(matrix)
+}
+
+func isometry(matrix [3][3]*big.Rat) bool {
+	charge, err := massmoment.MapChargeOf(matrix)
+	return err == nil && charge == massmoment.MapCharge{}
+}
+
+// analytic is one attempt of Analytic.
+func analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
 	if MeshOnly(ctx) {
 		return nil, false, nil
@@ -1543,7 +1614,8 @@ func counterboreCut(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		return nil, false, nil
 	}
 	tool := b.Payload
-	if placed, ok, err := prismboolean.ToolInFrame(ctx, host, b.Payload); err != nil {
+	// host is a BRep, into whose frame no tool is stated with a radius charge.
+	if placed, _, ok, err := prismboolean.ToolInFrame(ctx, host, b.Payload); err != nil {
 		return nil, false, ctx.Err()
 	} else if ok {
 		tool = placed
@@ -1651,8 +1723,9 @@ func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.E
 
 func placedPrism(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body,
 	hooks Hooks) (*topo.Body, bool, error) {
-	tool, ok, err := prismboolean.PlacedTool(ctx, a.Payload, b.Payload, true)
-	if err != nil || !ok {
+	tool, radius, ok, err := prismboolean.PlacedTool(ctx, a.Payload, b.Payload, true)
+	// These routes build their own bodies, so none of them can charge a turned tool's radius.
+	if err != nil || !ok || radius != 0 {
 		return nil, false, ctx.Err()
 	}
 	trial := hooks
@@ -1682,7 +1755,7 @@ func placedEdgePockets(ctx context.Context, env topo.Env, a, b topo.Payload) (*t
 	if !ok {
 		return nil, false, ctx.Err()
 	}
-	placed, ok, err := prismboolean.PlacedTool(ctx, target, tool, true)
+	placed, _, ok, err := prismboolean.PlacedTool(ctx, target, tool, true) // a BRep target takes no radius charge
 	if err != nil || !ok {
 		return nil, false, ctx.Err()
 	}

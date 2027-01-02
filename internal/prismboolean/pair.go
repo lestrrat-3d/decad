@@ -380,12 +380,17 @@ func sideNotchCut(ctx context.Context, a, b topo.Payload, keepMesh bool) (brepre
 	// The build reads both operands in one frame, so a tool drawn on a plane of
 	// its own is stated in the target's, where that is exact
 	// (agent-docs/prism-boolean-design.md §3.1 "Tool on its own plane").
-	if stated, ok, err := ownPlaneTool(ctx, a, b, true); err != nil {
+	radius := 0.0
+	if stated, charge, ok, err := ownPlaneTool(ctx, a, b, true); err != nil {
 		return breprecord.Payload{}, false, err
 	} else if ok {
-		b = stated
+		b, radius = stated, charge
 	}
-	return blindBrepCut(ctx, a, b, momentinput.LineArcLoops, true, keepMesh)
+	record, ok, err := blindBrepCut(ctx, a, b, momentinput.LineArcLoops, true, keepMesh)
+	if err != nil || !ok {
+		return record, ok, err
+	}
+	return ChargeBrepRadius(ctx, record, radius)
 }
 
 // TangentNotch reports whether a prism target and a prism tool have outlines
