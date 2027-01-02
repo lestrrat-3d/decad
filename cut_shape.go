@@ -47,6 +47,8 @@ type cutShape struct {
 	room float64
 	// finer reports that the mesh route of a later Boolean reads this shape, because it is finer than the record's mesh.
 	finer bool
+	// meet reports that a later Intersect reads this shape, while a later Cut or Union meshes the record.
+	meet bool
 	// refusedChord is the bits of cutShape.unread.
 	refusedChord atomic.Uint64
 	// booleans reports that every later Boolean reads this shape.

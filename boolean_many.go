@@ -127,6 +127,7 @@ func unionManyBodies(ctx context.Context, d *Document, ref producerID, operands 
 		if partial {
 			body.keepChainMesh(ctx, d, ref, operands)
 			body.spare.finer = finer
+			body.spare.meet = slices.ContainsFunc(operands, (*Body).meetSpare)
 			body.spare.blendFirst = blendFirst || slices.ContainsFunc(operands, (*Body).blendFirst)
 			// Later Booleans and copies of a record of groups read that mesh, so they answer as they did before the
 			// groups joined exactly.

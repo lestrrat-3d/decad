@@ -304,16 +304,22 @@ func askMitre(ctx context.Context, b *Body, result *topo.Body) error {
 // finerSpare reports that b has a recipe whose mesh the mesh route of a later Boolean reads ahead of the record.
 func (b *Body) finerSpare() bool { return b.cut == nil && b.spare != nil && b.spare.finer }
 
-// storedMesh reports that the mesh route of a later Boolean reads a kept mesh of b ahead of its record. It reads that of a
-// turned body because the record is meshed coarser, and the result would state a wider box.
-func (b *Body) storedMesh() bool { return b.finerSpare() || b.turned() }
+// meetSpare reports that b has a recipe whose mesh only a later Intersect reads ahead of the record: it states a wider
+// bound from the record's coarser mesh, and a Cut or a Union does not (booleandispatch.Hooks.MeetOnMesh).
+func (b *Body) meetSpare() bool { return b.cut == nil && b.spare != nil && b.spare.meet }
 
-// storedMeshes gives the mesh route of a Boolean of a and b, which no exact route took, the mesh of each with storedMesh.
-func storedMeshes(a, b *Body) func(context.Context, *topo.Body, *topo.Body) (*topo.Body, *topo.Body, bool, error) {
+// storedMesh reports that the mesh route of a later op reads a kept mesh of b ahead of its record. It reads that of a
+// turned body because the record is meshed coarser, and the result would state a wider box.
+func (b *Body) storedMesh(op meshbool.OperationKind) bool {
+	return b.finerSpare() || b.turned() || op == meshbool.OpIntersect && b.meetSpare()
+}
+
+// storedMeshes gives the mesh route of op on a and b, which no exact route took, the mesh of each with storedMesh.
+func storedMeshes(op meshbool.OperationKind, a, b *Body) func(context.Context, *topo.Body, *topo.Body) (*topo.Body, *topo.Body, bool, error) {
 	return func(ctx context.Context, na, nb *topo.Body) (*topo.Body, *topo.Body, bool, error) {
 		nodes, changed := [2]*topo.Body{na, nb}, false
 		for i, o := range [2]*Body{a, b} {
-			if !o.storedMesh() {
+			if !o.storedMesh(op) {
 				continue
 			}
 			var mesh *Body
@@ -577,7 +583,7 @@ func (b *Body) keepChainMesh(ctx context.Context, d *Document, ref producerID, o
 // keepMeshImage gives out, the image of b that place built, the recipe of the image of b's mesh. A faceted image charges
 // its own placement, so it is not turned (Body.turned).
 func (b *Body) keepMeshImage(ctx context.Context, out *Body, ref producerID, place func(context.Context, *Body) (*Body, error)) {
-	out.spare = &cutShape{values: ctx, finer: b.finerSpare(), booleans: b.spare.booleans, blendOnMesh: b.spare.blendOnMesh,
+	out.spare = &cutShape{values: ctx, finer: b.finerSpare(), meet: b.meetSpare(), booleans: b.spare.booleans, blendOnMesh: b.spare.blendOnMesh,
 		blendFirst: b.spare.blendFirst, turned: b.spare.turned && !isFaceted(out), notches: b.notches(), build: func(ctx context.Context) (*Body, error) {
 			ctx, release := topo.WithRecipeIDs(topo.WithProducer(ctx, ref), b.n.Doc)
 			defer release()

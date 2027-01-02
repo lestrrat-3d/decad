@@ -58,7 +58,7 @@ func farther(a, b [2]*big.Rat, r *big.Rat) int {
 
 // side places the tool's section against the circle seg lies on, a segment of
 // face f's plane, which lies across the tool's sweep. Every test is exact and
-// strict. The section is inside when its outline is: a line by its two ends, a
+// strict, and leaves Margin between the two. The section is inside when its outline is: a line by its two ends, a
 // curve by its whole circle. It is outside when its box is, or, for one whole
 // circle, when the two circles are apart.
 func (t ToolRecord) side(f FaceRecord, seg sectionrecord.CurveSegment) (circleSide, error) {
@@ -66,14 +66,12 @@ func (t ToolRecord) side(f FaceRecord, seg sectionrecord.CurveSegment) (circleSi
 	if err != nil || !ok {
 		return circleMet, err
 	}
-	// Both planes hold the same two reference axes, each with its own sign.
-	var ref [3]*big.Rat
-	for i, at := range c.at {
-		ref[f.Axis[i]] = signed(at, f.Sign[i])
+	margin := proofarith.FloatRat(t.Margin)
+	c.lo, c.hi = new(big.Rat).Sub(c.lo, margin), new(big.Rat).Add(c.hi, margin)
+	if c.lo.Sign() <= 0 {
+		return circleMet, nil
 	}
-	for i := range c.at {
-		c.at[i] = signed(ref[t.Axis[i]], t.Sign[i])
-	}
+	c.at = restated(c.at, f.Axis, f.Sign, t.Axis, t.Sign)
 	inside := true
 	var section Box2
 	segments := t.Profile.Outer.Segments
@@ -121,6 +119,63 @@ func (t ToolRecord) side(f FaceRecord, seg sectionrecord.CurveSegment) (circleSi
 	return circleMet, nil
 }
 
+// restated states a point of one plane across a sweep in the axes of another. Both planes hold the same two reference
+// axes, each with its own sign.
+func restated(p [2]*big.Rat, axis [3]int, sign [3]float64, toAxis [3]int, toSign [3]float64) [2]*big.Rat {
+	var ref [3]*big.Rat
+	for i, at := range p {
+		ref[axis[i]] = signed(at, sign[i])
+	}
+	return [2]*big.Rat{signed(ref[toAxis[0]], toSign[0]), signed(ref[toAxis[1]], toSign[1])}
+}
+
+// missesArc reports whether the tool, one whole circle, is clear of the arc wall f follows although it may meet the rest
+// of the arc's circle. The tool's center must lie outside the angle the arc covers. The distance from a point to a point
+// of a circle grows with the angle between them, so the nearest point of the arc is then one of its ends, and both must
+// lie further off than the tool's radius and Margin. A recorded End may lie off the circle that Start states. The arc's
+// own end, and the step from it to End, then lie within gap of End.
+func (t ToolRecord) missesArc(f FaceRecord, arc sectionrecord.ArcSeg) (bool, error) {
+	if len(t.Profile.Outer.Segments) != 1 {
+		return false, nil
+	}
+	tool, ok, err := diskOf(t.Profile.Outer.Segments[0])
+	if err != nil || !ok {
+		return false, err
+	}
+	circle, ok, err := diskOf(arc)
+	if err != nil || !ok {
+		return false, err
+	}
+	rat := proofarith.FloatRat
+	from := func(p [2]*big.Rat) [2]*big.Rat {
+		return [2]*big.Rat{new(big.Rat).Sub(p[0], rat(arc.Center.U)), new(big.Rat).Sub(p[1], rat(arc.Center.V))}
+	}
+	product := func(a, b *big.Rat) *big.Rat { return new(big.Rat).Mul(a, b) }
+	cross := func(a, b [2]*big.Rat) int { return product(a[0], b[1]).Cmp(product(a[1], b[0])) }
+	dot := func(a, b [2]*big.Rat) *big.Rat { return new(big.Rat).Add(product(a[0], b[0]), product(a[1], b[1])) }
+
+	// The arc runs counter-clockwise from Start to End in the wall's own plane.
+	at := restated(tool.at, t.Axis, t.Sign, f.Axis, f.Sign)
+	ends := [2][2]*big.Rat{{rat(arc.Start.U), rat(arc.Start.V)}, {rat(arc.End.U), rat(arc.End.V)}}
+	start, end, p := from(ends[0]), from(ends[1]), from(at)
+	var within bool
+	switch cross(start, end) {
+	case 1:
+		within = cross(start, p) >= 0 && cross(p, end) >= 0
+	case -1:
+		within = cross(end, p) <= 0 || cross(p, start) <= 0
+	default:
+		within = dot(start, end).Sign() >= 0 || cross(start, p) >= 0
+	}
+	if within {
+		return false, nil
+	}
+	gap := new(big.Rat).Sub(dot(end, end), dot(start, start))
+	need := gap.Quo(gap.Abs(gap), circle.lo)
+	need.Add(need, tool.hi).Add(need, rat(t.Margin))
+	return farther(at, ends[0], need) > 0 && farther(at, ends[1], need) > 0, nil
+}
+
 func signed(x *big.Rat, sign float64) *big.Rat {
 	if sign < 0 {
 		return new(big.Rat).Neg(x)
@@ -130,7 +185,8 @@ func signed(x *big.Rat, sign float64) *big.Rat {
 
 // clearOf reports whether face f, which runs along or lies across the tool's
 // sweep, is at a positive distance from the tool's tube by a circle of its own: a
-// round wall with the section inside or outside its circle, a planar face with
+// round wall with the section inside or outside its circle, or off the arc it
+// follows (missesArc), a planar face with
 // the section inside a round hole of it, or outside a round outline. A face marked
 // Open is clear too: its plane holds the section inside a hole. False
 // proves nothing. It is always false without ByCircle.
@@ -146,7 +202,13 @@ func (t ToolRecord) clearOf(f FaceRecord) (bool, error) {
 			return false, nil
 		}
 		side, err := t.side(f, f.Wall)
-		return side != circleMet, err
+		if err != nil || side != circleMet {
+			return err == nil, err
+		}
+		if arc, ok := f.Wall.(sectionrecord.ArcSeg); ok {
+			return t.missesArc(f, arc)
+		}
+		return false, nil
 	}
 	for i, loop := range f.loops() {
 		side, err := t.loopSide(f, loop)

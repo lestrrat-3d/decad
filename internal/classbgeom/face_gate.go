@@ -43,6 +43,9 @@ type ToolRecord struct {
 	// ByCircle reads a round wall or a round loop along the sweep by its circle
 	// (clearOf), so a tool inside the wall of a round boss does not meet it.
 	ByCircle bool
+	// Margin is how far a recorded point of the target may lie from the one it
+	// denotes (Pair.margin). Every reading by circle keeps that much more room.
+	Margin float64
 }
 
 func (f FaceRecord) box() (Box3, error) {
@@ -212,8 +215,9 @@ func sharesSlantedPlane(budget *proofbound.WorkBudget, f FaceRecord, tool ToolRe
 // its circle (clearOf). quarter says that some pair is apart only by near, its
 // whole circle's box meeting the tool's. widen is a displacement every face and
 // the tool may carry beyond their records: both boxes of a pair grow by it on
-// every side before the comparison, and no wall is read by its circle. Class B's
-// own boolean passes zero.
+// every side before the comparison, and no wall is read by its circle unless
+// ToolRecord.Margin covers it. Class B's own boolean passes the target's own
+// displacement.
 func CurvedApart(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen float64) (quarter, ok bool, err error) {
 	grow := proofarith.FloatRat(widen)
 	var ys []Box3
@@ -249,7 +253,7 @@ func CurvedApart(ctx context.Context, faces []FaceRecord, tool ToolRecord, widen
 		if !meets(whole) {
 			continue
 		}
-		if widen == 0 {
+		if widen <= tool.Margin {
 			if apart, err := tool.clearOf(f); err != nil {
 				return false, false, err
 			} else if apart {

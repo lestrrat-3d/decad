@@ -99,6 +99,9 @@ type Hooks struct {
 	// give another result. FinerMesh, not nil with it, is set too unless the record is a drilled rounded plate: its own mesh
 	// at a later pair's chord is as fine as the one Ordinary gives, and costs less.
 	Partial, FinerMesh *bool
+	// MeetOnMesh is set, unless it is nil, where the result is a record that a later Cut or Union meshes itself while a
+	// later Intersect reads the mesh Ordinary gives.
+	MeetOnMesh *bool
 	// Turned is set where a Cut is answered only by reading a tool turned about its sweep.
 	Turned *bool
 	// fused is set by the route that joins two bored prisms into one, whose walls take both operands' names.
@@ -1153,6 +1156,14 @@ func insideRoundWalls(ctx context.Context, op meshbool.OperationKind, env topo.E
 	if hooks.Partial != nil {
 		*hooks.Partial, *hooks.FinerMesh = true, true
 	}
+	// A displaced body with blended loops is meshed once more by each later pair that reads the Ordinary mesh, which runs
+	// the cut again. Its record meshes as fine, so only an Intersect, which states a wider bound from it, reads that mesh.
+	if op == meshbool.OpCut && hooks.MeetOnMesh != nil && hasBands(payload) && displacedSection(payload) {
+		*hooks.MeetOnMesh = true
+		if hooks.Partial != nil {
+			*hooks.FinerMesh = false
+		}
+	}
 	if corner && hooks.BlendFirst != nil {
 		*hooks.BlendFirst = true
 	}
@@ -1699,7 +1710,10 @@ func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.E
 	} else if !cylinder && !drillOrBox(b.Payload) {
 		return nil, false, nil
 	}
-	body, ok, err := placedPrism(ctx, op, env, a, b, hooks)
+	meet := false
+	placing := hooks
+	placing.MeetOnMesh = &meet // set on hooks only where a route keeps its result
+	body, ok, err := placedPrism(ctx, op, env, a, b, placing)
 	if err == nil && !ok {
 		body, ok, err = placedEdgePockets(ctx, env, a.Payload, b.Payload)
 	}
@@ -1710,7 +1724,10 @@ func placedToolRoutes(ctx context.Context, op meshbool.OperationKind, env topo.E
 		return nil, false, ctx.Err()
 	}
 	if hooks.Partial != nil {
-		*hooks.Partial, *hooks.FinerMesh = true, true
+		*hooks.Partial, *hooks.FinerMesh = true, !meet
+	}
+	if meet && hooks.MeetOnMesh != nil {
+		*hooks.MeetOnMesh = true
 	}
 	if err := boolupstream.Attach(ctx, op, body, a, b); err != nil {
 		return nil, false, err
