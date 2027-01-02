@@ -13830,9 +13830,11 @@ retained plane"). `brepmodify.RetainedLoopChamfer` (`internal/brepmodify/retaine
   line. Two retained plane walls that both read as square (lean 0) but prove neither, as on a tilted sketch plane, add
   how far rounding may put their crossing (`roundedJoin`): each bevel moves by at most `2h·|n_wall·n_face|` over the
   offset `h`, the dot taken exactly from the stored axes, and the two moves cross over the sine of the true turn, read as
-  the exact sine of the held directions less what each edge's bound and rounding may turn it. Every other such join, one
+  the exact sine of the held directions less what each edge's bound and rounding may turn it. The charge
+  also adds how far the loop's edges lie off their true places (`edgeDrift`). Every other such join, one
   with no positive sine left, and one whose crossing would pass half the shorter segment, is `ErrUnsupported`
-  (`lineJoins`), since the crossing of bevels that move apart lies that difference over the turn away. The partial route's cutter adds it for the
+  (`lineJoins`), since the crossing of bevels that move apart lies that difference over the turn away. A whole cutter with such a charge also takes the ordinary placement
+  allowance of its corners, since the charge may be smaller than their rounding. The partial route's cutter adds it for the
   segments of its run. A lofted cutter of two sections is not used: its twisted arc cells carry a larger facet bound, which the Boolean's rim
   rule `(δ_A + δ_B)/sin θ` turns into a larger body bound; the polyhedral cutter leaves the body's bound at the
   value its target already had.

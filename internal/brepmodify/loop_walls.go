@@ -720,7 +720,30 @@ func (l *chamferLoop) lineJoins(h float64, first, count int, closed bool) (float
 			}
 		}
 	}
+	if bound > 0 {
+		bound = proofbound.AbsSumUpper(bound, l.edgeDrift(h))
+	}
 	return bound, nil
+}
+
+// edgeDrift bounds how far the loop's straight edges lying off their true places move a cutter corner at the offset h: each
+// edge's lineBound and rounding, three times over for the bevel it carries (slantedBevel), grown by the mitre beside a
+// short segment. An edge that states no bound is taken as held, as the rest of the cutter takes it.
+func (l *chamferLoop) edgeDrift(h float64) float64 {
+	drift := 0.0
+	for i, s := range l.segs {
+		if s.arc || s.held {
+			continue
+		}
+		edge, ok := l.lineBound(i)
+		if !ok {
+			continue
+		}
+		ends := []r3.Vec{l.edges[i].Start.Position, l.edges[i].End.Position}
+		off := proofbound.AbsSumUpper(edge, placeRound(ends, l.origin, 0, 0))
+		drift = max(drift, 3*off*(1+2*maxMitre*h/s.p0.dist(s.p1)))
+	}
+	return drift
 }
 
 // roundedJoin bounds the crossing of the bevels of the straight segments i and j, whose walls are read as square to the
