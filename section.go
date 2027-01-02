@@ -238,6 +238,12 @@ func (b *Body) Section(ctx context.Context, plane r3.Frame) (*sketch.Sketch, []*
 				return s, ps, meshErr
 			}
 		}
+		// A record of lines and quarter circles states its cardinal sections itself.
+		if bp, ok := payload.(brepPayload); ok {
+			if s, ps, hit := sectionclip.ExtrudedSection(ctx, bp, plane); hit || ctx.Err() != nil {
+				return s, ps, ctx.Err()
+			}
+		}
 		return nil, nil, err
 	}
 	if b.sewnRecord() || b.cut != nil && b.cut.exact { // no slab record, so the two operands answer
