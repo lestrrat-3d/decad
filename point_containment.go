@@ -17,6 +17,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/pointquery"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/slantprism"
@@ -218,6 +219,10 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 		if !admitted.Carved() {
 			return pointquery.Undecided, false, nil
 		}
+	case revolvebore.Payload:
+		if !admitted.Candidate.Overrun {
+			return pointquery.Undecided, false, nil
+		}
 	default:
 		return pointquery.Undecided, false, nil
 	}
@@ -265,7 +270,7 @@ func locateExact(ctx context.Context, b *Body, p r3.Vec, tol units.Value) (point
 			return at, decided, err
 		}
 		return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
-	case facetedPayload, brepPayload, stackedPrismPayload, pipejoin.Payload, cavityrecord.Payload, draftPayload, boolchain.BooleanRecord:
+	case facetedPayload, brepPayload, stackedPrismPayload, revolvebore.Payload, pipejoin.Payload, cavityrecord.Payload, draftPayload, boolchain.BooleanRecord:
 		return pointquery.LocateBoolean(ctx, p, node, historyProducers{documentHandle(b.n.Doc)})
 	}
 	return pointquery.LocateRecord(ctx, p, node)

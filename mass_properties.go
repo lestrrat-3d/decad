@@ -62,6 +62,9 @@ func massPropertiesFromReadings(readings massmoment.MassReadings, err error) (Ma
 // moments when they agree with the audited mesh readings and improve the full
 // mass-property tuple. Otherwise the verified-mesh reading is returned.
 // A round shaft or pipe with round bores cut through or into it is integrated from its exact faces, without Verify.
+// A body of exact faces that keeps the recipe of the ordinary mesh Boolean and whose chamfered rims only a mesh reads
+// is meshed at the finest step first, and takes its mass and centre from its own volume and centroid where those are
+// closer.
 // It returns ErrUnsupported for other solids rather than estimating their inertia.
 // It runs no check left to [Document.Verify]. An answer integrated over the
 // body's mesh needs those checks passed, so it is ErrUnsupported until Verify
@@ -117,6 +120,9 @@ func (b *Body) MassProperties(ctx context.Context, density units.Value) (MassPro
 func (b *Body) massProperties(ctx context.Context, density units.Value) (MassProperties, error) {
 	if err := topo.SettleHeldChecks(ctx, ownNode(b)); err != nil {
 		return MassProperties{}, err
+	}
+	if b.spare != nil {
+		ctx = massdispatch.ForMeshResult(ctx)
 	}
 	return massPropertiesFromReadings(massdispatch.Properties(ctx, verifyAllMesher{}, ownNode(b), density))
 }

@@ -10,11 +10,12 @@ import (
 	"github.com/lestrrat-3d/decad/internal/offset2d"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
+	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/units"
 )
 
-// facesOf reads a BRep's own faces and its blended rims, each a whole circle (agent-docs/multibody-dynamics-design.md
-// §8.9). A record with any other band, or with faces that Faces does not hold, is not read.
+// facesOf reads a BRep's own faces and its blended rims, each a whole circle or a chamfered loop of straight sides
+// (agent-docs/multibody-dynamics-design.md §8.9). A record with any other band, or with faces that Faces does not hold, is not read.
 func facesOf(p breprecord.Payload) (massmoment.FacesRecord, bool) {
 	refuse := massmoment.FacesRecord{}
 	if len(p.Faces) == 0 || len(p.Junctions) != 0 || p.BossShell != nil || p.PocketShell != nil || p.InsetRim || p.BoxBevel != nil {
@@ -37,12 +38,22 @@ func facesOf(p breprecord.Payload) (massmoment.FacesRecord, bool) {
 		if b.Loop > 0 {
 			capLoop = face.Region.Holes[b.Loop-1]
 		}
-		center, side, ok := wholeCircle(b.Orig)
-		capCenter, capRadius, capOK := wholeCircle(capLoop)
-		if !ok || !capOK || capCenter != center || b.Selected != nil || b.Motion.Shift != 0 || b.Motion.Volume != 0 {
+		if b.Selected != nil || b.Motion.Shift != 0 || b.Motion.Volume != 0 {
 			return refuse, false
 		}
 		sideZ, sideDelta := b.SideLevel(face)
+		center, side, ok := wholeCircle(b.Orig)
+		capCenter, capRadius, capOK := wholeCircle(capLoop)
+		if !ok || !capOK || capCenter != center {
+			rim, ok := straightRim(b, capLoop)
+			if !ok {
+				return refuse, false
+			}
+			rim.Embed, rim.CapZ, rim.SideZ = embeds[b.Face], face.Z0, sideZ
+			rim.Delta = proofbound.AbsSumUpper(delta, sideDelta, b.Setback.DcDelta, proofbound.UlpOf(rim.Delta))
+			out.PolyRims = append(out.PolyRims, rim.Counterclockwise())
+			continue
+		}
 		out.Rims = append(out.Rims, massmoment.RimRecord{
 			Embed: embeds[b.Face], Center: center, SideRadius: side, CapRadius: capRadius, SideZ: sideZ, CapZ: face.Z0,
 			Round: b.Kind == breprecord.BandFillet,
@@ -53,6 +64,49 @@ func facesOf(p breprecord.Payload) (massmoment.FacesRecord, bool) {
 		})
 	}
 	return out, true
+}
+
+// straightRim reads a chamfer band whose loop and cap contour are straight edges, edge for edge. The rim's Delta holds the
+// largest coordinate of its corners, whose ulp the caller charges.
+func straightRim(b breprecord.LoopBand, capLoop sectionrecord.LoopRecord) (massmoment.PolyRimRecord, bool) {
+	refuse := massmoment.PolyRimRecord{}
+	n := len(b.Orig.Segments)
+	if b.Kind != breprecord.BandChamfer || len(capLoop.Segments) != n || n < 3 {
+		return refuse, false
+	}
+	// The void rule is the circular rim's.
+	out := massmoment.PolyRimRecord{Void: (b.Loop == 0) != (b.Sigma < 0)}
+	for i := range n {
+		side, ok := wholeLine(b.Orig.Segments[i])
+		next, nextOK := wholeLine(b.Orig.Segments[(i+1)%n])
+		top, topOK := wholeLine(capLoop.Segments[i])
+		after, afterOK := wholeLine(capLoop.Segments[(i+1)%n])
+		if !ok || !nextOK || !topOK || !afterOK || side.End != next.Start || top.End != after.Start {
+			return refuse, false
+		}
+		// Reject a contour whose edge i does not run beside the loop's edge i at the setback.
+		du, dv := side.End.U-side.Start.U, side.End.V-side.Start.V
+		tu, tv := top.End.U-top.Start.U, top.End.V-top.Start.V
+		length, other := math.Hypot(du, dv), math.Hypot(tu, tv)
+		gap := math.Abs(du*(top.Start.V-side.Start.V)-dv*(top.Start.U-side.Start.U)) / length
+		if !(du*tu+dv*tv > 0) || !(math.Abs(du*tv-dv*tu) <= 1e-9*length*other) ||
+			!(math.Abs(gap-b.Setback.Dc) <= 1e-6*b.Setback.Dc) {
+			return refuse, false
+		}
+		out.Side, out.Cap = append(out.Side, side.Start), append(out.Cap, top.Start)
+		out.Delta = math.Max(out.Delta, math.Max(math.Max(math.Abs(side.Start.U), math.Abs(side.Start.V)),
+			math.Max(math.Abs(top.Start.U), math.Abs(top.Start.V))))
+	}
+	return out, true
+}
+
+// wholeLine reads a whole line segment, walked either way, and states it from the walk's start to its end.
+func wholeLine(segment sectionrecord.CurveSegment) (sectionrecord.LineSeg, bool) {
+	line, ok := segment.(sectionrecord.LineSeg)
+	if ok && line.TStart == 1 && line.TEnd == 0 {
+		line.Start, line.End, line.TStart, line.TEnd = line.End, line.Start, 0, 1
+	}
+	return line, ok && line.TStart == 0 && line.TEnd == 1
 }
 
 // blendedPrismOf reads a chamfered prism whose chamfered rims are whole circles.
@@ -132,4 +186,23 @@ func wholeCircle(loop sectionrecord.LoopRecord) (center sectionrecord.Point2, ra
 	}
 	radius, err := circle.Radius.In(units.Millimeter)
 	return circle.Center, radius, err == nil && radius > 0
+}
+
+// RimsReadMesh says that b is a BRep whose blended rims are all chamfers and have no exact reading here, so that only a
+// mesh reads its mass. A body with a filleted rim is left to the ladder.
+func RimsReadMesh(b *topo.Body) bool {
+	faces, ok := b.Payload.(breprecord.Payload)
+	if !ok || len(faces.LoopBands) == 0 {
+		return false
+	}
+	if _, proven := faces.ProvenShell(); proven {
+		return false
+	}
+	for _, band := range faces.LoopBands {
+		if band.Kind != breprecord.BandChamfer {
+			return false
+		}
+	}
+	_, ok = facesOf(faces)
+	return !ok
 }

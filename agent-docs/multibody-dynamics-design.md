@@ -1090,7 +1090,12 @@ and `Q_ij` by `R_i·R_j·E`. The tolerance ladder is deterministic, `tol_k = dia
 and tensor intervals pass the positivity proof. A mesh without an occupied-volume proof, a failed
 audit or a tessellation refusal ends the ladder with that refusal, and an exhausted ladder is
 `ErrUnsupported`. A revolve mesh reaches `k = 10` at most: its facet-contact audit refuses a finer
-mesh at the fixed facet-pair ceiling. This covers lofts, exact stitched solids, cups, cap blends
+mesh at the fixed facet-pair ceiling.
+
+A BRep whose blended rims are all chamfers that no exact route reads, and that keeps the recipe of the ordinary mesh Boolean
+(`Body.spare`), is meshed at `k = 14` first: the Boolean it stands for is meshed that finely. Where that mesh or its
+intervals are refused, the ladder runs from `k = 8`. Its mass and centre then come from the body's own volume and
+centroid where those are closer. This covers lofts, exact stitched solids, cups, cap blends
 whose band publishes tessellation-reach §7's proof, and any revolve the analytic path refuses; chain
 payloads and curved stitched solids publish no occupied-volume proof and return `ErrUnsupported`.
 
@@ -1211,7 +1216,13 @@ integrated as a full turn (8.6) with the setback's, the level's and the radius's
 The body's own faces and the piece's two discs close the rest of the body, and the piece is added, or taken off where
 the blend widens a void: at a hole's mouth and at a pocket's floor. A chamfered prism (`capblend.Payload`) whose
 chamfered loops are whole circles is the prism with the straight piece between each rim's two levels exchanged for the
-turned one. A band of any other shape, a band with a loop motion, junctions and shell bands are left to 8.5.
+turned one.
+
+A chamfer band along a loop of straight segments, whose cap and side loops have the same number of segments, each cap
+one parallel to its side one at the setback, is a closed polyhedron (`massmoment.PolyRimRecord`,
+`internal/massmoment/poly_rim.go`). It is summed as exact signed tetrahedra on the held corners, its corners' rounding
+is charged as a tube about each facet, and it is added or taken off as a turned piece is. A band of any other shape, a
+band with a loop motion, junctions and shell bands are left to 8.5.
 
 A dynamic body whose payload matches no item returns `ErrUnsupported` from `Body.MassProperties`, and
 `NewWorld` rejects it with that error; a Fixed or Kinematic body never needs mass.

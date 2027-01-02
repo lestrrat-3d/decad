@@ -163,7 +163,12 @@ func Assemble(ctx context.Context, body *topo.Body, p revolvebore.Payload, src S
 		caps.faces = append(caps.faces, capFace)
 		topobuild.SetFaceBound(mesh, capFace, bound)
 	}
-	return finish(ctx, mesh, parts, []flatCaps{caps}, proofs)
+	mesh, err = finish(ctx, mesh, parts, []flatCaps{caps}, proofs)
+	// A bore past both ends answers later operations off its record, which this mesh alone stands for.
+	if err != nil || !proofs || !p.Candidate.Overrun {
+		return mesh, err
+	}
+	return mesh, locate(ctx, mesh, parts)
 }
 
 // addBoss adds the post's faces other than its foot, whose rim the caller sews into the end the post stands on.

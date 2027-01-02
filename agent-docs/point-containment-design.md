@@ -615,7 +615,7 @@ which is that function for a mesh result and the last bullet for an exact one:
   however small the move.
 - An exact result is a `breprecord.Payload`, a `prismrecord.Payload`, a
   `stackedrecord.Payload`, a
-  `revolveinset.Payload`, a `pipejoin.Payload`
+  `revolveinset.Payload`, a `revolvebore.Payload` whose tool runs past both ends (`Candidate.Overrun`), a `pipejoin.Payload`
   (`agent-docs/coplanar-contact-design.md` §29.6, §29.7) or a record of round
   bars that cross (`boolchain.BooleanRecord`, `agent-docs/bored-shaft-design.md`)
   with no

@@ -451,8 +451,32 @@ func Tessellate(ctx context.Context, body *topo.Body, p Payload, chord float64) 
 	}
 	straight := proofbound.RatFloatUp(proofbound.IntervalAbsUpper(add(at(s.levels.far), mul(at(s.levels.wall), cornerfamily.Q(-1, 1)))))
 	local := proofbound.AbsSumUpper(proofbound.ProductUpper(diff.straight, straight), diff.bevel)
-	mesh.VolSymDiff = proofbound.AbsSumUpper(place.volume(local), proofbound.SweptVolumeAllow(beta, total))
+	swept := proofbound.SweptVolumeAllow(beta, total)
+	mesh.VolSymDiff = proofbound.AbsSumUpper(place.volume(local), swept)
 	mesh.SymDiffOK = true
+	var walls []wallError
+	for li := range family.Loops {
+		base := 0
+		for i := range family.Loops[li].Walks {
+			n := g.counts[li][i]
+			if share := diff.walls[li][i]; share != (difference{}) {
+				w := wallError{straight: place.volume(proofbound.ProductUpper(share.straight, straight)),
+					bevel: place.volume(share.bevel)}
+				for k := range n + 1 {
+					column := make([]int, len(rows))
+					for j := range rows {
+						column[j] = rings[j][li][(base+k)%len(rings[j][li])]
+					}
+					w.columns = append(w.columns, column)
+				}
+				walls = append(walls, w)
+			}
+			base += n
+		}
+	}
+	if err := locate(budget, mesh, walls, bounds, swept); err != nil {
+		return nil, err
+	}
 	return mesh, nil
 }
 
@@ -486,23 +510,31 @@ func (m placing) volume(local float64) float64 {
 // over the bevel.
 type difference struct{ straight, bevel float64 }
 
+// differences is the difference and each wall's share of it, zero for a line wall.
+type differences struct {
+	difference
+	walls [][]difference
+}
+
 // volumeDifference bounds it. Below the wall level the section's circular walls
 // differ from their chords by circular segments. Over the bevel, the mesh's
 // section at any level stays within a circular wall's departure e of its circle,
 // over the arc it turns through and the angle each corner's chord may move its
 // end; a line wall's section lies on its line.
-func (s solid) volumeDifference(g grid) (difference, error) {
-	var out difference
+func (s solid) volumeDifference(g grid) (differences, error) {
+	var out differences
 	height := cornerfamily.FloatOf(s.d)
 	height = proofbound.UpRound(height)
 	for li := range s.family.Loops {
 		cl := &s.family.Loops[li]
+		out.walls = append(out.walls, make([]difference, len(cl.Walks)))
 		for i := range cl.Walks {
 			w := &cl.Walks[i]
 			if !w.IsCircular() {
 				continue
 			}
-			out.straight = proofbound.AbsSumUpper(out.straight, tessellation.WalkSegmentArea(w.SegmentWalk, g.counts[li][i]))
+			segment := tessellation.WalkSegmentArea(w.SegmentWalk, g.counts[li][i])
+			out.straight = proofbound.AbsSumUpper(out.straight, segment)
 			e, corner := g.bounds[li][i], g.corner[li][i]
 			// A moving arc's radius runs from R to R − σd, so σ says which end
 			// is the larger.
@@ -530,7 +562,9 @@ func (s solid) volumeDifference(g grid) (difference, error) {
 			}
 			area := proofbound.ProductUpper(proofbound.ProductUpper(proofbound.AbsSumUpper(radius, e), e),
 				proofbound.AbsSumUpper(sweep, ends))
-			out.bevel = proofbound.AbsSumUpper(out.bevel, proofbound.ProductUpper(area, height))
+			bevel := proofbound.ProductUpper(area, height)
+			out.bevel = proofbound.AbsSumUpper(out.bevel, bevel)
+			out.walls[li][i] = difference{straight: segment, bevel: bevel}
 		}
 	}
 	return out, nil
