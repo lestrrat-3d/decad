@@ -2584,3 +2584,30 @@ selected edge's class lacks.
 | `TestR2ed91290ecaced4a` | a hexagonal socket in a bolt with a filleted underhead, then a ring around it | one cone face, concave fillet rims, the volume, the reason a refused chamfer and fillet give, and `Verify` Sound with the ring |
 | `TestR9d6ea6b6d4d22106` | tools narrower than the hole, across its wall, past the outer wall and ending inside | the true volume within its bound |
 | `TestRe40c81e07165598d` | a cross hole cut after the pocket | the volume the hole removes without the pocket, `Verify` Sound |
+
+### 29.16 A turned part cut from a chamfered round prism
+
+Input class (`revolveseat.ChamferedCut`): a `Cut` of a cap-loop chamfer body by a full solid Revolve on its axis, tried
+after every other route (`booleandispatch.chamferedCut`), where
+
+- the chamfered body is a plain chamfer of an exact prism (no draft, fillet, loft source, rounding, inset cavity or
+  inherited face names) whose section is one whole circle with no hole, with either or both caps chamfered,
+- its plane's axes are signed coordinate axes, and its levels carry no displacement,
+- both setbacks of a chamfered cap are stated exactly, and every corner of the meridian below is a float: the rim radius
+  (radius less the cap setback), the level where the wall starts (cap level moved by the side setback) and the circle's
+  centre,
+- the Revolve is full, with an exact axis and no section displacement, and its axis is the prism's line of space, on any
+  plane and with any placement `TurnedPair` (§29.5) admits.
+
+Such a prism is a Revolve: a disc turned about the line through its centre along its normal. Its meridian is the axis
+run, the two caps, the chamfer lines and the wall, in a plane through the axis, and each segment carries the face origins
+of the prism face it sweeps (`SourceSideOrigins`). decad states the meridian from the record, and the common-axis
+reduction (§29.5) subtracts the tool's meridian from it in a private `sketch` scene. The result is an ordinary Revolve
+record, whose faces keep the operands' origins beside the `Cut`'s own `side(0,i)` roles. A pair whose result has a section displacement, a radius shift, no volume or several pieces takes the mesh path.
+
+**Kept mesh Boolean.** The result sets `hooks.Partial`, so an operation that refuses the record runs on the mesh
+Boolean's result, which is built only then. `FinerMesh` is not set: a later mesh Boolean tessellates the record at its
+own chord.
+
+**Meshes.** The record is meshed at the chord each reader asks, where the mesh Boolean's result holds one fixed mesh. A
+reading states a bound within its request. At a request coarser than that fixed mesh, the record's mesh is coarser too.

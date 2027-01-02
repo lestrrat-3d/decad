@@ -367,7 +367,7 @@ Internal packages:
 - `revolveplan/`: Revolve and chain records
 - `revolveproof/`: Meridian envelopes
 - `revolvesampling/`: Revolve meridian junctions
-- `revolveseat/`: Clips a full Revolve at the cap level of a coaxial prism
+- `revolveseat/`: Clips a full Revolve at a coaxial prism's cap level
 - `revolveshell/`: Shells a Revolve
 - `revolvetess/`: Assembles Revolve and chain Sweep angular meshes over topology nodes
 - `screwshell/`: The threaded wall built directly on the true groove surface
