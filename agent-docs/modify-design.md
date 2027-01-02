@@ -4472,8 +4472,9 @@ shell keeps the blends it can take.
 An inward shell of an axis-square Boolean result that no stack's own routes take, and that removes one flat side,
 is the closed shell with that side opened (`internal/gridshell/open_side.go`, `internal/breprecord/open_side.go`).
 The cavity face inside the side is dropped, the cavity faces beside it run out to the side, and the side keeps a rim:
-its rectangle less the cavity's. A boss or pocket band keeps its rounded patches, and its cavity rectangle runs out to
-the side. This covers sides of plates with rectangular through holes, blind pockets and rectangular bosses.
+its rectangle less the cavity's. A pocket band keeps its rounded patches, and its cavity rectangle runs out to the
+side. This covers sides of plates with rectangular through holes and blind pockets. A boss shell is not opened, for
+the reason §3.1h gives.
 
 **Gates.** Every triangle on the removed plane is removed. The solid's sections from that plane to more than `2t`
 inside it are one rectangle, so every point of the slab `t` deep inside the side is `t` or more from every face but the

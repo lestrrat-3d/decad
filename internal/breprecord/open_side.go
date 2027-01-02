@@ -7,7 +7,6 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/brepgeom"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
-	"github.com/lestrrat-3d/decad/internal/prismshell"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/r3"
@@ -29,10 +28,11 @@ type FlatSide struct {
 // The caller proves that the solid between the side and 2T inside it is the side's rectangle swept inward, so the
 // true open cavity there is that rectangle less T all round. The record is read exactly: one flat face on the side,
 // one rectangular cavity face T inside it matching the side less T all round, and every other point on the side, on
-// that cavity face's plane or beyond it. ok=false with a nil error is a record this does not open.
+// that cavity face's plane or beyond it. ok=false with a nil error is a record this does not open. A boss shell is
+// one: its side opening stays sharp (§3.1h), where the upright inner edges of the boss well take a blend.
 func OpenSide(ctx context.Context, bp Payload, o FlatSide) (Payload, bool, error) {
 	if len(bp.Faces) == 0 || bp.Xform != r3.Identity() || bp.Faces[0].Frame.Origin() != (r3.Vec{}) ||
-		bp.SectionDelta() != 0 || len(bp.LoopBands) != 0 || len(bp.Junctions) != 0 || bp.InsetRim || bp.BoxBevel != nil {
+		bp.SectionDelta() != 0 || bp.BossShell != nil || len(bp.LoopBands) != 0 || len(bp.Junctions) != 0 || bp.InsetRim || bp.BoxBevel != nil {
 		return Payload{}, false, nil
 	}
 	ref := bp.Faces[0].Frame
@@ -342,19 +342,17 @@ func (s sideCoords) rim(f Face, e brepgeom.Embed, cavity coordBox) (Face, bool) 
 	return f, true
 }
 
-// openBand restates a pocket or boss shell's band for the opened record: its cavity rectangle runs out to the side,
-// its cavity is no longer closed, and its face indices skip the dropped face.
+// openBand restates a pocket shell's band for the opened record: its cavity rectangle runs out to the side, its
+// cavity is no longer closed, and its face indices skip the dropped face.
 func (s sideCoords) openBand(bp *Payload, ref r3.Frame, dropped int) bool {
-	var frame r3.Frame
-	switch {
-	case bp.PocketShell != nil:
-		frame = bp.PocketShell.Frame
-	case bp.BossShell != nil:
-		frame = bp.BossShell.Frame
-	default:
+	if bp.PocketShell == nil {
 		return true
 	}
-	embeds, err := brepgeom.Embeds([]r3.Frame{ref, frame}, nil)
+	band := *bp.PocketShell
+	if band.Round != nil {
+		return false
+	}
+	embeds, err := brepgeom.Embeds([]r3.Frame{ref, band.Frame}, nil)
 	if err != nil {
 		return false
 	}
@@ -364,20 +362,17 @@ func (s sideCoords) openBand(bp *Payload, ref r3.Frame, dropped int) bool {
 		return false
 	}
 	from, to := e.Sign[at]*s.cavity+0, e.Sign[at]*s.side+0
-	widen := func(r prismshell.BossRect) (prismshell.BossRect, bool) {
-		lo, hi := &r.U0, &r.U1
-		if at == 1 {
-			lo, hi = &r.V0, &r.V1
-		}
-		switch from {
-		case *lo:
-			*lo = to
-		case *hi:
-			*hi = to
-		default:
-			return r, false
-		}
-		return r, true
+	lo, hi := &band.Inner.U0, &band.Inner.U1
+	if at == 1 {
+		lo, hi = &band.Inner.V0, &band.Inner.V1
+	}
+	switch from {
+	case *lo:
+		*lo = to
+	case *hi:
+		*hi = to
+	default:
+		return false
 	}
 	index := func(i int) int {
 		if i > dropped {
@@ -385,47 +380,12 @@ func (s sideCoords) openBand(bp *Payload, ref r3.Frame, dropped int) bool {
 		}
 		return i
 	}
-	var ok bool
-	if bp.PocketShell != nil {
-		band := *bp.PocketShell
-		if band.Round != nil {
-			return false
-		}
-		if band.Inner, ok = widen(band.Inner); !ok {
-			return false
-		}
-		band.Closed = false
-		band.FloorFace = index(band.FloorFace)
-		band.More = slices.Clone(band.More)
-		for i := range band.More {
-			band.More[i].FloorFace = index(band.More[i].FloorFace)
-		}
-		bp.PocketShell = &band
-		return true
-	}
-	band := *bp.BossShell
 	band.Closed = false
-	band.LedgeFace = index(band.LedgeFace)
-	if band.PlateSections != nil {
-		sections := *band.PlateSections
-		// The section's coordinates are the band frame's, so the same move applies.
-		local := sideCoords{side: to, cavity: from, inward: s.inward * e.Sign[at]}
-		if sections.Inner.Outer, ok = local.loop(sections.Inner.Outer, at, 1); !ok {
-			return false
-		}
-		for _, hole := range sections.Inner.Holes {
-			// A hole of the cavity's section stays where it is, clear of the side.
-			if moved, ok := local.loop(hole, at, 1); !ok || !slices.Equal(moved.Segments, hole.Segments) {
-				return false
-			}
-		}
-		band.PlateSections = &sections
-		if widened, ok := widen(band.Lower); ok {
-			band.Lower = widened
-		}
-	} else if band.Lower, ok = widen(band.Lower); !ok {
-		return false
+	band.FloorFace = index(band.FloorFace)
+	band.More = slices.Clone(band.More)
+	for i := range band.More {
+		band.More[i].FloorFace = index(band.More[i].FloorFace)
 	}
-	bp.BossShell = &band
+	bp.PocketShell = &band
 	return true
 }
