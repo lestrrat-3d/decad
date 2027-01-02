@@ -757,12 +757,13 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	var mitre, blendOnMesh, blendFirst, turned bool
 	hooks.Turned = &turned
 	hooks.Partial, hooks.FinerMesh, hooks.MitreOnMesh, hooks.BlendOnMesh = &partial, &finer, &mitre, &blendOnMesh
-	hooks.BlendFirst = &blendFirst
+	var meet bool
+	hooks.BlendFirst, hooks.MeetOnMesh = &blendFirst, &meet
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}
 	hooks.Inset = !cfg.matchingFaces && (d.defersBoolean(ctx) || d.stagesPipe(ctx, op, a, b))
 	ofStored := false
-	if !cfg.ordinary && !onMeshes(ctx) && (a.storedMesh() || b.storedMesh()) {
-		hooks.StoredMeshes, hooks.OfStored = storedMeshes(a, b), &ofStored
+	if !cfg.ordinary && !onMeshes(ctx) && (a.storedMesh(op) || b.storedMesh(op)) {
+		hooks.StoredMeshes, hooks.OfStored = storedMeshes(op, a, b), &ofStored
 	}
 	result, err := bodyResult(booleandispatch.Body(ctx, op, envOf(documentNode(d), ref), bodyNode(a), bodyNode(b), hooks))
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -778,6 +779,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 			result.spare.missed = turned && !partial && !finer && !mitre && !blendOnMesh && !blendFirst && !result.spare.turned
 			result.spare.turned = result.spare.turned || turned
 			result.spare.finer = finer || a.finerSpare() || b.finerSpare()
+			result.spare.meet = meet || a.meetSpare() || b.meetSpare()
 			result.spare.blendOnMesh = blendOnMesh
 			result.spare.blendFirst = blendFirst || a.blendFirst() || b.blendFirst()
 			result.spare.notches = heldNotches(op, ownNode(result), a, b, mitre)

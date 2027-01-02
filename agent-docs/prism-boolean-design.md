@@ -4371,7 +4371,14 @@ read the mesh path's result of the same `Cut`. The rule is in one place,
   finer than one of the record at the later pair's chord. The result is then
   the mesh path's own and keeps no recipe. A rounded body that was only cut is
   the exception: its record meshes as fine at the later pair's chord, for less
-  (`cutShape.finer`, set by `Hooks.FinerMesh`).
+  (`cutShape.finer`, set by `Hooks.FinerMesh`). So is, for a later `Cut` or
+  `Union`, a displaced body with blended loops that "Tool inside a round wall"
+  cut: its first step meshed no finer, and reading that mesh would run the cut a
+  second time. Its later pair reads the record, so that pair's mesh is coarser
+  and its bounds can be wider than from the first step's mesh, within the
+  request. A later `Intersect` reads the first step's mesh, whose bounds are the
+  narrower ones (`cutShape.meet`, set by `Hooks.MeetOnMesh`). Where the Boolean
+  refuses a record's mesh, the second run above reads the first step's.
 - **One build.** The mesh is built once for a body, for all callers. A body
   whose recipe is refused is read as its record. A recipe whose Boolean shifts
   an operand is refused, because its mesh is another solid than the record.
