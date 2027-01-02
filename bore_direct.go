@@ -381,12 +381,14 @@ func withSteppedFlats(ctx context.Context) (context.Context, *steppedFlats) {
 	return context.WithValue(ctx, steppedFlatsKey{}, s), s
 }
 
-// leaves reports that the other routes have yet to see the pair.
-func (s *steppedFlats) leaves() bool {
-	if s == nil || s.missed {
-		return s == nil
+// leaves reports whether the pair is such a one that the other routes have yet to see, and records that it was left to them.
+func (s *steppedFlats) leaves(a, b *topo.Body) bool {
+	if s != nil && s.missed || !flatshaft.Stepped(a, b) {
+		return false
 	}
-	s.asked = true
+	if s != nil {
+		s.asked = true
+	}
 	return true
 }
 
@@ -418,10 +420,9 @@ func exactBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b
 			out, err = boredshaft.BuildHole(ectx, env, p)
 		} else if p, ok := boredshaft.SlantOf(ownNode(a), ownNode(b)); ok && !booleandispatch.MeshOnly(ctx) {
 			out, err = boredshaft.BuildSlant(ectx, env, p)
+		} else if held, _ := ctx.Value(steppedFlatsKey{}).(*steppedFlats); held.leaves(ownNode(a), ownNode(b)) {
+			return nil, false, nil
 		} else if p, ok := flatshaft.Of(ownNode(a), ownNode(b)); ok && !booleandispatch.MeshOnly(ctx) {
-			if held, _ := ctx.Value(steppedFlatsKey{}).(*steppedFlats); p.Stepped() && held.leaves() {
-				return nil, false, nil
-			}
 			out, err = flatshaft.Build(ectx, env, p)
 		} else {
 			return nil, false, nil

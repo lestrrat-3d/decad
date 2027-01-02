@@ -10,6 +10,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -130,19 +131,33 @@ func Of(target, tool *topo.Body) (Payload, bool) {
 	return p, true
 }
 
-// Stepped reports one tool of level flats on a shaft of cylinders only. The pair of most such tools has an exact record already
-// (agent-docs/prism-boolean-design.md Part G §3 "Revolved shaft as a prism"), and keeps it.
-func (p Payload) Stepped() bool {
-	if len(p.Tools) != 1 {
+// Stepped reports one tool of level flats beside the axis of a shaft of cylinders only. The pair of most such tools has an exact
+// record already (agent-docs/prism-boolean-design.md Part G §3 "Revolved shaft as a prism"), and keeps it. It reads only the
+// tool's outline, so Of may still refuse the pair.
+func Stepped(target, tool *topo.Body) bool {
+	record, ok := target.Payload.(revolveplan.Payload)
+	prism, one := tool.Payload.(prismrecord.Payload)
+	if !ok || !one {
 		return false
 	}
-	for _, s := range p.proven.flats[0].sides {
-		if s.off.Slope != (iv{}) {
-			return false
+	if _, ok := record.CylinderSteps(); !ok {
+		return false
+	}
+	s, ok := shaftOf(record)
+	if !ok {
+		return false
+	}
+	o, ok := outlineOf(s.frame, prism, s.widest(-1e300, 1e300))
+	if !ok {
+		return false
+	}
+	for i, a := range o.corners {
+		b := o.corners[(i+1)%len(o.corners)]
+		if apart(a.u, b.u) != 0 && apart(a.z, b.z) != 0 {
+			return false // a ramp, which no other exact route states
 		}
 	}
-	_, ok := p.Shaft.CylinderSteps()
-	return ok
+	return true
 }
 
 // toolOf reads the faces that the build of the prism lists: its walls in the order of their segments, and then its start and
@@ -182,8 +197,13 @@ func toolOf(prism prismrecord.Payload, faces []*topo.Face) (Tool, bool) {
 				return Tool{}, false
 			}
 		}
+		// The tool's own corners prove where its faces' planes lie. A flat's corners on a round wall are rounded and would not.
+		truth := f.TruePlane
+		if truth == nil && f.AxialDelta == 0 && f.ExtentDelta == 0 && f.NormalBound == 0 {
+			truth = facetedrecord.FaceTruePlane(s, f).WithDrawn(f.Truth().Drawn)
+		}
 		t.faces[role] = plane{names: names{f.Origins, f.Upstream}, surface: s, reversed: f.Reversed, normal: f.NormalRecord,
-			truth: f.TruePlane, cap: f.CapRecord, delta: f.AxialDelta, hasDelta: f.HasAxialDelta}
+			truth: truth, cap: f.CapRecord, delta: f.AxialDelta, hasDelta: f.HasAxialDelta}
 	}
 	return t, true
 }

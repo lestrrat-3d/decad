@@ -34,7 +34,7 @@ The body has two shapes, as a bored shaft has (`agent-docs/bored-shaft-design.md
 A pair that another exact route states keeps that route. A level flat over the whole length of a plain round bar is such a
 pair, and so is one tool of level flats on a shaft of cylinders where an exact route takes it
 (`agent-docs/prism-boolean-design.md` Part G §3 "Revolved shaft as a prism"). For the second kind
-(`flatshaft.Payload.Stepped`) `performBoolean` runs every exact route of the Boolean first, and comes back to this one where
+(`flatshaft.Stepped`) `performBoolean` runs every exact route of the Boolean first, and comes back to this one where
 they all miss (`booleandispatch.Hooks.NoMesh`).
 
 No part of the code decides whether an edge on a cone is an ellipse, a parabola or a hyperbola: the formulas below hold for
