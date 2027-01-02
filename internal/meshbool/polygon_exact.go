@@ -440,6 +440,22 @@ func OnSegment2(a, b, p Xp2) (bool, bool) {
 	if Cross2xSign(a, b, p) != 0 {
 		return false, false
 	}
+	return collinearOnSegment2(a, b, p)
+}
+
+// insideSegment2 is OnSegment2's interior answer. It reads the segment's range before an exact orientation, which
+// is the costly half: a boundary search meets many edges on p's line that do not reach p. reuse holds the exact
+// path's integers between calls, and may be nil.
+func insideSegment2(a, b, p Xp2, reuse **earCrossScratch) bool {
+	if floatCrossSign(a, b, p) != 0 {
+		return false
+	}
+	_, interior := collinearOnSegment2(a, b, p)
+	return interior && cross2xSign(a, b, p, reuse) == 0
+}
+
+// collinearOnSegment2 is OnSegment2 for a point known, or still to be shown, to lie on the segment's line.
+func collinearOnSegment2(a, b, p Xp2) (bool, bool) {
 	axis := 0
 	order := compareXP2Coordinate(a, b, axis)
 	if order == 0 {

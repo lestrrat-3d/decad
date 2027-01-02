@@ -1,6 +1,7 @@
 package revolveproof
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
@@ -113,6 +114,9 @@ func PreflightFacets(loops FacetLoops, nPhi int, full, sheet bool, work *FacetWo
 }
 
 var errRevolveFacetCeiling = fmt.Errorf(`%w: this chord tolerance asks for more than %d facets in one revolve mesh`, decaderr.ErrUnsupported, maxFacetsPerMesh)
+
+// IsFacetCeiling reports that err is a refusal at a facet ceiling.
+func IsFacetCeiling(err error) bool { return errors.Is(err, errRevolveFacetCeiling) }
 
 // AddChecked returns a sum and whether unsigned addition stayed in range.
 func AddChecked(a, b uint64) (uint64, bool) {

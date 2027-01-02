@@ -4467,6 +4467,22 @@ The rectangular-boss builder (§3.1a) admits no side opening. Each upright inner
 the crease of two rounding cylinders, where a blend of the straight edge alone has no end decad models, so the sharp
 shell keeps the blends it can take.
 
+#### 3.1i Opening a side of a closed orthogonal shell
+
+An inward shell of an axis-square Boolean result that no stack's own routes take, and that removes one flat side,
+is the closed shell with that side opened (`internal/gridshell/open_side.go`, `internal/breprecord/open_side.go`).
+The cavity face inside the side is dropped, the cavity faces beside it run out to the side, and the side keeps a rim:
+its rectangle less the cavity's. A pocket band keeps its rounded patches, and its cavity rectangle runs out to the
+side. This covers sides of plates with rectangular through holes and blind pockets. A boss shell is not opened, for
+the reason §3.1h gives.
+
+**Gates.** Every triangle on the removed plane is removed. The solid's sections from that plane to more than `2t`
+inside it are one rectangle, so every point of the slab `t` deep inside the side is `t` or more from every face but the
+four beside the side, and the open cavity there is the side's rectangle less `t` all round. The closed shell builds
+from one of the solid's stacks, states one flat face on the side and one rectangular face `t` inside it that matches it
+less `t` all round, and no other point between them, and every moved coordinate is exact. A call that fails a gate
+keeps the route that follows.
+
 #### 3.2 Removed faces and the sense
 
 The removed faces are read against the recognised record:
