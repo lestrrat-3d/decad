@@ -291,6 +291,10 @@ func (b *Body) recordClosest(ctx context.Context, p r3.Vec, side pointquery.Loca
 			node = provenNode(ctx, b)
 		}
 		return pointquery.RecordClosest(ctx, p, node, history, topo.HeldChecksPending(ctx, node))
+	case pointquery.Undecided: // a rounded rim blend leaves a point by it open and still bounds its distance
+		if _, err := topo.HeldChecksPassed(ctx, ownNode(b)); err == nil {
+			return pointquery.RoundedClosest(ctx, p, ownNode(b))
+		}
 	}
 	return pointquery.Closest{}, false, nil
 }
@@ -378,7 +382,8 @@ func (f *Face) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (
 // patch), and its distance from the query point is within OffSurface of the
 // true minimum distance. Distance is the reading DistanceToPoint gives. A
 // query point proven inside or on a solid is its own closest point, with
-// OffSurface zero. Where [Body.LocatePoint] leaves the location undecided, Point
+// OffSurface zero. So is one that lies by a wall a blended rim's rounding moved,
+// with OffSurface a bound on its distance, of that rounding's size. Where [Body.LocatePoint] leaves the location undecided, Point
 // is on the mesh and OffSurface is no less than its distance from the query
 // point.
 type ClosestPoint struct {

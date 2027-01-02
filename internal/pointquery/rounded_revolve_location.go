@@ -134,6 +134,43 @@ func (r *blendedReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (L
 	return at, true, nil
 }
 
+// asBlended is the blendedReading that r is or holds.
+func asBlended(r reading) (*blendedReading, bool) {
+	switch r := r.(type) {
+	case *blendedReading:
+		return r, true
+	case *blendedMeasured:
+		return &r.blendedReading, true
+	}
+	return nil, false
+}
+
+// beside reports that p lies within the rounding of a piece that the blend moved, and how far from the denoted outline
+// it can lie then: its distance to the recorded piece and the rounding, doubled to cover the record's own map.
+func (r *blendedReading) beside(budget *proofbound.WorkBudget, p *queryPoint) (float64, bool, error) {
+	points, ok := r.inner.meridian(p)
+	if !ok {
+		return 0, false, nil
+	}
+	need := nearRat(new(big.Rat).SetFloat64(r.delta)).Sq().Hi
+	for _, q := range points {
+		square, _, ok, err := r.outline.nearest(budget, q)
+		if err != nil {
+			return 0, false, err
+		}
+		if !ok || square.Lo > need {
+			continue
+		}
+		far, ok := square.Sqrt()
+		if !ok || !far.FiniteOrdered() {
+			continue
+		}
+		wide := intervaljet.Up(far.Hi + r.delta)
+		return intervaljet.Up(wide + wide), true, nil
+	}
+	return 0, false, nil
+}
+
 // nearest widens the recorded distance by the rounding. The record's own map stretches a length by far less than
 // twice, which the doubled rounding covers.
 func (r *blendedMeasured) nearest(budget *proofbound.WorkBudget, p *queryPoint) (nearestPlace, bool, error) {

@@ -1065,6 +1065,10 @@ piece off the axis that the blend moved. `Payload.BlendHeld` lists the unmoved s
 a line whose new ends lie exactly on its old line. An exact wall so keeps its boundary answers; a nearer point is undecided and goes to the mesh, whose bounds charge the same figure. A distance
 read off the record is widened by twice `BlendDelta`.
 
+A prism with turned holes answers the distance of such a point off a hole's tool. The moved wall that leaves it open
+lies within `BlendDelta` of the part's boundary, so the distance is at most twice the sum of `BlendDelta` and the
+point's distance to that wall, and at least zero (`RoundedClosest`).
+
 ## 11. Partial turns and sweeps
 
 A solid `Sweep` along one line or a full circle is read as its prism (§7) or full revolution (§10). This section reads a
