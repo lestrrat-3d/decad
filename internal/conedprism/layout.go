@@ -420,7 +420,7 @@ func (l *Layout) cone(m revolveplan.Meridian) (Cone, bool) {
 			t.z[k] = place(line.Z[k])
 		}
 		lines[i] = t
-		if clear(t.r, t.z, box) {
+		if misses(t.r, t.z, box) {
 			continue
 		}
 		if found >= 0 {
@@ -488,8 +488,8 @@ func (l *Layout) cone(m revolveplan.Meridian) (Cone, bool) {
 	return c, past%2 == 1
 }
 
-// clear reports that the line from (r[0], z[0]) to (r[1], z[1]) is proven to miss box, which holds radii and heights.
-func clear(r, z, box [2]iv) bool {
+// misses reports that the line from (r[0], z[0]) to (r[1], z[1]) is proven to miss box, which holds radii and heights.
+func misses(r, z, box [2]iv) bool {
 	if max(r[0].Hi, r[1].Hi) < box[0].Lo || min(r[0].Lo, r[1].Lo) > box[0].Hi ||
 		max(z[0].Hi, z[1].Hi) < box[1].Lo || min(z[0].Lo, z[1].Lo) > box[1].Hi {
 		return true

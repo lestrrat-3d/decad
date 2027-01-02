@@ -360,7 +360,7 @@ func (b *conedMesher) flat(ctx context.Context, i int, f conedprism.Face) error 
 					chords = append(chords, [2]int{ends[k+1], ends[k]})
 				}
 			}
-			near, err := b.beside(f, e, run)
+			near, err := b.beside(e, run)
 			if err != nil {
 				return err
 			}
@@ -388,8 +388,8 @@ func (b *conedMesher) flat(ctx context.Context, i int, f conedprism.Face) error 
 	return nil
 }
 
-// beside charges the area between an edge of the flat face f and its chords, and returns how far the edge lies from them.
-func (b *conedMesher) beside(f conedprism.Face, e conedprism.Edge, run []int) (float64, error) {
+// beside charges the area between an edge of a flat face and its chords, and returns how far the edge lies from them.
+func (b *conedMesher) beside(e conedprism.Edge, run []int) (float64, error) {
 	bound := 0.0
 	switch e.Kind {
 	case conedprism.Rim, conedprism.Post:

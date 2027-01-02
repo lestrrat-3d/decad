@@ -67,7 +67,6 @@ type builder struct {
 	body    *topo.Body
 	at      []*topo.Vertex
 	lines   []*topo.Edge
-	sides   []reading // of each side's reached parts together, by end
 	area    iv
 }
 

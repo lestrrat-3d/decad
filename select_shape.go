@@ -175,7 +175,7 @@ func askMatchedMeshBlend(ctx context.Context, b *Body, q *EdgeQuery) error {
 	if b.spare == nil || !b.spare.blendOnMesh || onMeshes(ctx) || !topo.MayAskMeshRecipe(ctx) {
 		return nil
 	}
-	seen, ok := blendProbeEdges(q, b)
+	seen, ok := blendProbeEdges(q, b) //nolint:contextcheck // A selector takes no context, so its mesh builds under that of the call that made the body.
 	if !ok {
 		return nil
 	}
@@ -183,7 +183,7 @@ func askMatchedMeshBlend(ctx context.Context, b *Body, q *EdgeQuery) error {
 	if err != nil || mesh == b {
 		return err
 	}
-	found, ok := blendProbeEdges(q, mesh)
+	found, ok := blendProbeEdges(q, mesh) //nolint:contextcheck // A selector takes no context, so its mesh builds under that of the call that made the body.
 	if !ok || len(seen) != len(found) {
 		return nil
 	}
