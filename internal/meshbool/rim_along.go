@@ -207,7 +207,7 @@ func newAlongRead(ctx context.Context, a, b *BoolMesh, op OperationKind, points 
 		reach = append(reach, far)
 	}
 	r.Reach = reach
-	r.a.cornerTree, r.b.cornerTree = pair[0].tree.layout(), pair[1].tree.layout()
+	r.a.cornerTree, r.b.cornerTree = pair[0].searched().layout(), pair[1].searched().layout()
 	return r, nil
 }
 

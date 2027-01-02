@@ -609,8 +609,10 @@ type cornerMesh struct {
 	ctx      context.Context //nolint:containedctx // the replay edge table meters its reads against it
 	bm       *BoolMesh
 	tree     *BoxTree
-	creases  map[creaseVertex][]int
-	op       OperationKind
+	// split stands for tree on an unmetered mesh that has only searched it (branch).
+	split   *splitTree
+	creases map[creaseVertex][]int
+	op      OperationKind
 	// normals remembers unitNormal by facet, surfaces surfaceOf, and edges creaseEdges.
 	normals  map[int]r3.Vec
 	surfaces map[int]TrueSurface
@@ -691,17 +693,62 @@ func (m *cornerMesh) overlapsWithin(dst []int, box [2]r3.Vec, within *slabBox) [
 	if m.part != nil {
 		return m.partOverlaps(dst, box, within)
 	}
-	if m.plant(); m.err != nil {
+	// A metered pass may be replayed, so it builds the whole tree at once.
+	if m.tree == nil && !m.metered {
+		m.branch()
+	} else {
+		m.plant()
+	}
+	if m.err != nil {
 		return dst
 	}
 	paid := 0
 	if m.metered {
 		paid = rimCornerWork
 	}
-	if m.spend(rimCornerWork); m.err == nil {
-		dst, m.err = m.tree.appendWithinPaid(dst, box, within, paid, m.charge)
+	if m.spend(rimCornerWork); m.err != nil {
+		return dst
 	}
+	if m.tree == nil {
+		dst, m.err = m.split.appendWithin(dst, box, within, paid, m.charge)
+		return dst
+	}
+	dst, m.err = m.tree.appendWithinPaid(dst, box, within, paid, m.charge)
 	return dst
+}
+
+// branch readies split, or tree where an earlier pass left a whole one over the same boxes, for a first search of an
+// unmetered mesh. It charges what plant charges.
+func (m *cornerMesh) branch() {
+	if m.split != nil {
+		return
+	}
+	if m.spend(16 * len(m.bm.Tris)); m.err != nil {
+		return
+	}
+	boxes := m.bm.grownBoxes()
+	switch {
+	case m.bm.cornerTree != nil && slices.Equal(m.bm.cornerTree.tree.boxes, boxes):
+		m.tree = m.bm.cornerTree
+	case m.bm.cornerSplit != nil && slices.Equal(m.bm.cornerSplit.tree.boxes, boxes):
+		m.split = m.bm.cornerSplit
+	default:
+		if m.ctx != nil {
+			if m.err = m.ctx.Err(); m.err != nil {
+				return
+			}
+		}
+		m.split = newSplitTree(boxes)
+		m.bm.cornerSplit = m.split
+	}
+}
+
+// searched is tree, whole, or nil where m has neither built nor searched one.
+func (m *cornerMesh) searched() *BoxTree {
+	if m.split != nil {
+		m.plant()
+	}
+	return m.tree
 }
 
 // measure fills size and coarsest on first use, or nothing where its charge is refused.
@@ -724,12 +771,20 @@ func (m *cornerMesh) plant() {
 	if m.tree != nil {
 		return
 	}
+	if m.split != nil {
+		m.finish(m.split) // branch has charged for the tree.
+		return
+	}
 	if m.spend(16 * len(m.bm.Tris)); m.err != nil {
 		return
 	}
 	boxes := m.bm.grownBoxes()
 	if !m.metered && m.bm.cornerTree != nil && slices.Equal(m.bm.cornerTree.tree.boxes, boxes) {
 		m.tree = m.bm.cornerTree
+		return
+	}
+	if !m.metered && m.bm.cornerSplit != nil && slices.Equal(m.bm.cornerSplit.tree.boxes, boxes) {
+		m.finish(m.bm.cornerSplit)
 		return
 	}
 	if m.ctx == nil {
@@ -747,6 +802,21 @@ func (m *cornerMesh) plant() {
 	if !m.metered {
 		m.bm.cornerTree = m.tree
 	}
+}
+
+// finish makes split's tree whole and takes it.
+func (m *cornerMesh) finish(split *splitTree) {
+	if m.ctx == nil {
+		tree := NewBoxTree(split.tree.boxes) // No caller to stop for, so the whole build is the same tree.
+		m.tree, m.bm.cornerTree = &tree, &tree
+		return
+	}
+	tree, err := split.whole(m.ctx)
+	if err != nil {
+		m.err = err
+		return
+	}
+	m.tree, m.bm.cornerTree = tree, tree
 }
 
 // grownBoxes is the box of each facet, grown by the facet's bound.

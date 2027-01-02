@@ -520,6 +520,10 @@ func (bm *BoolMesh) surfaceBound(other *BoolMesh, kept []KeptFacet, rims map[str
 		return 0
 	}
 	bound := bm.Corners.Bound
+	most := 0.0
+	for _, rim := range raised {
+		most = max(most, rim)
+	}
 	for i := range kept {
 		f := &kept[i]
 		side := own[0]
@@ -527,6 +531,10 @@ func (bm *BoolMesh) surfaceBound(other *BoolMesh, kept []KeptFacet, rims map[str
 			side = own[1]
 		}
 		for k, beta := range f.Beta {
+			// A corner no larger than the bound can raise it only to its point's raised figure.
+			if beta <= bound && most <= bound {
+				continue
+			}
 			if key := f.Keys[k]; key != "" {
 				if rim, ok := raised[key]; ok {
 					beta = rim

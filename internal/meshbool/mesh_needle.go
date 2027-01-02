@@ -47,16 +47,28 @@ func FlipNeedles(ctx context.Context, verts []proof.Xpt, tris [][3]int, src []in
 // flipNeedlesHeld is FlipNeedles with held[i] = verts[i].Vec() supplied by
 // the caller; it only reads held.
 func flipNeedlesHeld(ctx context.Context, verts []proof.Xpt, held []r3.Vec, tris [][3]int, src []int, bounds []float64) (int, error) {
-	edges := edgetable.New(3 * len(tris))
-	edges.SetFacets(tris, 0)
+	// A flip writes no new needle, so the needles of the first pass are all the passes have to read.
+	var needles []int
+	for t := range tris {
+		if t%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return 0, err
+			}
+		}
+		if _, ok := needleEdge(held, tris[t]); ok {
+			needles = append(needles, t)
+		}
+	}
+	if len(needles) == 0 {
+		return 0, nil
+	}
+	edges := needleEdgeTable(tris, needles, len(held))
 	flips := 0
 	for range needlePasses {
 		changed := false
-		for t := range tris {
-			if t%256 == 0 {
-				if err := ctx.Err(); err != nil {
-					return flips, err
-				}
+		for _, t := range needles {
+			if err := ctx.Err(); err != nil {
+				return flips, err
 			}
 			k, ok := needleEdge(held, tris[t])
 			if !ok {
@@ -114,10 +126,37 @@ func flipNeedlesHeld(ctx context.Context, verts []proof.Xpt, held []r3.Vec, tris
 	return flips, nil
 }
 
+// needleEdgeTable maps the directed edges of every facet with a corner of a needle to that facet, as a table of all
+// facets does for them, over n vertices. A flip asks only for edges with a corner of the needle it removes.
+func needleEdgeTable(tris [][3]int, needles []int, n int) *edgetable.Table {
+	corner := make([]bool, n)
+	for _, t := range needles {
+		for _, v := range tris[t] {
+			corner[v] = true
+		}
+	}
+	var near []int
+	for t, tri := range tris {
+		if corner[tri[0]] || corner[tri[1]] || corner[tri[2]] {
+			near = append(near, t)
+		}
+	}
+	edges := edgetable.New(3 * len(near))
+	for _, t := range near {
+		for k, a := range tris[t] {
+			edges.Set(a, tris[t][(k+1)%3], t)
+		}
+	}
+	return edges
+}
+
 // needleEdge returns the index k of tri's longest edge (tri[k], tri[k+1]) when
 // the opposite vertex lies within needleUlps float steps of that edge's line,
 // read on the rounded points.
 func needleEdge(held []r3.Vec, tri [3]int) (int, bool) {
+	if clearlyTall(held[tri[0]], held[tri[1]], held[tri[2]]) {
+		return 0, false
+	}
 	k, longest := 0, -1.0
 	for j := range 3 {
 		if l := held[tri[(j+1)%3]].Sub(held[tri[j]]).Len(); l > longest {
@@ -135,6 +174,21 @@ func needleEdge(held []r3.Vec, tri [3]int) (int, bool) {
 	}
 	ulp := math.Nextafter(scale, math.Inf(1)) - scale
 	return k, height <= needleUlps*ulp
+}
+
+// clearlyTall reports, from squared lengths alone, that the triangle a, b, c is far from a needle: its least height is
+// over 2^-40 of its largest coordinate, where needleUlps steps are under 2^-46 of it. Its height is then too far from
+// the threshold for the rounding of needleEdge's own lengths to change its answer. It reports false where a square
+// leaves the normal range.
+func clearlyTall(a, b, c r3.Vec) bool {
+	u, v, w := b.Sub(a), c.Sub(a), c.Sub(b)
+	longest := max(u.Dot(u), v.Dot(v), w.Dot(w))
+	n := u.Cross(v)
+	scale := max(math.Abs(a.X), math.Abs(a.Y), math.Abs(a.Z), math.Abs(b.X), math.Abs(b.Y), math.Abs(b.Z),
+		math.Abs(c.X), math.Abs(c.Y), math.Abs(c.Z))
+	low := scale * 0x1p-40
+	least := low * low * longest
+	return least >= 0x1p-900 && longest <= 0x1p900 && n.Dot(n) > least && n.Dot(n) <= math.MaxFloat64
 }
 
 // flipKeepsSurface decides exactly that the facets (u, w, b) and (w, u, d)

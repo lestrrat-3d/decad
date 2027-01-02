@@ -176,9 +176,15 @@ func plainAbs(x float64) float64 {
 
 // appendWithinPaid is appendOverlapsPaid that, where within is not nil, also leaves out the boxes that within misses.
 func (t BoxTree) appendWithinPaid(dst []int, box [2]r3.Vec, within *slabBox, paid int, charge func(int) error) ([]int, error) {
-	nodes := t.tree.nodes
+	return appendWithinNodes(&t.tree, nil, dst, box, within, paid, charge)
+}
+
+// appendWithinNodes is appendWithinPaid over tree. Where split is not nil, tree is its tree, and an unsplit node is split
+// when it is reached.
+func appendWithinNodes(tree *heldBoxTree, split *splitTree, dst []int, box [2]r3.Vec, within *slabBox, paid int,
+	charge func(int) error) ([]int, error) {
 	from := len(dst)
-	if len(nodes) == 0 {
+	if len(tree.nodes) == 0 {
 		return dst, charge(1)
 	}
 	var room [128]int
@@ -191,17 +197,22 @@ func (t BoxTree) appendWithinPaid(dst []int, box [2]r3.Vec, within *slabBox, pai
 			left = overlapPoll
 		}
 		last := len(stack) - 1
-		node := &nodes[stack[last]]
+		index := stack[last]
+		node := &tree.nodes[index]
 		stack = stack[:last]
 		if !BoxesOverlap(box, node.box) || within != nil && within.misses(&node.box) {
 			continue
+		}
+		if split != nil && node.leafStart == unsplitNode {
+			split.split(index)
+			node = &tree.nodes[index] // The split may have moved the nodes.
 		}
 		if node.leafStart < 0 {
 			stack = append(stack, node.right, node.left)
 			continue
 		}
 		start, end := node.leafStart, node.leafStart+node.leafCount
-		facets, boxes, hits := t.tree.facets[start:end], t.tree.slotBoxes[start:end], 0
+		facets, boxes, hits := tree.facets[start:end], tree.slotBoxes[start:end], 0
 		// The matches are held here until their charge passes, so each box is tested once and a refusal writes none
 		// of this leaf into dst's backing array.
 		var found [heldBoxLeafSize]int

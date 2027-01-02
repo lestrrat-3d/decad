@@ -143,6 +143,10 @@ func (bm *BoolMesh) lateSurface(other *BoolMesh, kept []KeptFacet, rims map[stri
 		side := side01([2]bool{!f.Second})
 		away[side] = max(away[side], f.Delta)
 		for k, beta := range f.Beta {
+			// A corner that raises neither figure it could reach needs no look-up.
+			if beta <= away[side] && (beta <= rest || !flush && f.Keys[k] != "") {
+				continue
+			}
 			if _, rim := rims[f.Keys[k]]; f.Keys[k] == "" || rim && flush {
 				rest = max(rest, beta)
 			} else if !rim {
