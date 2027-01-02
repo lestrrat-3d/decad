@@ -208,14 +208,14 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 				return BandResult{}, err
 			}
 			mass.Moments = &moments
+			mass.Areas = capband.PatchAreas(band.Geom)
 			v, err := capband.BandVolume(mass, work)
 			if err != nil {
 				return BandResult{}, err
 			}
 			bandVolume = proofbound.BoundedAdd(bandVolume, proofbound.MeasuredScalar(sign*v.Value, v.Bound))
-			for _, g := range band.Geom {
-				pa, pb := capband.AreaOf(g)
-				patchArea = proofbound.BoundedAdd(patchArea, proofbound.MeasuredScalar(pa, pb))
+			for _, area := range mass.Areas {
+				patchArea = proofbound.BoundedAdd(patchArea, area)
 			}
 			if err := ctx.Err(); err != nil {
 				return BandResult{}, err

@@ -55,6 +55,8 @@ type cutShape struct {
 	booleans bool
 	// blendOnMesh prefers this shape for a blend that picks the same edges on both shapes.
 	blendOnMesh bool
+	// selects names the queries on the body that this shape answers (booleandispatch.Hooks.Selects).
+	selects booleandispatch.Selects
 	// blendFirst puts every Fillet and Chamfer on this shape first, as a blind pocket's is (askPocketBlend).
 	blendFirst bool
 	// notches names the tool of each side notch the body holds (heldNotches). Where the body holds one, a chamfer whose
