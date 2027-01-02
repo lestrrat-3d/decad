@@ -1374,6 +1374,9 @@ func (l *chamferLoop) cutterMesh(ctx context.Context, d, over, band, target floa
 	if straight {
 		if bound, ok := l.straightBound(m.verts, d, over); ok && bound < m.bound {
 			m.bound = bound
+		} else if m.bound < l.roundingRoom(m.verts, d+max(over, band)) {
+			// The sagitta says nothing of the corners, and a fine one can lie below their rounding.
+			m.bound = max(m.bound, l.sectionRound(sections, heights, d))
 		}
 	}
 	return m, nil

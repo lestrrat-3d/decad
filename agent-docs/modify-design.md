@@ -2363,7 +2363,10 @@ that reaches the arc's foot, or an arc-arc corner that changes sides of the line
 `ErrUnsupported`. The cutter's bound is 0.0002 mm plus that departure and `MeshRims.Place`, how far its corners may be
 off by rounding and at tangent junctions. It is the bound of every vertex, so each reader of the Cut takes all of it.
 No face of such a cutter claims an exact plane, even one square to a world axis. A cutter of lines alone is its own
-true solid: it has no `Place` and no volume error, and its faces square to an axis keep their planes. A junction whose
+true solid up to the rounding of its corners. Its bound, which is then its `Place`, is how far they are off
+(`runRound`): the exact distance of each corner from the offset line it lies on, both distances over the sine where it
+lies on two, and the rounding of placing it in space. Exact corners give zero, so such a cutter has no volume error and
+its faces square to an axis keep their planes. A junction whose
 sine lies between 1e-9 and 1e-7 counts as smooth, so it adds no layers, but its corner is still a mitre.
 `smoothDeparture` charges `rho dphi` plus the twist there, over the whole height of the cutter: the corner's distance
 from the arc's centre is linear in the setback and its azimuth moves one way. The number of chords of an arc comes from
@@ -13820,7 +13823,9 @@ retained plane"). `brepmodify.RetainedLoopChamfer` (`internal/brepmodify/retaine
   loop of lines alone has no chord: where every wall is stored exactly square to the face and every corner turns by a
   sine of at least 1e-3, its vertices carry only their rounding and what the loop's edges are off by, grown by the
   mitres (`straightBound`), where that is below the sagitta, so its Cut adds no chord-wide strip to the result's area
-  bound. A nearly straight turn keeps the sagitta: a wall that leans by a rounding moves such a corner by far more than
+  bound. Where that does not apply, a cutter of lines whose sagitta is fine enough for rounding to reach it
+  (`roundingRoom`) carries at least what its corners are off by (`sectionRound`). A nearly straight turn keeps the sagitta: a
+  wall that leans by a rounding moves such a corner by far more than
   its own offset. Every cutter of a loop that turns by a sine under 1e-3 between two straight segments, with slanted
   walls and used-up edges included, adds the same term for those segments to its bound (`turnBound`): what the edge is
   off by, its rounding and 1e-12 of the largest offset for a wall read as square, times the mitre beside a short
