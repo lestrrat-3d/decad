@@ -114,6 +114,7 @@ func (q *roundedPoint) radialOf(d disk) int {
 // matrix's, and near* enclose the matrix, its inverse and the offset. stretch bounds how far matrix's length factor lies
 // from 1 (massmoment.MapCharge).
 type partMap struct {
+	forward     [3][3]*big.Rat // the matrix of the map that newPartMap was given
 	adjugate    [3][3]*big.Rat
 	det         *big.Rat
 	offset      ratVec
@@ -125,7 +126,7 @@ type partMap struct {
 
 // newPartMap reports false for a singular matrix.
 func newPartMap(matrix [3][3]*big.Rat, offset ratVec) (partMap, bool) {
-	out := partMap{det: massmoment.Determinant(matrix), offset: offset}
+	out := partMap{forward: matrix, det: massmoment.Determinant(matrix), offset: offset}
 	if out.det.Sign() == 0 {
 		return partMap{}, false
 	}

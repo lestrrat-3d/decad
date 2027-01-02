@@ -480,6 +480,11 @@ func (o *verifyPairOutcome) appendTouch(ctx context.Context, history boolchain.S
 	limit := touchShare * boxDiagonal(a.Bounds, b.Bounds)
 	width, ok, err := turnedtouch.Width(ctx, history, a, b, limit)
 	if err == nil && !ok && a.Solid && b.Solid {
+		if moves, read := history.(pointquery.History); read {
+			width, ok, err = pointquery.CoaxialTouchWidth(ctx, moves, a, b, limit)
+		}
+	}
+	if err == nil && !ok && a.Solid && b.Solid {
 		pa, aok := a.Payload.(prismrecord.Payload)
 		pb, bok := b.Payload.(prismrecord.Payload)
 		if aok && bok {
