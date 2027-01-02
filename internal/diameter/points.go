@@ -181,9 +181,9 @@ func scanSpatialBlocks(ctx context.Context, ordered []spatialPoint, blocks []spa
 		skipSq = limit * limit
 	}
 	work, carried := 0, proofbound.CarriedWork(ctx)
-	// row and column hold the current block pair's points, copied to this frame:
-	// the race detector checks one copy per block instead of every read below.
-	var row, column [pointBlockSize]spatialPoint
+	// The coordinates are copied into flat arrays, which the inner loop reads without moving whole points.
+	var column struct{ x, y, z [pointBlockSize]float64 }
+	var row [pointBlockSize]spatialPoint
 	for ai := worker; ai < len(blocks); ai += workers {
 		a := blocks[ai]
 		if carried != nil && carried.SpendWork(uint64(len(blocks)-ai)) != nil {
@@ -196,8 +196,6 @@ func scanSpatialBlocks(ctx context.Context, ordered []spatialPoint, blocks []spa
 			if work%proofbound.WorkPollInterval == 0 && ctx.Err() != nil {
 				return pairMaximum{}
 			}
-			// Each box encloses every point in its leaf. skipMargin
-			// keeps the floating upper bound above skipped pairs.
 			if skipSq > 0 && blockPairDistanceUpperSq(a.box, b.box) < skipSq {
 				count := (a.end - a.begin) * (b.end - b.begin)
 				if ai == bi {
@@ -212,26 +210,37 @@ func scanSpatialBlocks(ctx context.Context, ordered []spatialPoint, blocks []spa
 			if carried != nil && carried.SpendWork(uint64((a.end-a.begin)*(b.end-b.begin))) != nil {
 				return pairMaximum{}
 			}
-			copy(column[:], ordered[b.begin:b.end])
+			second := ordered[b.begin:b.end]
+			for k := range second {
+				column.x[k], column.y[k], column.z[k] = second[k].value.X, second[k].value.Y, second[k].value.Z
+			}
+			x := column.x[:len(second)]
+			y, z := column.y[:len(x)], column.z[:len(x)]
 			for first := range a.end - a.begin {
 				from := row[first]
 				secondBegin := 0
 				if ai == bi {
 					secondBegin = first + 1
 				}
-				for second := secondBegin; second < b.end-b.begin; second++ {
-					work++
-					if work%proofbound.WorkPollInterval == 0 && ctx.Err() != nil {
-						return pairMaximum{}
-					}
-					to := column[second]
-					// The sign of delta does not change its squares or its Len.
-					delta := from.value.Sub(to.value)
-					if skipSq > 0 && delta.X*delta.X+delta.Y*delta.Y+delta.Z*delta.Z < skipSq {
+				count := len(x) - secondBegin
+				if work%proofbound.WorkPollInterval+count >= proofbound.WorkPollInterval && ctx.Err() != nil {
+					return pairMaximum{}
+				}
+				work += count
+				// No pair of this row reaches skipSq where the farthest point of b's box does not.
+				if skipSq > 0 && pointBlockDistanceUpperSq(from.value, b.box) < skipSq {
+					continue
+				}
+				fx, fy, fz := from.value.X, from.value.Y, from.value.Z
+				for k := secondBegin; k < len(x); k++ {
+					dx, dy, dz := fx-x[k], fy-y[k], fz-z[k]
+					// skipSq is zero while no distance can be skipped, and no sum of squares is below zero.
+					if dx*dx+dy*dy+dz*dz < skipSq {
 						continue
 					}
-					distance := delta.Len()
-					candidate := pairMaximum{distance: distance, i: min(from.index, to.index), j: max(from.index, to.index)}
+					distance := r3.Vec{X: dx, Y: dy, Z: dz}.Len()
+					index := second[k].index
+					candidate := pairMaximum{distance: distance, i: min(from.index, index), j: max(from.index, index)}
 					if betterPair(candidate, best) {
 						best = candidate
 						if distance > 1e-100 && distance < 1e100 {
