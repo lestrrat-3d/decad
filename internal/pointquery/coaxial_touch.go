@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/boolchain"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
@@ -306,7 +307,7 @@ func removed(tools []placedPrism, p ratVec) bool {
 				}
 			}
 		}
-		if !(at[0].Cmp(lo[0]) < 0 || at[0].Cmp(hi[0]) > 0 || at[1].Cmp(lo[1]) < 0 || at[1].Cmp(hi[1]) > 0) {
+		if at[0].Cmp(lo[0]) >= 0 && at[0].Cmp(hi[0]) <= 0 && at[1].Cmp(lo[1]) >= 0 && at[1].Cmp(hi[1]) <= 0 {
 			return true
 		}
 	}
@@ -453,7 +454,7 @@ func (c *coaxialShaft) solids(body *topo.Body, outer affine, tools []placedPrism
 		if ok {
 			var prism exactPrism
 			if prism, ok = readExactPrism(tool); ok {
-				tools = append(tools[:len(tools):len(tools)], placedPrism{prism: prism, lift: at.after(prism.lift)})
+				tools = append(slices.Clip(tools), placedPrism{prism: prism, lift: at.after(prism.lift)})
 			}
 		}
 		return c.solids(inputs[0], outer, tools, witnessing && ok, depth+1)
