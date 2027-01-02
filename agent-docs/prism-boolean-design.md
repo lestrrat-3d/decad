@@ -4284,7 +4284,8 @@ reflex corner keeps the mesh path, which admits it on the prism's own record.
   alone. The flush and through reaches widen their boxes by the largest `δ`,
   B7 and the bands' boxes too, and on each face the tool meets, the tool's
   section must be certified clear of every loop within `δ` (Part K §8.3, T1
-  and T2). The walk reach, the crossing reach and a wall of the tool in a far
+  and T2). A face left out by "Tool inside a round wall" keeps `δ` of room
+  instead. The walk reach, the crossing reach and a wall of the tool in a far
   face's plane keep the mesh path.
 - **Record.** Every face keeps its index, so the bands, their patches' roles and
   the roles of all other faces stay. A planar face the tool opens takes the
@@ -4451,12 +4452,27 @@ takes keeps its record, its face order and its roles.
   Every comparison is strict, between exact squares, with each radius moved
   against the test by its bound. A disk is convex, so an outline inside it holds
   the section inside it. A section round the circle is neither.
+- **Arc beside the tool.** A round hole can cross the circle of a wall whose arc
+  runs elsewhere, as between two lobes of a knob. Where a section of one whole
+  circle is neither inside nor outside, `ToolRecord.missesArc` reads the arc
+  itself. The tool's center must lie outside the angle the arc covers, by exact
+  cross products with the arc's recorded ends. The distance from a point to a
+  point of a circle grows with the angle between them, so an end of the arc is then
+  its nearest point, and both ends must be further off than the tool's radius.
+  Where the recorded end is off the circle that the start states, the squares of
+  the two radii bound the step between them, and the tool keeps that much more room.
+- **Displaced target.** A recorded point of a blended target may lie `δ` from
+  the one it denotes ("Displaced contours" above). Every reading by circle or arc,
+  a band's circles and the opening test of "Pocket floors" then leave `δ` more
+  room (`ToolRecord.Margin`). Each face read so stays at a positive distance from
+  the tool in the body the record denotes, so it may be left out.
 - **Faces left out.** A round wall along the sweep whose circle the section is
-  inside or outside of is at a positive distance from the tool's tube, at every
-  height. So is a planar face across the sweep when one of its holes is a whole
-  circle with the section inside, or its outline is one with the section outside.
-  The top of a plate round a boss is such a face for a hole down through the
-  boss. The reaches skip both, and B7 skips the wall.
+  inside or outside of, or whose arc it misses, is at a positive distance from
+  the tool's tube, at every height. So is a planar face across the sweep when
+  one of its holes is a whole circle with the section inside, or its outline is
+  one with the section outside. The top of a plate round a boss is such a face
+  for a hole down through the boss. The reaches skip both, and B7 skips the
+  wall.
 - **Why the reaches still hold.** Their proofs need an open set round the tube
   that meets no other face ("Pin across several faces", step 1). The tube is
   compact and each face left out is closed and apart from it, so the tube grown

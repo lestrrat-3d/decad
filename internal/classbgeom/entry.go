@@ -435,7 +435,7 @@ func admitPair(ctx context.Context, xPayload, yPayload topo.Payload, placement r
 		Profile: shifted.Profile, Z0: shifted.Z0, Z1: shifted.Z1,
 		Z0Delta: shifted.Z0Delta, Z1Delta: shifted.Z1Delta,
 		Z0Denoted: shifted.Z0Denoted, Z1Denoted: shifted.Z1Denoted, Axis: cp.axis, Sign: cp.sign,
-		ByCircle: lift.byCircle,
+		ByCircle: lift.byCircle, Margin: margin,
 	}
 	// B6: every line runs along a reference axis. Under B4 that is parallel
 	// or perpendicular to the other operand's normal. With lift.byCircle a line of

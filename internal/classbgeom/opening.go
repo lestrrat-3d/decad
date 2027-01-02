@@ -70,7 +70,7 @@ func (cp *Pair) inOpening(ctx context.Context, fi int) (bool, error) {
 		if leavesOuter(section.Outer, hole) {
 			continue
 		}
-		apart, err := prismcells.LoopClear(budget, section.Outer, []sectionrecord.LoopRecord{hole}, 0)
+		apart, err := prismcells.LoopClear(budget, section.Outer, []sectionrecord.LoopRecord{hole}, cp.margin)
 		if err != nil {
 			return false, err
 		}

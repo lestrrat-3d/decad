@@ -53,9 +53,7 @@ func bandsClear(cp Pair) (bool, error) {
 			if err != nil {
 				return false, err
 			}
-			// A displaced target's reaches read every face its tube meets,
-			// by box alone.
-			if !apart || cp.margin > 0 {
+			if !apart {
 				continue
 			}
 			// The tube misses the face, so no reach reads it. A band between two
