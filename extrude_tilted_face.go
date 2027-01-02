@@ -81,9 +81,13 @@ func extrudeToTiltedFace(ctx context.Context, d *Document, s *sketch.Sketch, p *
 		return nil, false, nil
 	}
 	sweep := frame.N()
-	// The face's side and distances are read from the plane the sweep starts on.
-	origin := frame.Origin().Add(sweep.Scale(start.Z))
-	travel, minS, maxS, ok := polygonSide(poly, origin, sweep)
+	travel, minS, maxS, ok := polygonSide(poly, frame.Origin(), sweep)
+	if start.IsSet() {
+		// The face's side and distances are read from the plane the sweep starts on, with the rounding charged.
+		var side int
+		side, minS, maxS, ok = start.Side(poly, frame)
+		travel = float64(side)
+	}
 	if !ok {
 		return nil, false, nil
 	}
@@ -109,6 +113,10 @@ func extrudeToTiltedFace(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	made = append(made, base)
 	box, err := base.Bounds()
 	if err != nil || !footprintInside(poly, frame, box.Min, box.Max, box.Bound.Base(), length) {
+		return nil, false, nil
+	}
+	// A face nearer to the start plane than the extrusion's own rounding may meet the held start cap.
+	if start.IsSet() && !(minS > box.Bound.Base()) {
 		return nil, false, nil
 	}
 	verts, tris := tiltedStopTool(poly, sweep.Scale(travel), 2*length)
