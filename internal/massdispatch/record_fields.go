@@ -31,7 +31,7 @@ var recordFields = map[reflect.Type]string{
 	reflect.TypeFor[boredshaft.Slant]():     "Target Tool faces",
 	reflect.TypeFor[boredshaft.Drilled]():   "Payload",
 	reflect.TypeFor[flatshaft.Payload]():    "Shaft Tools shaft proven",
-	reflect.TypeFor[flatshaft.Tool]():       "Prism faces",
+	reflect.TypeFor[flatshaft.Tool]():       "Prism planes",
 	reflect.TypeFor[cavityrecord.Payload](): "Outer Void Xform Clearance now",
 	reflect.TypeFor[revolvebore.Payload]():  "Candidate Boss MeshChord placement",
 	reflect.TypeFor[revolvebore.Boss]():     "Tool Original High Reversed Origins",

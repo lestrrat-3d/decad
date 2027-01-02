@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/r3"
 
@@ -29,8 +30,8 @@ type names struct{ origins, upstream []provenance.Ref }
 
 // Tool is the prism of one flat and its faces by role.
 type Tool struct {
-	Prism prismrecord.Payload
-	faces map[string]plane
+	Prism  prismrecord.Payload
+	planes map[string]plane
 }
 
 // plane is a flat face of a tool.
@@ -85,7 +86,7 @@ func Of(target, tool *topo.Body) (Payload, bool) {
 	var p Payload
 	switch held := target.Payload.(type) {
 	case Payload:
-		p = Payload{Shaft: held.Shaft, Tools: held.Tools[:len(held.Tools):len(held.Tools)], shaft: held.shaft}
+		p = Payload{Shaft: held.Shaft, Tools: slices.Clip(held.Tools), shaft: held.shaft}
 	case revolveplan.Payload:
 		if len(target.Lumps) != 1 || len(target.Lumps[0].Shells) != 1 {
 			return Payload{}, false
@@ -167,7 +168,7 @@ func toolOf(prism prismrecord.Payload, faces []*topo.Face) (Tool, bool) {
 	if len(prism.Profile.Holes) != 0 || len(faces) != n+2 {
 		return Tool{}, false
 	}
-	t := Tool{Prism: prism, faces: map[string]plane{}}
+	t := Tool{Prism: prism, planes: map[string]plane{}}
 	for i, f := range faces {
 		s, flat := f.Surface.(surfacegeom.Plane)
 		if !flat {
@@ -202,7 +203,7 @@ func toolOf(prism prismrecord.Payload, faces []*topo.Face) (Tool, bool) {
 		if truth == nil && f.AxialDelta == 0 && f.ExtentDelta == 0 && f.NormalBound == 0 {
 			truth = facetedrecord.FaceTruePlane(s, f).WithDrawn(f.Truth().Drawn)
 		}
-		t.faces[role] = plane{names: names{f.Origins, f.Upstream}, surface: s, reversed: f.Reversed, normal: f.NormalRecord,
+		t.planes[role] = plane{names: names{f.Origins, f.Upstream}, surface: s, reversed: f.Reversed, normal: f.NormalRecord,
 			truth: truth, cap: f.CapRecord, delta: f.AxialDelta, hasDelta: f.HasAxialDelta}
 	}
 	return t, true

@@ -89,7 +89,8 @@ func (p Piece) reading(t series) (at, bool) {
 	of := func(l Line) series { return boredshaft.SeriesConst(l.Value(from)).Add(step.Scale(l.Slope)) }
 	out.z, out.radius, out.off = boredshaft.SeriesConst(from).Add(step), of(p.Round), of(p.Off)
 	sum := out.radius.Add(out.off)
-	root, ok := series{}, false
+	var root series
+	var ok bool
 	if open {
 		root, ok = sum.Scale(p.Round.Slope.Sub(p.Off.Slope).Mul(span)).Sqrt()
 		out.half = t.Mul(root)

@@ -65,7 +65,7 @@ func Build(ctx context.Context, env topo.Env, p Payload) (*topo.Body, error) {
 		f.Origins, f.Upstream = was.origins, was.upstream
 	}
 	for _, n := range l.News {
-		b.add(p.Tools[n.Flat].faces[n.role], n.area)
+		b.add(p.Tools[n.Flat].planes[n.role], n.area)
 	}
 	for _, c := range l.Corners {
 		held, bound := l.Frame.World(l.At(c))
@@ -298,7 +298,7 @@ func (b *builder) rim(e Edge) bool {
 	}
 	turn, _ := angle(a.Radius, a.Off)
 	length := a.Radius.Mul(pi.Sub(turn)).Mul(pt(2))
-	edge.Curve = surfacegeom.Arc3{Center: circle.Center, Axis: circle.Axis, Radius: circle.Radius}
+	edge.Curve = surfacegeom.Arc3(circle)
 	// e goes counterclockwise about the frame's axis.
 	edge.Start, edge.End = b.at[e.From], b.at[e.To]
 	along := circle.Axis.Dot(b.Frame.Axis(2)) > 0
@@ -418,12 +418,12 @@ func (b *builder) measure() bool {
 		area = area.Sub(lost)
 		return left.Lo > 0
 	}
-	for i, lost := range b.Layout.walls {
+	for i, lost := range b.walls {
 		if lost != (iv{}) && !less(b.face(Face{OnWall, i}), lost) {
 			return false
 		}
 	}
-	for i, lost := range b.Layout.rings {
+	for i, lost := range b.rings {
 		if lost != (iv{}) && !less(b.face(Face{OnRing, i}), lost) {
 			return false
 		}

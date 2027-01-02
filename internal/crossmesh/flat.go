@@ -151,7 +151,7 @@ func (b *flatMesher) setLines(ctx context.Context, turned revolveplan.Payload) e
 		p := b.At(c)
 		turns = append(turns, math.Atan2(mid(p[1]), mid(p[0]))-b.off)
 	}
-	const clear, least = 1.0 / 16, 1.0 / 128
+	const ample, least = 1.0 / 16, 1.0 / 128
 	best := 0.0
 	for n := max(counts.Angular, 8); n < counts.Angular+24; n++ {
 		step, near := 2*math.Pi/float64(n), 0.5
@@ -162,7 +162,7 @@ func (b *flatMesher) setLines(ctx context.Context, turned revolveplan.Payload) e
 		if near > best {
 			best, b.n, b.step = near, n, step
 		}
-		if near >= clear {
+		if near >= ample {
 			break
 		}
 	}
