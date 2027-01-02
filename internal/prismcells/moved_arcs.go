@@ -37,14 +37,20 @@ type WallShift struct {
 //   - apart: the held walls stay more than d apart, so the denoted ones do not meet;
 //   - met at a vertex of the arrangement, whether it cut a wall there or both walls end there. meetingOf bounds how far
 //     every such point near the vertex lies from it, and otherCrossing proves that there is none elsewhere;
+//   - an arc and a line of the other operand that touches it where the arc's own record does (tangentMeet). Where the
+//     result's boundary leaves the vertex along that line only, no vertex of it moves and the contact is charged d.
+//     Elsewhere it is charged the length the contact can slide along the line;
 //   - one carrier with a shared span, which is charged its gap and d;
 //   - a blend wall and a wall of the other operand on the carrier of an unshifted wall beside it (footMeet).
+//
+// slid reports that the arrangement holds a tangent contact. The result's straight walls can then lie off the denoted
+// ones by moved, with no arc of it left to say so, so a caller marks its lines as shifted.
 //
 // A vertex and a span must also lie on the boundary of the selected cells. A cell that appears or vanishes there then
 // lies within the charge of the result's boundary. Away from it nothing would state such a cell, as where an empty
 // result has a touch.
 func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.Entity]Origin, profiles, selected []*sketch.Profile,
-	a, b momentinput.LoopRecord, shiftsA, shiftsB []WallShift) (moved float64, sameWalls, ok bool, err error) {
+	a, b momentinput.LoopRecord, shiftsA, shiftsB []WallShift) (moved float64, sameWalls, slid, ok bool, err error) {
 	shift := func(o Origin) WallShift {
 		shifts := shiftsA
 		if o.IsB {
@@ -61,7 +67,7 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 		}
 	}
 	if moved == 0 {
-		return 0, true, true, nil
+		return 0, true, false, true, nil
 	}
 	// displaced is the two walls' displacements, both zero for a pair that needs no reading. A wall that only its walk
 	// displaced is charged by ChargeCrossings. Beside a shifted one it adds to the sum.
@@ -93,7 +99,7 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 	}
 	coincident, ok, err := crossOperandEdges(budget, tags, profiles)
 	if err != nil || !ok {
-		return 0, false, false, err
+		return 0, false, false, false, err
 	}
 	pairOf := func(x, y Origin) [2]int {
 		if x.IsB {
@@ -113,23 +119,27 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 		joined[pairOf(x, y)] = true
 	}
 	if ok, err := spans.OnBoundary(budget, selected); err != nil || !ok {
-		return 0, false, false, err
+		return 0, false, false, false, err
 	}
 
 	vertices, ok, err := arrangedVertices(budget, profiles)
 	if err != nil || !ok {
-		return 0, false, false, err
+		return 0, false, false, false, err
 	}
-	boundary, err := boundaryVertices(budget, selected)
+	walked, err := boundaryEdges(budget, selected)
 	if err != nil {
-		return 0, false, false, err
+		return 0, false, false, false, err
 	}
+	boundary := boundaryVertices(walked)
 	met := map[[2]int][]meeting{}
+	slivers := false
+	// read is the pairs tangentMeet read. Its one meeting holds every point the two walls can share.
+	read := map[[2]int]bool{}
 	for at, ends := range vertices {
 		for i := range ends {
 			for j := i + 1; j < len(ends); j++ {
 				if err := budget.Step(); err != nil {
-					return 0, false, false, err
+					return 0, false, false, false, err
 				}
 				p, q := ends[i], ends[j]
 				if p.edge.Entity == q.edge.Entity || coincident.JoinedAt(p.edge.Entity, q.edge.Entity, at) || recordedCorner(tags, p, q) {
@@ -138,19 +148,37 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 				x, okX := tags[p.edge.Entity]
 				y, okY := tags[q.edge.Entity]
 				if !okX || !okY {
-					return 0, false, false, nil
+					return 0, false, false, false, nil
 				}
 				dx, dy := displaced(x, y)
 				if dx == 0 && dy == 0 || touch(x, y) {
 					continue
 				}
 				m, ok := meetingOf(p, q, dx, dy)
+				tangent := false
+				if !ok {
+					line := q.seg
+					m, ok = tangentMeet(loops, shift, at, x, y, dx, dy)
+					if !ok {
+						line = p.seg
+						m, ok = tangentMeet(loops, shift, at, y, x, dy, dx)
+					}
+					tangent = ok
+					// Only one of dx and dy is not zero here: the arc's.
+					if ok && onlyAlong(walked, ends, line) {
+						m.charge = max(dx, dy)
+					}
+				}
 				if !ok || !boundary[at] {
-					return 0, false, false, nil
+					return 0, false, false, false, nil
 				}
 				moved = max(moved, m.charge)
 				if x.IsB != y.IsB {
 					met[pairOf(x, y)] = append(met[pairOf(x, y)], m)
+					read[pairOf(x, y)] = read[pairOf(x, y)] || tangent
+				}
+				if tangent {
+					slivers = true
 				}
 			}
 		}
@@ -159,7 +187,7 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 	for i, wallA := range a.Segments {
 		for j, wallB := range b.Segments {
 			if err := budget.Step(); err != nil {
-				return 0, false, false, err
+				return 0, false, false, false, err
 			}
 			dx, dy := displaced(Origin{Hole: -1, Segment: i}, Origin{IsB: true, Hole: -1, Segment: j})
 			if dx == 0 && dy == 0 || touch(Origin{Hole: -1, Segment: i}, Origin{IsB: true, Hole: -1, Segment: j}) {
@@ -169,6 +197,8 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 			pair := [2]int{i, j}
 			apart := false
 			switch {
+			case read[pair]:
+				apart = !joined[pair]
 			case joined[pair]:
 				apart = len(met[pair]) == 0 && endsApart(wallA, wallB, sum)
 			case len(met[pair]) > 0:
@@ -177,11 +207,12 @@ func (d SceneDelta) MovedWalls(budget *proofbound.WorkBudget, tags map[sketch.En
 				apart = wallsApart(wallA, wallB, sum)
 			}
 			if !apart {
-				return 0, false, false, nil
+				return 0, false, false, false, nil
 			}
 		}
 	}
-	return moved, !crowdedVertex(vertices, tags, shift), true, nil
+	// A tangent contact that the shift opens into two crossings leaves a sliver no recorded wall stands for.
+	return moved, !slivers && !crowdedVertex(vertices, tags, shift), slivers, true, nil
 }
 
 // footMeet reports that wall j of other meets the blend wall i of loop only where i meets its own neighbor, an exact
@@ -226,6 +257,75 @@ func footMeet(loop momentinput.LoopRecord, i int, other momentinput.LoopRecord, 
 		}
 	}
 	return false
+}
+
+// tangentMeet is the meeting at the vertex at of the arc c and the line l of the other operand, where the record of c's
+// own loop makes them tangent there: at is an end of c, the wall of c's loop beside it is an unshifted line on l's
+// carrier, and that line is exactly square to c's radius. c lies within dc of the arc it denotes and l on its own, so dl
+// must be zero. A point of the denoted arc on l's line lies within dc of the held circle, of radius r, so it lies within
+// sqrt(2*r*dc + dc^2) of at. That length is the meeting's reach and charge: the walls' ends move by dc only across the
+// line, but where they cross slides along it. Both ends of l must lie farther than that from at.
+func tangentMeet(loops map[bool]momentinput.LoopRecord, shift func(Origin) WallShift, at [2]float64, c, l Origin,
+	dc, dl float64) (meeting, bool) {
+	if c.IsB == l.IsB || c.Hole >= 0 || l.Hole >= 0 || dc == 0 || dl != 0 {
+		return meeting{}, false
+	}
+	own, other := loops[c.IsB], loops[l.IsB]
+	n := len(own.Segments)
+	if c.Segment >= n || l.Segment >= len(other.Segments) {
+		return meeting{}, false
+	}
+	arc, isArc := own.Segments[c.Segment].(ArcSeg)
+	wall, isLine := other.Segments[l.Segment].(LineSeg)
+	if !isArc || !isLine || !WholeSegmentRange(arc.TStart, arc.TEnd) {
+		return meeting{}, false
+	}
+	p := momentinput.Point2{U: at[0], V: at[1]}
+	start, end := radiusSquares(arc)
+	radius := start
+	switch p {
+	case arc.Start:
+	case arc.End:
+		radius = end
+	default:
+		return meeting{}, false
+	}
+	v, ok := floatRats(p.U, p.V, arc.Center.U, arc.Center.V)
+	r, okR := floatRats(dc)
+	if !ok || !okR || start == nil || radius == nil || radius.Cmp(start) != 0 {
+		return meeting{}, false
+	}
+	au, av := new(big.Rat).Sub(v[0], v[2]), new(big.Rat).Sub(v[1], v[3])
+	for _, k := range [2]int{(c.Segment + n - 1) % n, (c.Segment + 1) % n} {
+		line, ok := own.Segments[k].(LineSeg)
+		if !ok || p != line.Start && p != line.End || shift(Origin{IsB: c.IsB, Hole: -1, Segment: k}).By != 0 ||
+			!SameCarrier(line, wall) {
+			continue
+		}
+		dir, ok := floatRats(line.Start.U, line.Start.V, line.End.U, line.End.V)
+		if !ok || ratDot([2]*big.Rat{au, av}, [2]*big.Rat{
+			new(big.Rat).Sub(dir[2], dir[0]), new(big.Rat).Sub(dir[3], dir[1])}).Sign() != 0 {
+			continue
+		}
+		rUp := proofarith.FloatRat(proofbound.RatSqrtUp(start))
+		ends, okEnds := floatRats(wall.Start.U, wall.Start.V, wall.End.U, wall.End.V)
+		if rUp == nil || !okEnds {
+			return meeting{}, false
+		}
+		// 2*r*dc + dc^2
+		square := new(big.Rat).Mul(new(big.Rat).Add(new(big.Rat).Add(rUp, rUp), r[0]), r[0])
+		slide := proofbound.RatSqrtUp(square)
+		s := proofarith.FloatRat(slide)
+		if s == nil {
+			return meeting{}, false
+		}
+		reach2 := new(big.Rat).Mul(s, s)
+		if squaredGap(v[:2], ends[:2]).Cmp(reach2) <= 0 || squaredGap(v[:2], ends[2:]).Cmp(reach2) <= 0 {
+			return meeting{}, false
+		}
+		return meeting{at: [2]*big.Rat{v[0], v[1]}, reach: slide, charge: slide}, true
+	}
+	return meeting{}, false
 }
 
 // crowdedVertex reports a vertex with a shifted wall where walls on three or more carriers end. A wall on the axis
@@ -295,9 +395,9 @@ func (r CoincidentReading) where(keep func(named, losing sketch.Entity) bool) Co
 	return out
 }
 
-// boundaryVertices is the vertices at the ends of the edges that exactly one of the selected cells walks.
-func boundaryVertices(budget *proofbound.WorkBudget, selected []*sketch.Profile) (map[[2]float64]bool, error) {
-	count, ends := map[edgeSpan]int{}, map[edgeSpan][][2]float64{}
+// boundaryEdges is how many of the selected cells walk each edge.
+func boundaryEdges(budget *proofbound.WorkBudget, selected []*sketch.Profile) (map[edgeSpan]walkedEdge, error) {
+	walked := map[edgeSpan]walkedEdge{}
 	for _, p := range selected {
 		for _, loop := range append([][]sketch.BoundaryEdge{p.Outer}, p.Holes...) {
 			for _, e := range loop {
@@ -305,23 +405,46 @@ func boundaryVertices(budget *proofbound.WorkBudget, selected []*sketch.Profile)
 					return nil, err
 				}
 				k := edgeSpan{entity: e.Entity, t0: e.TStart, t1: e.TEnd}
-				count[k]++
+				w := walked[k]
+				w.cells++
 				if n := len(e.Polyline); n > 0 {
-					ends[k] = [][2]float64{e.Polyline[0], e.Polyline[n-1]}
+					w.ends = [2][2]float64{e.Polyline[0], e.Polyline[n-1]}
+					w.placed = true
 				}
+				walked[k] = w
 			}
 		}
 	}
+	return walked, nil
+}
+
+// walkedEdge is one edge of the selected cells. It lies on the result's boundary where one cell walks it.
+type walkedEdge struct {
+	cells  int
+	ends   [2][2]float64
+	placed bool
+}
+
+// boundaryVertices is the vertices at the ends of the edges on the result's boundary.
+func boundaryVertices(walked map[edgeSpan]walkedEdge) map[[2]float64]bool {
 	out := map[[2]float64]bool{}
-	for k, n := range count {
-		if n != 1 {
-			continue
-		}
-		for _, at := range ends[k] {
-			out[at] = true
+	for _, w := range walked {
+		if w.cells == 1 && w.placed {
+			out[w.ends[0]], out[w.ends[1]] = true, true
 		}
 	}
-	return out, nil
+	return out
+}
+
+// onlyAlong reports that every edge of the result's boundary among ends lies on line's carrier.
+func onlyAlong(walked map[edgeSpan]walkedEdge, ends []vertexEnd, line momentinput.CurveSegment) bool {
+	for _, e := range ends {
+		k := edgeSpan{entity: e.edge.Entity, t0: e.edge.TStart, t1: e.edge.TEnd}
+		if walked[k].cells == 1 && !SameCarrier(e.seg, line) {
+			return false
+		}
+	}
+	return true
 }
 
 // meeting is a vertex where two walls meet: every point near it that lies within the walls' displacements of both

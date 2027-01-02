@@ -312,6 +312,7 @@ func buildBlendedMeridian(ctx context.Context, env topo.Env, sel string, matched
 		BlendHeld:    held,
 		ArcShift:     rp.ArcShift,
 		ShiftedLines: rp.ShiftedLines,
+		SliverLines:  rp.SliverLines,
 	}
 	if record == nil && rounded != 0 && rp.BlendDelta == 0 && rp.ArcShift == 0 {
 		out.ExactWalls, out.ConnectorWalls = blendWalls(rp.Profile.Outer, profile.Outer, segs)
