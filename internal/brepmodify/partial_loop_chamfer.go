@@ -1181,7 +1181,8 @@ func (r chamferRun) cutterMesh(ctx context.Context, d, over float64) (cutterMesh
 // nil src states none.
 func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *cellSource) (cutterMesh, error) {
 	l := r.loop
-	if err := l.lineJoins(r.first, r.count, false); err != nil {
+	joined, err := l.lineJoins(d+over, r.first, r.count, false)
+	if err != nil {
 		return cutterMesh{}, err
 	}
 	cr, err := r.cutterRings(d, over)
@@ -1214,6 +1215,9 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 	}
 	m.rims.Place = l.placeBound(m.verts, m.loose)
 	turned := l.turnBound(m.verts, d+over, r.first, r.count)
+	if joined > 0 {
+		turned = proofbound.AbsSumUpper(turned, joined)
+	}
 	if turned > 0 {
 		m.rims.Place = proofbound.AbsSumUpper(m.rims.Place, turned)
 	}

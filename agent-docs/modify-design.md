@@ -13825,10 +13825,14 @@ retained plane"). `brepmodify.RetainedLoopChamfer` (`internal/brepmodify/retaine
   walls and used-up edges included, adds the same term for those segments to its bound (`turnBound`): what the edge is
   off by, its rounding and 1e-12 of the largest offset for a wall read as square, times the mitre beside a short
   segment, over the sine. A turn under 1e-9 counts as one line and adds none. Such a
-  join is built only where its two bevels are proven to move by one offset (one held wall, two walls stored exactly
+  join is built where its two bevels are proven to move by one offset (one held wall, two walls stored exactly
   square to the face, or two walls in parallel stored planes with one lean), or where its held edges run exactly on one
-  line; otherwise the cutter is `ErrUnsupported` (`lineJoins`), since the crossing of bevels that move apart lies that
-  difference over the turn away. The partial route's cutter adds it for the
+  line. Two retained plane walls that both read as square (lean 0) but prove neither, as on a tilted sketch plane, add
+  how far rounding may put their crossing (`roundedJoin`): each bevel moves by at most `2h·|n_wall·n_face|` over the
+  offset `h`, the dot taken exactly from the stored axes, and the two moves cross over the sine of the true turn, read as
+  the exact sine of the held directions less what each edge's bound and rounding may turn it. Every other such join, one
+  with no positive sine left, and one whose crossing would pass half the shorter segment, is `ErrUnsupported`
+  (`lineJoins`), since the crossing of bevels that move apart lies that difference over the turn away. The partial route's cutter adds it for the
   segments of its run. A lofted cutter of two sections is not used: its twisted arc cells carry a larger facet bound, which the Boolean's rim
   rule `(δ_A + δ_B)/sin θ` turns into a larger body bound; the polyhedral cutter leaves the body's bound at the
   value its target already had.

@@ -682,18 +682,25 @@ func (l *chamferLoop) turnBound(verts []r3.Vec, h float64, first, count int) flo
 	return bound
 }
 
-// lineJoins refuses a join of two straight segments that turns by a sine under touchSine and whose bevels are not proven
-// to move by one offset, over the count segments from first; closed joins the last to the first. corner takes such a join
-// as one line, but bevels that move apart cross that difference over the turn away, which no bound covers as the turn
-// goes to zero. Segments whose held ends run exactly on one line have no crossing.
-func (l *chamferLoop) lineJoins(first, count int, closed bool) error {
+// lineJoins bounds the joins of two straight segments that turn by a sine under touchSine and whose bevels are not
+// proven to move by one offset, over the count segments from first; closed joins the last to the first. corner takes such
+// a join as one line, but bevels that move apart cross that difference over the turn away. The result is how far that may
+// put a cutter corner from the true one (roundedJoin), 0 for a loop with no such join; a join it cannot bound is
+// ErrUnsupported. h is the largest offset the cutter takes its sections at. Segments whose held ends run exactly on one
+// line have no crossing.
+func (l *chamferLoop) lineJoins(h float64, first, count int, closed bool) (float64, error) {
 	n := len(l.segs)
 	if l.circle || len(l.edges) != n || l.face == nil {
-		return nil
+		return 0, nil
 	}
+	bound := 0.0
 	check := func(i, j int) error {
 		a, b := l.segs[i], l.segs[j]
 		if a.arc || b.arc || a.held || b.held || !touches(a, b) || exactlyParallel(a, b) || l.sameOffset(i, j) {
+			return nil
+		}
+		if b, ok := l.roundedJoin(i, j, h); ok {
+			bound = max(bound, b)
 			return nil
 		}
 		return fmt.Errorf(`%w: the loop chamfer joins two edges that nearly run on one line beside walls not proven to `+
@@ -705,15 +712,79 @@ func (l *chamferLoop) lineJoins(first, count int, closed bool) error {
 			break
 		}
 		if err := check(i, (i+1)%n); err != nil {
-			return err
+			return 0, err
 		}
 		if j := l.beside(i, 1); closed && j != i && !l.isEaten(i, math.Inf(1)) {
 			if err := check(i, j); err != nil {
-				return err
+				return 0, err
 			}
 		}
 	}
-	return nil
+	return bound, nil
+}
+
+// roundedJoin bounds the crossing of the bevels of the straight segments i and j, whose walls are read as square to the
+// face (lean 0) while their stored axes need not be exactly so. A wall whose exact normal leans moves its bevel at depth h
+// by at most 2h times the exact dot of the two stored normals, which are unit to rounding. The crossing lies the two
+// moves together over the sine of the true turn away. That sine is the exact sine of the held directions less what each
+// true edge may turn from its held one, its lineBound and rounding at both ends over its length. It reports false where
+// the walls are not such planes, where an edge states no bound, where no positive sine is left, and where the crossing
+// would pass half the shorter segment.
+func (l *chamferLoop) roundedJoin(i, j int, h float64) (float64, bool) {
+	capPlane, ok := l.face.Surface.(surfacegeom.Plane)
+	if !ok {
+		return 0, false
+	}
+	up := storedNormal(capPlane.Frame)
+	move, slack, short := 0.0, 0.0, math.Inf(1)
+	var along [2]proof.DyV3
+	var length [2]float64
+	for k, seg := range []int{i, j} {
+		s := l.segs[seg]
+		if s.wall.held != nil || s.wall.lean != 0 {
+			return 0, false
+		}
+		normal, ok := l.wallNormal(seg)
+		if !ok {
+			return 0, false
+		}
+		edge, ok := l.lineBound(seg)
+		if !ok {
+			return 0, false
+		}
+		length[k] = s.p0.dist(s.p1)
+		short = min(short, length[k])
+		move = proofbound.AbsSumUpper(move, 2*h*proof.DyFloatUp(proof.DyAbs(proof.DvDot(normal, up))))
+		ends := []r3.Vec{l.edges[seg].Start.Position, l.edges[seg].End.Position}
+		off := proofbound.AbsSumUpper(edge, placeRound(ends, l.origin, 0, 0))
+		slack = proofbound.AbsSumUpper(slack, proofbound.DivUpper(2*off, length[k]))
+		along[k] = proof.DvSub(proof.DyVec(r3.Vec{X: s.p1.x, Y: s.p1.y}), proof.DyVec(r3.Vec{X: s.p0.x, Y: s.p0.y}))
+	}
+	// The lengths are rounded, so the sine is read down by far more than they are off by.
+	cross := proof.DvCross(along[0], along[1])
+	sine := proof.DySqrtDown(proof.DvDot(cross, cross))/(length[0]*length[1])*(1-0x1p-40) - slack
+	if !(sine > 0) {
+		return 0, false
+	}
+	far := proofbound.DivUpper(move, sine)
+	if !(far <= short/2) {
+		return 0, false
+	}
+	return proofbound.AbsSumUpper(far, move), true
+}
+
+// wallNormal is the stored normal of the plane wall beside segment i, formed exactly (storedNormal).
+func (l *chamferLoop) wallNormal(i int) (proof.DyV3, bool) {
+	for _, f := range l.edges[i].Faces {
+		if f != l.face {
+			plane, ok := f.Surface.(surfacegeom.Plane)
+			if !ok {
+				return proof.DyV3{}, false
+			}
+			return storedNormal(plane.Frame), true
+		}
+	}
+	return proof.DyV3{}, false
 }
 
 // exactlyParallel reports whether the held segments a and b run in exactly one direction or its opposite.
@@ -734,17 +805,8 @@ func (l *chamferLoop) sameOffset(i, j int) bool {
 		return slices.Equal(a.held, b.held)
 	}
 	capPlane, ok := l.face.Surface.(surfacegeom.Plane)
-	wall := func(k int) (proof.DyV3, bool) {
-		for _, f := range l.edges[k].Faces {
-			if f != l.face {
-				plane, ok := f.Surface.(surfacegeom.Plane)
-				return storedNormal(plane.Frame), ok
-			}
-		}
-		return proof.DyV3{}, false
-	}
-	na, okA := wall(i)
-	nb, okB := wall(j)
+	na, okA := l.wallNormal(i)
+	nb, okB := l.wallNormal(j)
 	if !ok || !okA || !okB || a.lean != b.lean {
 		return false
 	}
