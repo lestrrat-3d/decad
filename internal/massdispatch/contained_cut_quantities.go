@@ -32,7 +32,8 @@ func CaptureContainedCutQuantities(ctx context.Context, result, target, tool *to
 	if len(tool.SurfaceChecks()) == 0 && len(target.SurfaceChecks()) == 0 && measurement.ReachesPast(tool.Bounds, target.Bounds) {
 		return ctx.Err() // no containment, which the proof below would only find out from every face
 	}
-	proof, err := pairkernel.Pair(ctx, target, tool, false, nil)
+	// Only a containment certificate is read, which no pair gets after a proven crossing or an undecided cell.
+	proof, err := pairkernel.Separation(ctx, target, tool)
 	if err != nil {
 		return err
 	}

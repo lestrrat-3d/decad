@@ -63,13 +63,13 @@ freezes its boundary gap and witness counts into an immutable record attached to
 verdict stands in for it. A nesting witness or bounding-box containment is never the certificate.
 
 `massdispatch.CaptureContainedCutQuantities` runs after the Boolean builds its result and before commit. It calls
-`pairkernel.Pair` once, under the operation's context, with the target as outer and the tool as inner. The public
+`pairkernel.Separation` once, under the operation's context, with the target as outer and the tool as inner. The public
 Boolean still builds and audits its real result, so this calculation never makes an invalid Boolean valid.
 When the relation is unproved, the carrier is unsupported or the relation is undecided, the result keeps the
 current mesh volume. The source-derived reading is selected only when its absolute bound is strictly smaller; a
 tie keeps the current reading for stable output. Both proven intervals stay available for consistency checks, and
 disjoint intervals are an internal consistency error before publication. `proofbound.WorkBudget` polls the
-context and has no separate work-exhaustion result. Cancellation and other `Pair` errors take the existing
+context and has no separate work-exhaustion result. Cancellation and other `Separation` errors take the existing
 error path and abort the operation before commit.
 
 ### Contained Cut centroid
@@ -550,7 +550,7 @@ checks apply those rules.
 - Freezing: `prooflineage` records hold plain immutable source records and tokens, with the required domains,
   orientation, bounded source Volume readings and placement charges. The committed proof lineage retains no
   `*topo.Body`, face, public handle, document, pair cache, context or mutable caller option.
-- Invocation: Public Cut does not call `Pair` by entering the Boolean dispatcher.
+- Invocation: Public Cut does not call `Separation` by entering the Boolean dispatcher.
   `massdispatch.CaptureContainedCutQuantities` makes one bounded invocation after the result builds, under the
   operation's context. Document-wide `Verify` is never called, and no proof work repeats after commit.
 - Tests: Pair-kernel tests use real built analytic sources for the tilted contained cylinder, reverse argument
