@@ -30,6 +30,8 @@ type BandMassInput struct {
 	// Areas, when set, holds AreaOf of every patch in Patches' order, so that
 	// BandVolume and BandMoment read each patch's area once between them.
 	Areas []proofbound.BoundedScalar
+	// Moments, when set, shares patch moment work between a build's bands.
+	Moments *MomentMemo
 }
 
 // PatchAreas is AreaOf of every patch, in order.
@@ -146,7 +148,7 @@ func BandMoment(in BandMassInput, work *freeform.FreeformWork) (
 
 	patchAreaTotal := proofbound.BoundedScalar{}
 	locusVolume, locusRadialGap := 0.0, 0.0
-	fluxes := patchMomentFluxes(in.Patches)
+	fluxes := patchMomentFluxes(in.Patches, in.Moments)
 	areas := in.areas()
 	for i, g := range in.Patches {
 		pmu, pmv, pmz := fluxes[i][0], fluxes[i][1], fluxes[i][2]
@@ -195,12 +197,12 @@ func BandMoment(in BandMassInput, work *freeform.FreeformWork) (
 
 // patchMomentFluxes evaluates independent patch integrals in parallel, then
 // returns them in patch order so BandMoment's bounded sums keep their order.
-func patchMomentFluxes(patches []Patch) [][3]proofbound.BoundedScalar {
+func patchMomentFluxes(patches []Patch, memo *MomentMemo) [][3]proofbound.BoundedScalar {
 	fluxes := make([][3]proofbound.BoundedScalar, len(patches))
 	workers := min(runtime.GOMAXPROCS(0), len(patches))
 	if len(patches) < 32 || workers < 2 {
 		for i, g := range patches {
-			fluxes[i][0], fluxes[i][1], fluxes[i][2] = FirstMomentFlux(g)
+			fluxes[i][0], fluxes[i][1], fluxes[i][2] = patchFirstMomentFlux(g, memo)
 		}
 		return fluxes
 	}
@@ -210,7 +212,7 @@ func patchMomentFluxes(patches []Patch) [][3]proofbound.BoundedScalar {
 		go func() {
 			defer wg.Done()
 			for i := worker; i < len(patches); i += workers {
-				fluxes[i][0], fluxes[i][1], fluxes[i][2] = FirstMomentFlux(patches[i])
+				fluxes[i][0], fluxes[i][1], fluxes[i][2] = patchFirstMomentFlux(patches[i], memo)
 			}
 		}()
 	}
