@@ -597,6 +597,17 @@ func (bp Payload) LoopBandKeys(embeds []brepgeom.Embed, walk func(sectionrecord.
 				}
 			}
 		}
+		for _, rect := range band.Rects {
+			if rect.Flush == nil {
+				continue
+			}
+			for _, t := range rect.Flush.Terminals {
+				face := bp.Faces[t.Face]
+				if err := add(embeds[t.Face], face.RegionLoop(0).Segments[t.Seg], face.Z0); err != nil {
+					return nil, err
+				}
+			}
+		}
 	}
 	if bp.PocketShell != nil {
 		band := bp.PocketShell
@@ -633,7 +644,11 @@ type openSet struct {
 	junction []*topo.Edge
 	// bevel holds the edges of a bevelled box's twelve bevels (boxBevelEdges).
 	bevel map[brepgeom.EdgeKey]bevelEdge
+	// at holds a boss shell's ring vertices by their reference coordinates.
+	at map[[3]float64]*topo.Vertex
 }
+
+func (o *openSet) vertex(c [3]float64) *topo.Vertex { return o.at[c] }
 
 // markRootContour marks a root band's contour edges concave. A band that
 // descends into the material (convex) leaves them the walked sense openEdges

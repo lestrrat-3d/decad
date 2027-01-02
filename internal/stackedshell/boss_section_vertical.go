@@ -13,6 +13,10 @@ import (
 )
 
 type bossSectionSpan struct{ lo, hi float64 }
+
+// bossSectionEnds reports which ends of a rise stand on a flush wall.
+type bossSectionEnds struct{ lo, hi bool }
+
 type bossSectionRise struct {
 	bossSectionSpan
 	path []sectionrecord.CurveSegment // from the right foot to the left foot
@@ -37,6 +41,39 @@ func verticalBossSection(b *prismshell.BossShellBand, stock, cavity momentinput.
 		if right.Cmp(room) < 0 {
 			room = right
 		}
+		var ends bossSectionEnds
+		rootRun, rootRoom := run, room
+		if f := site.Flush; f != nil {
+			// A flush side has no rounding: across the plane it leaves the void as wide as its wall, and along
+			// the plane the rise runs straight up that wall.
+			rootCross, along := bossSectionRect(f.Root, axis)
+			loSide, hiSide, loEnd, hiEnd := sideULo, sideUHi, sideVLo, sideVHi
+			if axis == 1 {
+				loSide, hiSide, loEnd, hiEnd = sideVLo, sideVHi, sideULo, sideUHi
+			}
+			rootRun, ends = along, bossSectionEnds{!f.Selected[loEnd], !f.Selected[hiEnd]}
+			from := new(big.Rat).Sub(level, proofarith.FloatRat(rootCross.lo))
+			to := new(big.Rat).Sub(proofarith.FloatRat(rootCross.hi), level)
+			wide := new(big.Rat).Add(proofarith.FloatRat(b.T), big.NewRat(1, 1))
+			if !f.Selected[loSide] {
+				if from.Sign() <= 0 {
+					rootRoom = big.NewRat(0, 1)
+				}
+				left = wide
+			}
+			if !f.Selected[hiSide] {
+				if to.Sign() <= 0 {
+					rootRoom = big.NewRat(0, 1)
+				}
+				right = wide
+			}
+			if rootRoom.Sign() != 0 {
+				rootRoom = left
+				if right.Cmp(rootRoom) < 0 {
+					rootRoom = right
+				}
+			}
+		}
 		if room.Sign() < 0 {
 			continue
 		}
@@ -45,10 +82,10 @@ func verticalBossSection(b *prismshell.BossShellBand, stock, cavity momentinput.
 		outerRises = append(outerRises, bossSectionRise{run, []sectionrecord.CurveSegment{
 			lineTo(bottom(run.hi), top(run.hi)), lineTo(top(run.hi), top(run.lo)), lineTo(top(run.lo), bottom(run.lo)),
 		}})
-		if room.Sign() == 0 {
+		if rootRoom.Sign() <= 0 {
 			continue
 		}
-		rise, charge, ok := bossRootSection(b, run, room)
+		rise, charge, ok := bossRootSection(b, rootRun, ends, rootRoom)
 		if !ok {
 			return nil, 0, false
 		}
@@ -197,7 +234,8 @@ func bossSectionSqrt(radius, setback *big.Rat) (proofbound.RatInterval, bool) {
 // setback increments. For a radius t and increment h, the longest chord
 // occurs at the end of the quarter circle and has squared length 2th.
 // Its sagitta is at most h/2. The station allowance adds rounding.
-func bossRootSection(b *prismshell.BossShellBand, run bossSectionSpan, room *big.Rat) (bossSectionRise, float64, bool) {
+func bossRootSection(b *prismshell.BossShellBand, run bossSectionSpan, ends bossSectionEnds,
+	room *big.Rat) (bossSectionRise, float64, bool) {
 	const stations = 32
 	t := proofarith.FloatRat(b.T)
 	extent := room
@@ -214,18 +252,51 @@ func bossRootSection(b *prismshell.BossShellBand, run bossSectionSpan, room *big
 		}
 		z := proofbound.IntervalSub(proofbound.PointInterval(proofarith.FloatRat(b.InterfaceZ)), height)
 		zHeld, _ := z.Lo.Float64()
-		l := new(big.Rat).Add(proofarith.FloatRat(run.lo), a)
-		r := new(big.Rat).Sub(proofarith.FloatRat(run.hi), a)
+		l, r := proofarith.FloatRat(run.lo), proofarith.FloatRat(run.hi)
+		if !ends.lo {
+			l.Add(l, a)
+		}
+		if !ends.hi {
+			r.Sub(r, a)
+		}
 		lHeld, _ := l.Float64()
 		rHeld, _ := r.Float64()
 		delta = max(delta, proofbound.AbsSumUpper(proofbound.IntervalFloatError(z, zHeld),
 			max(proofarith.RationalFloatError(l, lHeld), proofarith.RationalFloatError(r, rHeld))))
-		left = append(left, sectionrecord.Point2{U: lHeld, V: zHeld})
-		right = append(right, sectionrecord.Point2{U: rHeld, V: zHeld})
+		// A straight end on a wall needs its foot only.
+		if !ends.lo || i == 0 {
+			left = append(left, sectionrecord.Point2{U: lHeld, V: zHeld})
+		}
+		if !ends.hi || i == 0 {
+			right = append(right, sectionrecord.Point2{U: rHeld, V: zHeld})
+		}
+	}
+	lo, hi := run.lo+b.T, run.hi-b.T
+	if ends.lo {
+		lo = run.lo
+	}
+	if ends.hi {
+		hi = run.hi
 	}
 	if room.Cmp(t) > 0 {
-		left = append(left, sectionrecord.Point2{U: run.lo + b.T, V: b.CavityTopZ})
-		right = append(right, sectionrecord.Point2{U: run.hi - b.T, V: b.CavityTopZ})
+		left = append(left, sectionrecord.Point2{U: lo, V: b.CavityTopZ})
+		right = append(right, sectionrecord.Point2{U: hi, V: b.CavityTopZ})
+	} else {
+		// The plane grazes the rounding: a wall's end reaches the height the rounded end reaches.
+		top := right[len(right)-1].V
+		if len(left) > 1 {
+			top = left[len(left)-1].V
+		}
+		if ends.lo {
+			left = append(left, sectionrecord.Point2{U: lo, V: top})
+		}
+		if ends.hi {
+			top = right[len(right)-1].V
+			if len(left) > 0 {
+				top = left[len(left)-1].V
+			}
+			right = append(right, sectionrecord.Point2{U: hi, V: top})
+		}
 	}
 	slices.Reverse(left)
 	points := append(right, left...)
@@ -244,15 +315,21 @@ func bossSectionWalk(span bossSectionSpan, bottom, top float64, rises []bossSect
 	at := sectionrecord.Point2{U: span.hi, V: top}
 	loop := sectionrecord.LoopRecord{Segments: []sectionrecord.CurveSegment{lineTo(lo, hi), lineTo(hi, at)}}
 	for _, rise := range slices.Backward(rises) {
-		if rise.lo <= span.lo || rise.hi >= span.hi {
+		// A rise on a flush side stands on the span's own end.
+		if rise.lo < span.lo || rise.hi > span.hi || rise.lo >= span.hi || rise.hi <= span.lo {
 			continue
 		}
 		next := sectionrecord.Point2{U: rise.hi, V: top}
-		loop.Segments = append(loop.Segments, lineTo(at, next))
+		if next != at {
+			loop.Segments = append(loop.Segments, lineTo(at, next))
+		}
 		loop.Segments = append(loop.Segments, rise.path...)
 		at.U = rise.lo
 	}
 	end := sectionrecord.Point2{U: span.lo, V: top}
-	loop.Segments = append(loop.Segments, lineTo(at, end), lineTo(end, lo))
+	if at != end {
+		loop.Segments = append(loop.Segments, lineTo(at, end))
+	}
+	loop.Segments = append(loop.Segments, lineTo(end, lo))
 	return loop
 }

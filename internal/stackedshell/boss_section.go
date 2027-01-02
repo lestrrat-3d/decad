@@ -63,7 +63,17 @@ func horizontalBossSection(b *prismshell.BossShellBand, stock, cavity momentinpu
 		if !ok {
 			return nil, 0, false
 		}
-		stock.Holes = append(stock.Holes, reverseSectionLoop(site.Boss.Inset(radius).Profile().Outer))
+		void := site.Boss.Inset(radius)
+		if f := site.Flush; f != nil {
+			// A side on a flush wall stays on the wall.
+			void = f.Root.Inset(radius)
+			for k, level := range []*float64{&void.V0, &void.U1, &void.V1, &void.U0} {
+				if !f.Selected[k] {
+					*level = sideLevels(f.Root)[k]
+				}
+			}
+		}
+		stock.Holes = append(stock.Holes, reverseSectionLoop(void.Profile().Outer))
 		// At a rectangular corner the two perpendicular radius shifts
 		// are both present. Their sum bounds the corner's displacement.
 		delta = max(delta, proofbound.ProductUpper(2, charge))

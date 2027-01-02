@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"math/big"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/extent"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
@@ -184,7 +185,32 @@ func RecordedBossCircle(p profileRecord) (RoundBossCircle, bool) {
 
 // BossShellRect is one rectangular boss: its outline and the outline of the
 // cavity above the plate top inside it.
-type BossShellRect struct{ Boss, Upper BossRect }
+type BossShellRect struct {
+	Boss, Upper BossRect
+	// Flush is set where the boss stands flush with one or two adjacent sides of the plate.
+	Flush *FlushBoss
+}
+
+// FlushBoss is the part of a flush boss's root that is rounded: its sides inside the plate. Root is the boss
+// clipped to the plate's inset rectangle, and Side and Cap are the chains of its and Upper's inner sides, which
+// end on the flush walls. Selected, CapWalk and CapArc are the partial fillet band over Root whose contour is
+// Upper. Terminals are the quarter arcs on the flush walls, at the start and at the end of the chains.
+type FlushBoss struct {
+	Root            BossRect
+	Side, Cap       []sectionrecord.CurveSegment
+	Selected        []bool
+	CapWalk, CapArc []int
+	Terminals       [2]FlushTerminal
+}
+
+// FlushTerminal is one quarter arc of a flush wall: a record face, the segment of its outline, and the side of
+// Root the arc closes.
+type FlushTerminal struct{ Face, Seg, Walk int }
+
+// Flush reports a band with a boss flush with the plate's sides.
+func (b *BossShellBand) Flush() bool {
+	return slices.ContainsFunc(b.Rects, func(r BossShellRect) bool { return r.Flush != nil })
+}
 
 // BossPlateSections holds the plate and lower cavity profiles of an
 // orthogonal boss shell whose plate is not a hole-free rectangle.
@@ -217,6 +243,10 @@ type BossShellBand struct {
 // boss: the four sides of each rectangular boss, or one whole circle for each round boss.
 func (b *BossShellBand) Rings() (side, caps []sectionrecord.CurveSegment) {
 	for _, r := range b.Rects {
+		if r.Flush != nil {
+			side, caps = append(side, r.Flush.Side...), append(caps, r.Flush.Cap...)
+			continue
+		}
 		side = append(side, r.Boss.Profile().Outer.Segments...)
 		caps = append(caps, r.Upper.Profile().Outer.Segments...)
 	}
