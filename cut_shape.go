@@ -343,7 +343,9 @@ func (b *Body) image(ctx context.Context, d *Document, area, far float64, place 
 		}
 		ref := d.producerAt(ctx)
 		out, err := place(ctx, shape)
-		if err == nil && shape == b && !booleandispatch.MovedExactly(ownNode(out).ReadPayload().Transform()) {
+		// The placement of out is read only for a turned Cut: reading it builds a copy that put its geometry off.
+		if err == nil && shape == b && b.spare != nil && b.spare.turned &&
+			!booleandispatch.MovedExactly(ownNode(out).ReadPayload().Transform()) {
 			o, err := b.turnedMesh(ctx)
 			if err != nil {
 				return nil, err

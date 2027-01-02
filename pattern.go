@@ -218,7 +218,7 @@ func (b *Body) patternReceiver(ctx context.Context, spec PatternSpec) (*Document
 		return nil, nil, resolvedPattern{}, false, err
 	}
 	// A turned Cut's instances all come from its mesh where any of them leaves an exact placement.
-	if !keeping && rp.leavesExact(payload.Transform()) {
+	if !keeping && b.spare != nil && b.spare.turned && rp.leavesExact(payload.Transform()) {
 		if b, err = b.turnedMesh(ctx); err != nil {
 			return nil, nil, resolvedPattern{}, false, err
 		}
