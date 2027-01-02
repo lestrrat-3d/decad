@@ -68,6 +68,22 @@ type chordMemo struct {
 	offsets map[circleStationKey][2]proofbound.RatInterval
 	arcs    map[arcKey]arcReading
 	points  map[arcStationKey][2]proofbound.RatInterval
+	// walls holds the offset walls' bounds; wallCount bounds its size.
+	walls     map[wallKey][]wallReading
+	wallCount int
+}
+
+// wallKey is a circular record by its bits, an arc's or a circle's.
+type wallKey struct {
+	circle bool
+	bits   arcKey
+	radius units.Value
+}
+
+// wallReading is one offset wall's parameter-independent bounds and window.
+type wallReading struct {
+	offset  *big.Rat
+	reading arcReading
 }
 
 func newChordMemo() *chordMemo {
@@ -76,7 +92,46 @@ func newChordMemo() *chordMemo {
 		offsets: make(map[circleStationKey][2]proofbound.RatInterval),
 		arcs:    make(map[arcKey]arcReading),
 		points:  make(map[arcStationKey][2]proofbound.RatInterval),
+		walls:   make(map[wallKey][]wallReading),
 	}
+}
+
+// wallReadingOf is the prepared bounds of the normalized circular record seg
+// offset by radiusOffset, kept for the other stations of the same wall.
+func (m *chordMemo) wallReadingOf(seg sectionrecord.CurveSegment, radiusOffset *big.Rat) arcReading {
+	var key wallKey
+	switch record := seg.(type) {
+	case sectionrecord.ArcSeg:
+		key = wallKey{bits: arcKeyOf(record)}
+	case sectionrecord.CircleSeg:
+		key = wallKey{circle: true, radius: record.Radius, bits: arcKey{
+			math.Float64bits(record.Center.U), math.Float64bits(record.Center.V),
+			math.Float64bits(record.TStart), math.Float64bits(record.TEnd),
+		}}
+	default:
+		return arcReading{}
+	}
+	for _, wall := range m.walls[key] {
+		if wall.offset.Cmp(radiusOffset) == 0 {
+			return wall.reading
+		}
+	}
+	reading := offsetReadingOf(seg, radiusOffset)
+	if m.wallCount < chordMemoLimit {
+		m.walls[key] = append(m.walls[key], wallReading{offset: new(big.Rat).Set(radiusOffset), reading: reading})
+		m.wallCount++
+	}
+	return reading
+}
+
+// offsetReadingOf prepares the normalized record seg at radiusOffset.
+func offsetReadingOf(seg sectionrecord.CurveSegment, radiusOffset *big.Rat) arcReading {
+	start, span, ok := loftmesh.CircularSegmentRange(seg)
+	if !ok {
+		return arcReading{}
+	}
+	end, ok := circularbounds.PrepareOffsetEndpoint(circularbounds.RecordSegment(seg), radiusOffset)
+	return arcReading{end: end, start: start, span: span, ok: ok}
 }
 
 // arcReadingOf prepares arc as ChordStationBound reads it.
@@ -252,19 +307,20 @@ func CapOffsetStationBound(seg sectionrecord.CurveSegment, k, n int, radiusOffse
 }
 
 // CapOffsetStationBoundFunc is CapOffsetStationBound, bit for bit, reading a
-// circle's turns through ctx's station caches when it carries them.
+// wall's fixed bounds and a circle's turns through ctx's station caches when it
+// carries them.
 func CapOffsetStationBoundFunc(ctx context.Context) func(sectionrecord.CurveSegment, int, int, *big.Rat, float64, float64) proofbound.WalkEndBound {
 	memo, _ := ctx.Value(chordTrigMemoKey{}).(*chordMemo)
 	if memo == nil {
 		return CapOffsetStationBound
 	}
 	return func(seg sectionrecord.CurveSegment, k, n int, radiusOffset *big.Rat, heldU, heldV float64) proofbound.WalkEndBound {
-		return capOffsetStationBound(seg, k, n, radiusOffset, heldU, heldV, memo.trig)
+		return capOffsetStationBound(seg, k, n, radiusOffset, heldU, heldV, memo)
 	}
 }
 
 func capOffsetStationBound(seg sectionrecord.CurveSegment, k, n int, radiusOffset *big.Rat, heldU, heldV float64,
-	trig *proofbound.TurnTrigMemo) proofbound.WalkEndBound {
+	memo *chordMemo) proofbound.WalkEndBound {
 	underivable := proofbound.WalkEndBound{U: math.Inf(1), V: math.Inf(1)}
 	if n <= 0 || k < 0 || k > n || radiusOffset == nil {
 		return underivable
@@ -273,13 +329,19 @@ func capOffsetStationBound(seg sectionrecord.CurveSegment, k, n int, radiusOffse
 	if err != nil {
 		return underivable
 	}
-	start, span, ok := loftmesh.CircularSegmentRange(seg)
-	if !ok {
+	var reading arcReading
+	var trig *proofbound.TurnTrigMemo
+	if memo == nil {
+		reading = offsetReadingOf(seg, radiusOffset)
+	} else {
+		reading, trig = memo.wallReadingOf(seg, radiusOffset), memo.trig
+	}
+	if !reading.ok {
 		return underivable
 	}
 	frac := new(big.Rat).SetFrac64(int64(k), int64(n))
-	rt := new(big.Rat).Add(start, new(big.Rat).Mul(frac, span))
-	uIv, vIv, ok := circularbounds.OffsetEndpointInterval(circularbounds.RecordSegment(seg), rt, radiusOffset, trig)
+	rt := new(big.Rat).Add(reading.start, new(big.Rat).Mul(frac, reading.span))
+	uIv, vIv, ok := reading.end.AtWithMemo(rt, trig)
 	if !ok {
 		return underivable
 	}
