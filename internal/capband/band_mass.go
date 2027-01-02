@@ -27,6 +27,27 @@ type BandMassInput struct {
 	Delta             float64
 	LevelDelta        float64
 	Closure           Closure
+	// Areas, when set, holds AreaOf of every patch in Patches' order, so that
+	// BandVolume and BandMoment read each patch's area once between them.
+	Areas []proofbound.BoundedScalar
+}
+
+// PatchAreas is AreaOf of every patch, in order.
+func PatchAreas(patches []Patch) []proofbound.BoundedScalar {
+	out := make([]proofbound.BoundedScalar, len(patches))
+	for i, g := range patches {
+		pa, pb := AreaOf(g)
+		out[i] = proofbound.MeasuredScalar(pa, pb)
+	}
+	return out
+}
+
+// areas is the patches' areas, computed where the caller did not set them.
+func (in BandMassInput) areas() []proofbound.BoundedScalar {
+	if in.Areas != nil {
+		return in.Areas
+	}
+	return PatchAreas(in.Patches)
 }
 
 // LevelVolume bounds the volume moved by the side level's displacement. The
@@ -82,12 +103,12 @@ func BandVolume(in BandMassInput, work *freeform.FreeformWork) (proofbound.Bound
 			proofbound.MeasuredScalar(in.SideLevel.Value*in.MaterialSign, in.CapLevel.Bound), in.SideArea),
 	)
 	patchAreaTotal := proofbound.BoundedScalar{}
-	for _, g := range in.Patches {
+	areas := in.areas()
+	for i, g := range in.Patches {
 		f := RawFlux(g)
 		fluxTotal = proofbound.BoundedAdd(fluxTotal,
 			proofbound.MeasuredScalar(-in.MaterialSign*in.Orientation*f.Value, f.Bound))
-		pa, pb := AreaOf(g)
-		patchAreaTotal = proofbound.BoundedAdd(patchAreaTotal, proofbound.MeasuredScalar(pa, pb))
+		patchAreaTotal = proofbound.BoundedAdd(patchAreaTotal, areas[i])
 	}
 	if !in.Closure.Zero() {
 		pointUpper, err := PointUpper(in.Loop, in.CapBoundary, in.Delta, in.Closure,
@@ -126,14 +147,14 @@ func BandMoment(in BandMassInput, work *freeform.FreeformWork) (
 	patchAreaTotal := proofbound.BoundedScalar{}
 	locusVolume, locusRadialGap := 0.0, 0.0
 	fluxes := patchMomentFluxes(in.Patches)
+	areas := in.areas()
 	for i, g := range in.Patches {
 		pmu, pmv, pmz := fluxes[i][0], fluxes[i][1], fluxes[i][2]
 		sign := -in.MaterialSign * in.Orientation
 		muTotal = proofbound.BoundedAdd(muTotal, proofbound.MeasuredScalar(sign*pmu.Value, pmu.Bound))
 		mvTotal = proofbound.BoundedAdd(mvTotal, proofbound.MeasuredScalar(sign*pmv.Value, pmv.Bound))
 		mzTotal = proofbound.BoundedAdd(mzTotal, proofbound.MeasuredScalar(sign*pmz.Value, pmz.Bound))
-		pa, pb := AreaOf(g)
-		patchAreaTotal = proofbound.BoundedAdd(patchAreaTotal, proofbound.MeasuredScalar(pa, pb))
+		patchAreaTotal = proofbound.BoundedAdd(patchAreaTotal, areas[i])
 		vol, gap := ChordLocusVolume(g)
 		locusVolume = proofbound.AbsSumUpper(locusVolume, vol)
 		locusRadialGap = math.Max(locusRadialGap, gap)

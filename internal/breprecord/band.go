@@ -1032,6 +1032,7 @@ func bandMassOf(ctx context.Context, b LoopBand, f Face, e brepgeom.Embed, cbp c
 // the patches of a band along part of a loop.
 func bandMassFrom(in capband.BandMassInput, b LoopBand, e brepgeom.Embed, work *freeform.FreeformWork) (bandMass, error) {
 	m := in.MaterialSign
+	in.Areas = capband.PatchAreas(in.Patches)
 	volume, err := capband.BandVolume(in, work)
 	if err != nil {
 		return bandMass{}, err
@@ -1089,9 +1090,8 @@ func bandMassFrom(in capband.BandMassInput, b LoopBand, e brepgeom.Embed, work *
 		scale := proofbound.RatMul(eps, big.NewRat(int64(e.Sign[i]), 1))
 		out.moments[e.Axis[i]] = proofbound.IntervalScale(local[i], scale)
 	}
-	for _, g := range in.Patches {
-		pa, pb := capband.AreaOf(g)
-		out.area = proofbound.BoundedAdd(out.area, proofbound.MeasuredScalar(pa, pb))
+	for _, area := range in.Areas {
+		out.area = proofbound.BoundedAdd(out.area, area)
 	}
 	return out, nil
 }
