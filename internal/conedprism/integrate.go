@@ -175,6 +175,8 @@ func (l *Layout) plan(f Face) (iv, bool) {
 				piece = pi.Mul(l.Cones[e.Cone].At.Sq())
 			case Mouth, HoleRim:
 				piece = pi.Mul(l.Holes[e.Hole].Radius.Sq())
+			case PostRing:
+				piece = pi.Mul(l.Posts[e.Post].Rings[e.Ring].Radius.Sq())
 			case Post:
 				return sum, false
 			}

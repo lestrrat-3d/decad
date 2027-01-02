@@ -211,6 +211,7 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[flatshaft.Tool]():              {"planes"},
 	reflect.TypeFor[conedprism.Payload]():          {"prism", "proven", "exact"},
 	reflect.TypeFor[conedprism.Tool]():             {selKindFaces, "cone"},
+	reflect.TypeFor[conedprism.Join]():             {selKindFaces},
 	// Memo keeps readings of the walk's own loop for one operation.
 	reflect.TypeFor[survey2d.SideWalk](): {"Memo"},
 	// Overrun restates whether the tool of the recorded Cut ran past the ends. The digest walks that operand.

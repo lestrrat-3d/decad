@@ -2,18 +2,19 @@
 
 `Cut(prism, tool)` builds exact faces and no mesh where the tool's cone runs out over a flat side of a straight prism: the
 corners taken off a nut or a bolt head, or a countersink wider than the part beside it. Every other pair takes the Boolean it
-always took.
+always took. `Union` of such a body and a round solid on the cones' axis, as of a bolt's head and its shank, keeps exact faces too
+(§8).
 
 ## 1. Two shapes
 
 The body has two shapes, as a bored shaft has (`agent-docs/bored-shaft-design.md` §1).
 
 - Its own shape is `conedprism.Payload`: the prism's record and one turned tool for each cone. `conedprism.Build` states it. A
-  further `Cut` of the same class adds to the record.
+  further `Cut` of the same class adds to the record, and so does a `Union` of §8.
 - Its second shape is a mesh, built by the first reader that needs one. `internal/crossmesh/coned.go` builds it straight from
   the exact faces (§6). Where that declines, the Boolean of the same two operands builds it.
-- `exactBars` (`bore_direct.go`) dispatches the cut, and `Body.spare` holds the recipe of the ordinary Boolean mesh, which
-  later operations read (§7).
+- `exactBars` (`bore_direct.go`) dispatches the cut and the union, and `Body.spare` holds the recipe of the ordinary Boolean
+  mesh, which later operations read (§7).
 - A `Copy` or `Transform` that turns or shifts the body moves the record (`conedprism.Moved`). Any other placement reads the
   ordinary mesh.
 
@@ -122,4 +123,39 @@ the held corners from their true places. `coneOff` turns the height of a circle'
   the result it gives without this record. The mesh of §6 splits the rims of a blend between its rays.
 - An edge query with `Circular` or `LongerThan` is answered on the ordinary mesh too (`pocketEdges`), whose picks a blend can
   take. That mesh states the circles of a cone and the curves only as facets. Every other query reads the exact edges.
+- A later `Cut` by a cone takes the ordinary Boolean where the body has a joined solid: the tool could take a part of that solid
+  beyond the end.
 - `Verify`, `Tessellate`, the exports, sections, distances and `MassProperties` read the mesh of §6. STEP writes its facets.
+
+## 8. A joined round solid
+
+`Union(a, b)` takes the operands in either order. One is a body of this class, and the other is a round solid: a full `Revolve`
+read by `AxialMeridian`, or the plain `Extrude` of one circle.
+
+**Class.**
+
+- The prism has no bore, so no cone opens from one. Each end takes at most one joined solid.
+- The solid's axis is the cones' axis, to the same rounding as a tool's (§2). Its section is one loop of lines that touches the
+  axis.
+- Exactly one line of the section crosses the plane of one end, at the radius `a`, and no corner lies in that plane.
+- The part on the prism's side of the plane stays within a radius that is proven less than the distance of every side, the
+  circle of every cone and the near edge of every hole. It ends before the other end. The prism therefore holds it all, and the
+  union is the prism and the part beyond the plane.
+- The part beyond the plane may have any lines, also ones that widen it past the prism or lead back toward the end. It ends on
+  the axis with a flat face, and each of its corners turns by a proven side.
+
+**Record.** `Payload.Joins` holds the operand, and `Layout.Posts` the chain of its section from the end to the axis: `Rings` are
+the corners and `Walls` the lines between them.
+
+**Readings.** A line from `(r₀, z₀)` to `(r₁, z₁)`, with `z` away from the end, adds `π·(r₀² + r₀r₁ + r₁²)·(z₁ − z₀)/3` to the volume,
+which is negative for a line that leads back. It adds the matching moment, and its face has the area `π·(r₀ + r₁)·slant`. The end loses
+the disc of radius `a`.
+
+**Faces and edges.** The end gets a loop about the disc. Each wall keeps the surface, names and normal record of the operand's
+face, and each ring is a `Circle3`. An operand's face that lies wholly inside the prism is gone.
+
+**Mesh.** The corners of each ring lie on the rays of §6, which are divided until the widest ring keeps the chord too. The facets
+of a wall between two rays lie in one plane. They are charged the circle's segment of the wider ring times the wall's height, and
+the difference of the two areas in closed form.
+The chord is the least that the Booleans of the operands take, not the sum of §6: the joined solid meets no cone, so its own Boolean
+states one chord.

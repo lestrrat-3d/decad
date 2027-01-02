@@ -37,7 +37,7 @@ The rules for rows live in `agent-docs/layout.md`.
 | `thread.go` | `Thread`, `ThreadCommand` with its methods, `ThreadForm` and its constructors: face and pitch gates, the axis-plane frame, then the direct route or a private `Coil` and `Cut`. `internal/threadplan/` plans the groove and its sampling density. See thread design. |
 | `thread_direct.go` | Hands a `Thread` request, or a tapped through, blind or counterbored `Hole`, to `internal/threadpart/` and publishes its body with the postponed cut as its second shape. See thread-surface §2, §4. |
 | `bore_moved.go` | `Copy` and `Transform` of a body `bore_direct.go` built: the exact faces in their new place. See bored-shaft "Copies and placements". |
-| `bore_direct.go` | `exactBars`: round bores, flats on a turned shaft and cones across a prism's sides in `Cut`, crossing round bars in `Union` and `Intersect`. Bodies are from `internal/boredshaft/`, `flatshaft/` or `conedprism/`, meshes from `internal/crossmesh/`. See bored-shaft, flat-shaft and coned-prism §1. |
+| `bore_direct.go` | `exactBars`: round bores, flats on a turned shaft and cones across a prism's sides in `Cut`; crossing round bars, and a round solid on a coned prism in `Union`. In `internal/boredshaft/`, `flatshaft/`, `conedprism/`, `internal/crossmesh/`. See bored-shaft, flat-shaft and coned-prism §1. |
 | `turned_rim.go` | Countersink rim blends. §29.6. |
 | `path_pattern.go` | The `PathPattern` command, its `PathCount` and `PathSpacing` stations and `Follow` and `FollowAbout`: gates, path sampling through `internal/pathsample/`, then one `Copy` per instance. See path-pattern design. |
 | `prism_placement.go` | Shared source records and deferred world geometry for exact prism copies. See mirror-pattern §4.6. |
