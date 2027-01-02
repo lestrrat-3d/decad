@@ -438,6 +438,10 @@ type Payload struct {
 	// faceted-view fillet that runs after the receiver routes refuse
 	// (agent-docs/modify-design.md Part T T3).
 	SlabCut bool
+	// OpenedSides marks an opened shell whose side is several rectangles
+	// (OpenSide). A Fillet or Chamfer its exact routes refuse takes the faceted
+	// view.
+	OpenedSides bool
 	// GridEdgeBlend has the ordinary edge blend beside this exact result
 	// for verification questions the result leaves open.
 	GridEdgeBlend bool

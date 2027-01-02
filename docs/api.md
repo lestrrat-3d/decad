@@ -841,7 +841,9 @@ refused.
 
 A block with rectangular pockets, rectangular through holes or rectangular bosses, made by a Boolean, keeps exact
 rounded inner corners in an inward shell opened at one flat side that every feature stays more than twice the wall away
-from. `Verify` reads it as `decad.Sound`. With through holes, `Body.Section` answers it on planes square to
+from. The opened side may be several rectangles apart, such as the two tops beside a slot that runs across a block.
+A blend of an edge of such a slot shell may answer on the body's mesh, and may take smooth tangent edges with it.
+`Verify` reads it as `decad.Sound`. With through holes, `Body.Section` answers it on planes square to
 a world axis; a plane that crosses a rounded corner carries a bound. With rectangular bosses, `Body.Section` refuses
 an upright plane that enters the cavity through the opened side.
 

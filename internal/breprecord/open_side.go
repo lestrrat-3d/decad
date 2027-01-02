@@ -13,7 +13,7 @@ import (
 	"github.com/lestrrat-3d/r3"
 )
 
-// FlatSide names one flat side of a closed shell to open: the plane at Level along the world axis Axis, the
+// FlatSide names one flat side of a closed shell to open, of one rectangle or several apart: the plane at Level along the world axis Axis, the
 // direction Inward (+1 or -1) from it into the solid, and the wall thickness T.
 type FlatSide struct {
 	Axis   int
@@ -22,14 +22,15 @@ type FlatSide struct {
 	T      float64
 }
 
-// OpenSide states the closed inward shell bp with one side opened (agent-docs/modify-design.md Part G §3.1i): the
+// OpenSide states the closed inward shell bp with one side opened (agent-docs/modify-design.md Part G §3.1i): each
 // cavity wall T inside the side is dropped, the cavity walls, floor and ceiling beside it run out to the side, and
-// the side keeps a rim round the cavity's rectangle.
+// each face of the side keeps a rim round its cavity's rectangle.
 //
-// The caller proves that the solid between the side and 2T inside it is the side's rectangle swept inward, so the
-// true open cavity there is that rectangle less T all round. The record is read exactly: one flat face on the side,
-// one rectangular cavity face T inside it matching the side less T all round, and every other point on the side, on
-// that cavity face's plane or beyond it. ok=false with a nil error is a record this does not open.
+// The caller proves that the solid between the side and 2T inside it is the side's rectangles swept inward, so the
+// true open cavity there is each rectangle less T all round. The record is read exactly: the flat faces on the side,
+// one rectangular cavity face T inside each matching it less T all round, and every other point on the side, on
+// those cavity faces' plane or beyond it. A pocket or boss shell's band holds one opening only. ok=false with a nil
+// error is a record this does not open.
 func OpenSide(ctx context.Context, bp Payload, o FlatSide) (Payload, bool, error) {
 	if len(bp.Faces) == 0 || bp.Xform != r3.Identity() || bp.Faces[0].Frame.Origin() != (r3.Vec{}) ||
 		bp.SectionDelta() != 0 || len(bp.LoopBands) != 0 || len(bp.Junctions) != 0 || bp.InsetRim || bp.BoxBevel != nil {
@@ -64,8 +65,7 @@ func OpenSide(ctx context.Context, bp Payload, o FlatSide) (Payload, bool, error
 	if err != nil {
 		return Payload{}, false, nil //nolint:nilerr // a record with unrelated frames is not opened
 	}
-	side, cavity := -1, -1
-	var sideBox, cavityBox coordBox
+	var sides, cavities []flatRect
 	for fi, f := range bp.Faces {
 		box, rect, ok := faceBox(f, embeds[fi])
 		if !ok {
@@ -76,35 +76,38 @@ func OpenSide(ctx context.Context, bp Payload, o FlatSide) (Payload, bool, error
 		}
 		switch box.lo[s.axis] {
 		case s.side:
-			if side >= 0 || !rect {
+			if !rect {
 				return Payload{}, false, nil
 			}
-			side, sideBox = fi, box
+			sides = append(sides, flatRect{face: fi, box: box})
 		case s.cavity:
-			if cavity >= 0 || !rect {
+			if !rect {
 				return Payload{}, false, nil
 			}
-			cavity, cavityBox = fi, box
+			cavities = append(cavities, flatRect{face: fi, box: box})
 		}
 	}
-	if side < 0 || cavity < 0 {
+	if len(sides) == 0 || len(cavities) != len(sides) || len(sides) > 1 && (bp.PocketShell != nil || bp.BossShell != nil) {
 		return Payload{}, false, nil
 	}
-	for i := range 3 {
-		if i == s.axis {
-			continue
-		}
-		lo, hi := sideBox.lo[i]+o.T, sideBox.hi[i]-o.T
-		if cavityBox.lo[i] != lo || cavityBox.hi[i] != hi || !(lo < hi) ||
-			proofbound.ExactSumRound(lo, sideBox.lo[i], o.T) != 0 || proofbound.ExactSumRound(hi, sideBox.hi[i], -o.T) != 0 {
+	// inside[i] is the cavity face inside sides[i].
+	inside := make([]flatRect, len(sides))
+	for k, side := range sides {
+		i := slices.IndexFunc(cavities, func(c flatRect) bool { return s.matches(side.box, c.box, o.T) })
+		if i < 0 {
 			return Payload{}, false, nil
 		}
+		inside[k] = cavities[i]
+	}
+	onOpening := func(fi int) bool {
+		at := func(r flatRect) bool { return r.face == fi }
+		return slices.ContainsFunc(sides, at) || slices.ContainsFunc(cavities, at)
 	}
 
 	out := bp
 	out.Faces = slices.Clone(bp.Faces)
 	for fi, f := range out.Faces {
-		if fi == side || fi == cavity {
+		if onOpening(fi) {
 			continue
 		}
 		moved, ok := s.face(f, embeds[fi])
@@ -113,30 +116,58 @@ func OpenSide(ctx context.Context, bp Payload, o FlatSide) (Payload, bool, error
 		}
 		out.Faces[fi] = moved
 	}
-	if !out.Faces[side].Planar() {
-		rs, err := restateWall(bp, side)
-		if err != nil {
-			return Payload{}, false, nil //nolint:nilerr // a side wall that is no plane is not opened
+	embeds = slices.Clone(embeds)
+	for k, side := range sides {
+		fi := side.face
+		if !out.Faces[fi].Planar() {
+			rs, err := restateWall(bp, fi)
+			if err != nil {
+				return Payload{}, false, nil //nolint:nilerr // a side wall that is no plane is not opened
+			}
+			out.Faces[fi] = rs.Face
+			embeds[fi] = rs.Embed
 		}
-		out.Faces[side] = rs.Face
-		embeds = slices.Clone(embeds)
-		embeds[side] = rs.Embed
+		rim, ok := s.rim(out.Faces[fi], embeds[fi], inside[k].box)
+		if !ok {
+			return Payload{}, false, nil
+		}
+		out.Faces[fi] = rim
 	}
-	rim, ok := s.rim(out.Faces[side], embeds[side], cavityBox)
-	if !ok {
-		return Payload{}, false, nil
+	// cavities is in face order, so deleting from the last keeps the earlier indices.
+	for _, cavity := range slices.Backward(cavities) {
+		out.Faces = slices.Delete(out.Faces, cavity.face, cavity.face+1)
 	}
-	out.Faces[side] = rim
-	out.Faces = slices.Delete(out.Faces, cavity, cavity+1)
-	if !s.openBand(&out, ref, cavity) {
+	if !s.openBand(&out, ref, cavities[0].face) {
 		return Payload{}, false, nil
 	}
 	out.Stack = nil
+	out.OpenedSides = len(sides) > 1
 	out.AssignRoles()
 	if err := ctx.Err(); err != nil {
 		return Payload{}, false, err
 	}
 	return out, true, nil
+}
+
+// flatRect is a rectangular face of a side opening: its index in the record and its box.
+type flatRect struct {
+	face int
+	box  coordBox
+}
+
+// matches reports whether cavity is the rectangle side less t all round, exactly.
+func (s sideCoords) matches(side, cavity coordBox, t float64) bool {
+	for i := range 3 {
+		if i == s.axis {
+			continue
+		}
+		lo, hi := side.lo[i]+t, side.hi[i]-t
+		if cavity.lo[i] != lo || cavity.hi[i] != hi || !(lo < hi) ||
+			proofbound.ExactSumRound(lo, side.lo[i], t) != 0 || proofbound.ExactSumRound(hi, side.hi[i], -t) != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // sideCoords is a side opening in the record's reference coordinates: the axis across the side, the side's
