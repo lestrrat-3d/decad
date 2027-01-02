@@ -12,7 +12,7 @@
 # refuses a weight of zero. Rebalance only from measured costs.
 #
 # Shard totals at the last measurement:
-#   shard 0:  251.95s over 232 tests
+#   shard 0:  252.07s over 238 tests
 #   shard 1:  483.34s over 233 tests
 #   shard 2:  537.19s over 234 tests
 #   shard 3:  355.85s over 234 tests
@@ -21,17 +21,17 @@
 #   shard 6:  507.83s over 235 tests
 #   shard 7:  554.16s over 236 tests
 #   shard 8:  542.98s over 236 tests
-#   shard 9:  321.36s over 237 tests
+#   shard 9:  321.46s over 238 tests
 #   shard 10:  448.58s over 237 tests
 #   shard 11:  551.41s over 238 tests
 #   shard 12:  451.12s over 238 tests
 #   shard 13:  498.84s over 238 tests
 #   shard 14:  494.39s over 238 tests
-#   shard 15:  591.59s over 238 tests
+#   shard 15:  592.39s over 240 tests
 #   shard 16:  487.08s over 237 tests
 #   shard 17:  493.38s over 237 tests
 #   shard 18:  517.66s over 237 tests
-#   shard 19:  566.10s over 256 tests
+#   shard 19:  577.57s over 275 tests
 #
 0	0.80	TestR00e2b03c6719d540
 0	0.01	TestR03689da84fb93fcd
@@ -4807,3 +4807,8 @@
 19	0.10	TestRc619e64d2bc8b4ba
 19	0.10	TestRec8028a0e78fc8bd
 19	0.10	TestRf3760dc15117105f
+0	0.04	TestR5c1e0a94d7b3f268
+0	0.01	TestRe2b7048c1f9ad356
+0	0.04	TestR8f40b6d2a19e7c35
+0	0.01	TestRb63a9d0e57c1f284
+0	0.01	TestR2d9c7a1f4e083b56

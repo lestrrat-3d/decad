@@ -7,6 +7,7 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
+	"github.com/lestrrat-3d/decad/internal/extent"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
@@ -63,13 +64,13 @@ func Of(face *topo.Face, frame r3.Frame) (stop Stop, ok bool, err error) {
 	return stop, true, nil
 }
 
-// Sweep is the record of the sweep of profile up to the stop, moved on by offset along the travel. offset lies within delta
+// Sweep is the record of the sweep of profile from start up to the stop, moved on by offset along the travel. offset lies within delta
 // of the one it stands for.
-func (s Stop) Sweep(profile momentinput.Profile, offset *big.Rat, delta float64) (slantprism.Payload, error) {
+func (s Stop) Sweep(profile momentinput.Profile, start extent.Start, offset *big.Rat, delta float64) (slantprism.Payload, error) {
 	if !s.holds(profile.Outer.Segments) {
 		return slantprism.Payload{}, fmt.Errorf(`%w: the profile reaches past the stop face: a slanted stop face must hold the whole profile, seen along the sweep`, decaderr.ErrUnsupported)
 	}
-	out, err := slantprism.New(profile, s.frame, s.end)
+	out, err := slantprism.New(profile, s.frame, start, s.end)
 	if err != nil || offset.Sign() == 0 && delta == 0 {
 		return out, err
 	}
@@ -80,7 +81,7 @@ func (s Stop) Sweep(profile momentinput.Profile, offset *big.Rat, delta float64)
 	end := s.end.Less(moved)
 	end.Delta = proofbound.AbsSumUpper(end.Delta, delta)
 	below := out.Below
-	if out, err = slantprism.New(profile, s.frame, end); err != nil {
+	if out, err = slantprism.New(profile, s.frame, start, end); err != nil {
 		return slantprism.Payload{}, err
 	}
 	if out.Below != below {

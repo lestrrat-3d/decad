@@ -11,13 +11,15 @@ import (
 )
 
 // slantReading is a straight extrude that ends on a slanted plane, read exactly
-// (agent-docs/point-containment-design.md §7.6). Its section and frame are a prism's, its flat cap is the sketch plane,
+// (agent-docs/point-containment-design.md §7.6). Its section and frame are a prism's, its flat cap is the level base,
 // and its other cap lies within delta, along the sweep, of the level a·u + b·v + c.
 type slantReading struct {
 	into           partMap
 	profile        regionReading
 	a, b, c, delta *big.Rat
-	below          bool // the slanted cap lies below the sketch plane
+	base           *big.Rat
+	nearBase       intervaljet.Interval
+	below          bool // the slanted cap lies below the flat one
 	nearA, nearB   intervaljet.Interval
 	nearC, spread  intervaljet.Interval
 }
@@ -39,6 +41,7 @@ func readSlant(budget *proofbound.WorkBudget, p slantprism.Payload) (reading, er
 	}
 	return &slantReading{
 		into: into, profile: profile, a: end.A, b: end.B, c: end.C, delta: delta, below: p.Below,
+		base: p.Base(), nearBase: nearRat(p.Base()),
 		nearA: nearRat(end.A), nearB: nearRat(end.B), nearC: nearRat(end.C),
 		spread: intervaljet.Point(end.Delta),
 	}, nil
@@ -48,7 +51,7 @@ func (r *slantReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Loc
 	near := r.into.rounded(p)
 	q := &roundedPoint{u: near[0], v: near[1]}
 	over := near[2].Sub(r.nearA.Mul(q.u).Add(r.nearB.Mul(q.v)).Add(r.nearC))
-	flat := q.sign(near[2])
+	flat := q.sign(near[2].Sub(r.nearBase))
 	var slant int
 	if s := over.Sub(r.spread); s.Lo > 0 {
 		slant = 1
@@ -75,11 +78,11 @@ func (r *slantReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Loc
 	default:
 		slant, known = 0, r.delta.Sign() == 0
 	}
-	return r.classify(budget, local[2].Sign(), slant, known, planePoint{u: local[0], v: local[1]})
+	return r.classify(budget, local[2].Cmp(r.base), slant, known, planePoint{u: local[0], v: local[1]})
 }
 
 // classify reads a point by its sides of the two caps and its place q in the plane. flat is the sign of its height over
-// the sketch plane and slant the sign of its height over the slanted cap. known is false for a point within delta of that
+// the flat cap and slant the sign of its height over the slanted cap. known is false for a point within delta of that
 // cap, whose slant says nothing.
 func (r *slantReading) classify(budget *proofbound.WorkBudget, flat, slant int, known bool, q regionQuery) (Location, bool, error) {
 	lower, upper := flat, slant

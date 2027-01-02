@@ -148,10 +148,9 @@ func (c *ExtrudeCommand) Taper(a units.Value) *ExtrudeCommand {
 // the plane, so the body is the one a sketch on a plane offset by d would
 // extrude.
 //
-// With StartOffset, a ToFace stop whose face is not one the perpendicular cap
-// can take (a face tilted from the sweep, or a face of a faceted body) is
-// [ErrUnsupported], and so is a bounded Body.Section profile. A second call
-// replaces the first.
+// A ToFace stop at a face tilted from the sweep, or at a face of a faceted
+// body, builds from the offset plane as it does from the sketch plane. A second
+// call replaces the first.
 func (c *ExtrudeCommand) StartOffset(d units.Value) *ExtrudeCommand {
 	c.start.Set(d, featureoption.ValidateStartOffset(d))
 	return c
@@ -185,7 +184,7 @@ func extrude(ctx context.Context, d *Document, s *sketch.Sketch, sec any, e Exte
 	switch v := sec.(type) {
 	case *sketch.Profile:
 		body, err := extrudeProfile(ctx, d, s, v, e, st)
-		if err != nil && errors.Is(err, ErrUnsupported) && st.startsOnSketchPlane() {
+		if err != nil && errors.Is(err, ErrUnsupported) {
 			// A stop face tilted from the sweep, on a faceted solid with exact vertices, is cut to
 			// (agent-docs/orthogonal-design.md B19).
 			if tf, ok := any(e).(ToFace); ok {
@@ -289,9 +288,6 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 		if _, ok := e.(Distance); !ok {
 			return nil, fmt.Errorf(`%w: bounded Section needs an independent Distance extent`, ErrUnsupported)
 		}
-		if start.IsSet() {
-			return nil, fmt.Errorf(`%w: bounded Section starts on its sketch plane; omit StartOffset`, ErrUnsupported)
-		}
 	}
 
 	e, err = normalizeExtent(e)
@@ -305,9 +301,8 @@ func extrudeProfile(ctx context.Context, d *Document, s *sketch.Sketch, p *sketc
 	}
 	sweep, err := d.resolveLinearExtent(ctx, e, frame, start)
 	if err != nil {
-		// The slanted and tilted cuts sweep from the sketch plane, so a start offset keeps the refusal.
-		if tf, ok := e.(ToFace); ok && !start.IsSet() && !surfaceResult && taper.Mag() == 0 && errors.Is(err, ErrUnsupported) {
-			return d.extrudeToSlantedFace(ctx, s, tf, slantedSection{profile: profile, frame: frame, walks: walks, work: work}, err)
+		if tf, ok := e.(ToFace); ok && !surfaceResult && taper.Mag() == 0 && errors.Is(err, ErrUnsupported) {
+			return d.extrudeToSlantedFace(ctx, s, tf, slantedSection{profile: profile, frame: frame, start: start, walks: walks, work: work}, err)
 		}
 		return nil, err
 	}

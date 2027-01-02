@@ -18,6 +18,7 @@ import (
 type slantedSection struct {
 	profile momentinput.Profile
 	frame   r3.Frame
+	start   extent.Start
 	walks   *momentinput.ProfileWalks
 	work    *freeform.FreeformWork
 }
@@ -51,7 +52,7 @@ func (d *Document) extrudeToSlantedFace(ctx context.Context, s *sketch.Sketch, t
 			offset, delta = new(big.Rat).SetFloat64(held), bound
 		}
 	}
-	payload, err := read.Sweep(section.profile, offset, delta)
+	payload, err := read.Sweep(section.profile, section.start, offset, delta)
 	if err != nil {
 		return nil, err
 	}

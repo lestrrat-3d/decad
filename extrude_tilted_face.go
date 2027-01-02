@@ -26,7 +26,7 @@ const tiltedStopMargin = 1e-6
 // from the sweep (agent-docs/orthogonal-design.md B19): the profile is extruded past the face and the part
 // beyond the face is cut away by a prism standing on the face's own outline. The face's vertices are exact and
 // coplanar, and the tool's bottom is that polygon, so the cut plane is the face's plane with no rounding to charge.
-// The face must be a convex polygon with one loop, wholly on one side of the sketch plane, and its outline, seen along
+// The face must be a convex polygon with one loop, wholly on one side of the plane the sweep starts on, and its outline, seen along
 // the sweep, must hold the whole footprint with a margin, so the tool's walls never meet the extrusion. handled is
 // false, with no error, when the route does not apply, and the caller keeps its refusal.
 func extrudeToTiltedFace(ctx context.Context, d *Document, s *sketch.Sketch, p *sketch.Profile, tf ToFace,
@@ -76,8 +76,13 @@ func extrudeToTiltedFace(ctx context.Context, d *Document, s *sketch.Sketch, p *
 	if !ok {
 		return nil, false, nil
 	}
+	start, err := st.startLevel()
+	if err != nil || start.OnFrame(frame) != nil {
+		return nil, false, nil
+	}
 	sweep := frame.N()
-	origin := frame.Origin()
+	// The face's side and distances are read from the plane the sweep starts on.
+	origin := frame.Origin().Add(sweep.Scale(start.Z))
 	travel, minS, maxS, ok := polygonSide(poly, origin, sweep)
 	if !ok {
 		return nil, false, nil
@@ -97,7 +102,7 @@ func extrudeToTiltedFace(ctx context.Context, d *Document, s *sketch.Sketch, p *
 			removeTools(ctx, made)
 		}
 	}()
-	base, err := extrudeTool(ctx, d, s, p, Distance{D: units.Millimeters(length), Dir: way}, extrudeSettings{})
+	base, err := extrudeTool(ctx, d, s, p, Distance{D: units.Millimeters(length), Dir: way}, extrudeSettings{start: st.start})
 	if err != nil {
 		return nil, false, nil
 	}

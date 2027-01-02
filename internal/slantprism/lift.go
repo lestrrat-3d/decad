@@ -36,8 +36,10 @@ func (l Lifter) End(u, v, off float64) (r3.Vec, float64, error) {
 	return l.place(u, v, level, proofbound.AbsSumUpper(bound, off, proofbound.ProductUpper(l.Steep, off)))
 }
 
-// Flat is End for the cap on the sketch plane.
-func (l Lifter) Flat(u, v, off float64) (r3.Vec, float64, error) { return l.place(u, v, 0, off) }
+// Flat is End for the cap on the start plane.
+func (l Lifter) Flat(u, v, off float64) (r3.Vec, float64, error) {
+	return l.place(u, v, l.p.Start.Z, proofbound.AbsSumUpper(off, l.p.Start.Delta))
+}
 
 func (l Lifter) place(u, v, level, local float64) (r3.Vec, float64, error) {
 	held, round := l.p.Prism.LiftedVertex(u, v, level)

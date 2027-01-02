@@ -102,13 +102,6 @@ type extrudeSettings struct {
 	start        opcommand.Slot[units.Value] // set by StartOffset
 }
 
-// startsOnSketchPlane reports that no start offset moves the sweep off the
-// sketch plane.
-func (s extrudeSettings) startsOnSketchPlane() bool {
-	start, err := s.startLevel()
-	return err == nil && !start.IsSet()
-}
-
 // startLevel reads the start offset. A fault is the StartOffset method's own.
 func (s extrudeSettings) startLevel() (extent.Start, error) {
 	if !s.start.IsSet() {

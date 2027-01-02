@@ -332,9 +332,9 @@ have no method.
 
 `StartOffset(d)` takes a signed length along the sketch plane's normal, positive on the `decad.Along` side. The sweep
 starts on the plane that far from the sketch plane: a distance runs from it, a `ThroughAll` or `ToFace` stop lies beyond
-it, and a `Taper` leans the walls from it. The result is what a sketch on a plane offset by `d` would extrude. With
-`StartOffset`, `Do` returns `ErrUnsupported` for a `ToFace` stop at a face tilted from the sweep or a face of a faceted
-body, and for a bounded `Body.Section` profile.
+it, and a `Taper` leans the walls from it. The result is what a sketch on a plane offset by `d` would extrude. A
+`ToFace` stop at a face tilted from the sweep or at a face of a faceted body, and a bounded `Body.Section` profile, take
+an offset too; a tilted stop face must lie wholly beyond or wholly behind the offset plane where the sweep meets it.
 
 ## Modifying bodies
 
