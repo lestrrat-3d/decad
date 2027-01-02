@@ -73,7 +73,7 @@ func (m *Mesh) Body(ctx context.Context, env topo.Env, own *topo.Body, single *f
 	}
 	diameter := 0.0
 	ring := m.Verts[:m.Rims]
-	if m.bars {
+	if m.bars || m.whole {
 		ring = m.Verts
 	}
 	for _, p := range ring {

@@ -46,6 +46,7 @@ type Mesh struct {
 	tube               *tubed  // the faces of a bored pipe (tube.go)
 	order              []int   // for a turned solid, the entry in Facets of each face of the body (turned.go)
 	remade             []int   // the turned solid's own corners beside the strips made anew
+	whole              bool    // the corners on the rims do not span the body (flat.go)
 }
 
 // declined is the refusal of a pair the Boolean then meshes.

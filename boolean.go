@@ -327,6 +327,8 @@ type booleanConfig struct {
 	splitPiece bool
 	// boredRecord marks a Cut that reads the record of a bore past its tool's ends (bored_record.go).
 	boredRecord bool
+	// noMesh asks for an exact route or booleandispatch.ErrNoRoute (booleandispatch.Hooks.NoMesh).
+	noMesh bool
 }
 
 // tessellateBooleanOperand meshes one boolean operand at its own request
@@ -380,10 +382,13 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 	if a == b {
 		return nil, fmt.Errorf(`%w: a boolean needs two distinct bodies`, ErrDegenerate)
 	}
+	var flats *steppedFlats
 	if cfg == (booleanConfig{}) {
+		ctx, flats = withSteppedFlats(ctx)
 		if out, ok, err := directBars(ctx, d, op, a, b); ok || err != nil {
 			return out, err
 		}
+		cfg.noMesh = flats.asked
 	}
 	if body, err := extendRecord(ctx, op, a, b, d.producerAt(ctx), cfg); err != nil {
 		return nil, err
@@ -397,6 +402,14 @@ func performBoolean(ctx context.Context, op meshbool.OperationKind, a, b *Body, 
 		return nil, err
 	}
 	build, err := buildBoolean(ctx, d, op, a, b, cfg)
+	if errors.Is(err, booleandispatch.ErrNoRoute) {
+		flats.missed = true
+		if out, ok, err := directBars(ctx, d, op, a, b); ok || err != nil {
+			return out, err
+		}
+		cfg.noMesh = false
+		build, err = buildBoolean(ctx, d, op, a, b, cfg)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -488,6 +501,10 @@ func buildBoolean(ctx context.Context, d *Document, op meshbool.OperationKind, a
 		}
 	}
 	body, err := booleanBodyWith(ctx, op, a, b, d.producerAt(ctx), cfg)
+	if errors.Is(err, booleandispatch.ErrNoRoute) {
+		return booleanBuild{}, err
+	}
+	cfg.noMesh = false
 	if err == nil {
 		body, err = rewallRefused(ctx, d, op, a, b, cfg, body)
 		if err != nil {
@@ -716,6 +733,8 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 			return nil, err
 		}
 	}
+	noMesh := cfg.noMesh
+	cfg.noMesh = false // the builds kept for later make meshes
 	d := documentHandle(a.n.Doc)
 	ctx, err := d.evalContext(ctx)
 	if err != nil {
@@ -723,7 +742,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	}
 	var ceiling, partial, finer bool
 	hooks := booleanHooks(cfg)
-	hooks.ConfirmEmpty = confirmEmpty(d)
+	hooks.ConfirmEmpty, hooks.NoMesh = confirmEmpty(d), noMesh
 	var mitre, blendOnMesh, blendFirst bool
 	hooks.Partial, hooks.FinerMesh, hooks.MitreOnMesh, hooks.BlendOnMesh = &partial, &finer, &mitre, &blendOnMesh
 	hooks.BlendFirst = &blendFirst

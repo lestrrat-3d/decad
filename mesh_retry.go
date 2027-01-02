@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/cavityrecord"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
+	"github.com/lestrrat-3d/decad/internal/flatshaft"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
@@ -70,6 +71,9 @@ func askMeshes(ctx context.Context, bodies ...*Body) error {
 		}
 		if b.cut == nil && !cutshape.Pocket(ownNode(b)) {
 			return nil
+		}
+		if _, flats := ownNode(b).ReadPayload().(flatshaft.Payload); flats {
+			continue // the mesh of its exact faces keeps every flat face whole too (agent-docs/flat-shaft-design.md §7)
 		}
 		asks = true
 	}
@@ -420,6 +424,14 @@ func (b *Body) keepMesh(ctx context.Context, op meshbool.OperationKind, x, y *Bo
 		defer release()
 		shapes := [2]*Body{x, y}
 		for i, s := range shapes {
+			if s.cut != nil && s.cut.strict { // the tool of several flats
+				o, err := s.operandIn(ctx)
+				if err != nil {
+					return nil, err
+				}
+				shapes[i] = o
+				continue
+			}
 			// A clip's mesh reads an operand's record unless a later Boolean reads its recipe, as the mesh route does.
 			if s.spare == nil || clippedDraft(b) && !s.finerSpare() {
 				continue
