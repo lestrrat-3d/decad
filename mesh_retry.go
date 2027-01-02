@@ -384,7 +384,7 @@ func (b *Body) public() *Body {
 		return nil
 	}
 	for of, mesh := b.cutOf, false; of != nil; of = b.cutOf {
-		if !of.isBuiltMesh(b) && !(mesh && of.builtCut() == b) {
+		if !of.isBuiltMesh(b) && (!mesh || of.builtCut() != b) {
 			break
 		}
 		b, mesh = of, true

@@ -407,7 +407,7 @@ func (b *Body) image(ctx context.Context, d *Document, area, far float64, place 
 		}
 		ref := d.producerAt(ctx)
 		out, err := place(ctx, shape)
-		if err == nil && shape == b && b.spare != nil && !(b.turned() && isFaceted(out)) {
+		if err == nil && shape == b && b.spare != nil && (!b.turned() || !isFaceted(out)) {
 			b.keepMeshImage(ctx, out, ref, place)
 		}
 		return out, err
