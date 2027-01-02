@@ -281,8 +281,8 @@ var bodyDigestEncoder = statedigest.New(statedigest.Config{
 	// A revolve with no reversed arc and no rounded blend, and a part with no rounded tool, keep the digest they had
 	// without the field.
 	OmitZero: map[reflect.Type][]string{
-		reflect.TypeFor[revolveplan.Payload](): {"ArcShift", "ShiftedLines", "RadialShift", "BlendHeld", "ExactWalls",
-			"ConnectorWalls"},
+		reflect.TypeFor[revolveplan.Payload](): {"ArcShift", "ShiftedLines", "SliverLines", "RadialShift", "BlendHeld",
+			"ExactWalls", "ConnectorWalls"},
 		reflect.TypeFor[revolveseat.Part](): {"Blurred"},
 	},
 	IDFields:    digestIDFields,

@@ -4927,7 +4927,9 @@ of walls, one of each operand, of which one is shifted, and proves one of these 
 
 Each such vertex and span must lie on the result's boundary, so that a cell the shift opens or closes stays within the
 charge. A tangent contact can leave a sliver that no recorded wall stands for, so such a result states no
-`RadialShift`. Anything else misses. A wall exactly on the axis needs no reading: both meridians lie on one side of it. The
+`RadialShift`. Its lines can lie off the denoted ones after the arc itself is gone, as where a union keeps the flat wall
+only, so the result also states `Payload.SliverLines`, and a later reduction reads its lines as shifted. A junction
+blend keeps them where they are recorded, since each still lies on the line it denotes. Anything else misses. A wall exactly on the axis needs no reading: both meridians lie on one side of it. The
 result's `ArcShift` is the largest charge.
 
 Every line of the record lies on the line it denotes, and only its ends slide on a shifted arc. A chamfer on a shifted

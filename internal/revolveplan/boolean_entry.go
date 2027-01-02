@@ -148,6 +148,8 @@ type commonAxisCells struct {
 	shift float64
 	// sameWalls is MovedWalls' own: the shift opens no face the result's walls do not stand for.
 	sameWalls bool
+	// offLines is MovedWalls' slid: material can reach shift past the result's lines, and the result marks them.
+	offLines bool
 	// blend is the result's BlendDelta: the operands' own, and how far that moves the cuts on their walls.
 	blend      float64
 	ownerA     []int
@@ -258,7 +260,7 @@ func arrangeCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op me
 	// Boolean, must keep that reading, an empty one included, and its cuts travel farther than the arc does.
 	shiftA := shiftedWalls(meridianA.Outer, ra.Ax, ra, 0)
 	shiftB := shiftedWalls(meridianB.Outer, ra.Ax, rb, mirrorShift)
-	shift, sameWalls, ok, err := sceneDelta.MovedWalls(budget, tags, profiles, selected, meridianA.Outer, meridianB.Outer, shiftA, shiftB)
+	shift, sameWalls, offLines, ok, err := sceneDelta.MovedWalls(budget, tags, profiles, selected, meridianA.Outer, meridianB.Outer, shiftA, shiftB)
 	if err != nil || !ok {
 		return commonAxisCells{}, false, err
 	}
@@ -276,7 +278,7 @@ func arrangeCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op me
 		})
 		addShifts(roundedA, shiftA)
 		addShifts(roundedB, shiftB)
-		moved, _, bounded, err := sceneDelta.MovedWalls(budget, tags, profiles, selected, meridianA.Outer, meridianB.Outer,
+		moved, _, _, bounded, err := sceneDelta.MovedWalls(budget, tags, profiles, selected, meridianA.Outer, meridianB.Outer,
 			roundedA, roundedB)
 		if err != nil || !bounded {
 			return commonAxisCells{}, false, err
@@ -286,7 +288,7 @@ func arrangeCommonAxis(ctx context.Context, budget *proofbound.WorkBudget, op me
 	cells := commonAxisCells{
 		ra: ra, rb: rb, mirrored: mirrored, shift: shift, blend: blend, ownerA: ownerA, ownerB: ownerB, scene: s, tags: tags,
 		coincident: coincident, sceneDelta: sceneDelta, reexpress: reexpress, selected: selected,
-		sameWalls: sameWalls,
+		sameWalls: sameWalls, offLines: offLines,
 	}
 	if len(selected) == 0 {
 		return cells, true, nil
@@ -386,6 +388,7 @@ func (c commonAxisCells) record(ctx context.Context, budget *proofbound.WorkBudg
 	// The first operand's unmoved walls say nothing about the result's, whose cuts the other operand's rounding moves.
 	result.BlendHeld, result.ExactWalls, result.ConnectorWalls = nil, nil, nil
 	result.ShiftedLines = ra.ShiftedLines || rb.ShiftedLines
+	result.SliverLines = ra.SliverLines || rb.SliverLines || c.offLines
 	// The result's walls are the operands' own carriers, so its centres and lines are as good as both operands'.
 	result.RadialShift = c.shift != 0 && c.sameWalls && ra.ShiftIsRadial() && rb.ShiftIsRadial()
 	// Rebuilt input walks, re-expression and displaced crossings move points the trim charges leave at zero, so
@@ -404,7 +407,7 @@ func (c commonAxisCells) record(ctx context.Context, budget *proofbound.WorkBudg
 
 // shiftedWalls is how far each wall of loop, the meridian of rp stated about ax, lies from the wall it denotes:
 // rp.ArcShift, and reversed on top of it for a loop just walked backwards, on an arc, and rp.ArcShift on a line off the
-// axis where rp.ShiftedLines is set. Every other wall holds its own carrier.
+// axis where rp.ShiftedLines or rp.SliverLines is set. Every other wall holds its own carrier.
 func shiftedWalls(loop sectionrecord.LoopRecord, ax revolveaxis.Frame, rp Payload, reversed float64) []prismcells.WallShift {
 	shifts := make([]prismcells.WallShift, len(loop.Segments))
 	for i, seg := range loop.Segments {
@@ -413,7 +416,7 @@ func shiftedWalls(loop sectionrecord.LoopRecord, ax revolveaxis.Frame, rp Payloa
 			shifts[i].By = rp.withShift(reversed)
 		case sectionrecord.LineSeg:
 			shifts[i].Axis = onAxisLine(ax, s.Start) && onAxisLine(ax, s.End)
-			if rp.ShiftedLines && !shifts[i].Axis {
+			if (rp.ShiftedLines || rp.SliverLines) && !shifts[i].Axis {
 				shifts[i].By = rp.ArcShift
 			}
 		}

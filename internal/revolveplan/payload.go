@@ -138,6 +138,11 @@ type Payload struct {
 	// ShiftedLines says that ArcShift also bounds a line of this meridian off the axis: a chamfer's bevel ends on a
 	// shifted arc. Without it every line lies on the line it denotes.
 	ShiftedLines bool
+	// SliverLines says that a Boolean read a tangent contact of a shifted arc (prismcells.SceneDelta.MovedWalls). Each
+	// line still lies on the line it denotes, but the denoted material can reach ArcShift past it where no recorded arc
+	// is left to say so. A later Boolean about the axis reads the lines as shifted. A junction blend keeps them where they
+	// are recorded.
+	SliverLines bool
 	// RadialShift says that ArcShift moves only arcs' radii and where walls meet: every arc keeps the recorded centre and
 	// every line lies on the recorded line. Only the common-axis Boolean sets it, so a record that any other producer
 	// rewrote reads false. A reading that charges the shift asks ShiftIsRadial.
