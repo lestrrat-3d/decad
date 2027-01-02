@@ -4,7 +4,6 @@ import (
 	"context"
 	"math"
 	"math/big"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/intervaljet"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -71,7 +70,7 @@ func (cp Payload) CutFloor(ctx context.Context, stock CutStock) (CutFloor, error
 	if err != nil {
 		return CutFloor{}, triangulation.WrapLoftError(err)
 	}
-	rec.turnable = slices.Contains(capTurns(rec, capTris, len(rec.Pts)), true)
+	rec.turnable = canTurn(capTurns(rec, capTris, len(rec.Pts)))
 	var rho, far, low, high [4]float64
 	for i := range rho {
 		rho[i], far[i] = proofbound.RatFloatDown(rec.Rho[i].Lo), proofbound.RatFloatUp(rec.Rho[i].Hi)

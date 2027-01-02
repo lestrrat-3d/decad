@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"math/big"
 	"slices"
 
@@ -60,7 +61,8 @@ func MeshProofs(ctx context.Context, rec Record, mesh MeshInput, walls int) (Pro
 	stride := len(rec.Pts)
 	det := proofbound.RatFloatUp(new(big.Rat).Abs(rec.Det))
 	r := mesh.MaxRound
-	rec.turnable = slices.Contains(capTurns(rec, mesh.Tris[walls:walls+(len(mesh.Tris)-walls)/2], stride), true)
+	turns := capTurns(rec, mesh.Tris[walls:walls+(len(mesh.Tris)-walls)/2], stride)
+	rec.turnable = canTurn(turns)
 	ends := make([][2]int, 0, stride)
 	for _, idx := range rec.LoopIdx {
 		for k := range idx {
@@ -108,15 +110,15 @@ func MeshProofs(ctx context.Context, rec Record, mesh MeshInput, walls int) (Pro
 			Volume: proofbound.ProductUpper(det, perCell[parts][p]),
 		})
 	}
-	// A cap is the planar section on the true corners, each within r of its held one. Where no triple can turn over,
-	// its area is the sum of the triples' areas there, each within the allowance at r of the held one's
-	// (agent-docs/helix-design.md §8.1).
+	// A cap is the planar section on the true corners, each within r of its held one, and its area is the sum of the
+	// triples' signed areas there (agent-docs/helix-design.md §8.1).
 	capMove := r
 	if rec.turnable {
 		capMove = mesh.Delta
 	}
-	for _, t := range mesh.Tris[walls:] {
-		slack = proofbound.AbsSumUpper(slack, proofbound.PerturbedTriangleAreaAllow(mesh.Verts[t[0]], mesh.Verts[t[1]], mesh.Verts[t[2]], capMove))
+	for i, t := range mesh.Tris[walls:] {
+		a, b, c := mesh.Verts[t[0]], mesh.Verts[t[1]], mesh.Verts[t[2]]
+		slack = proofbound.AbsSumUpper(slack, capTripleAllow(a, b, c, capMove, r, turns[i%len(turns)]))
 	}
 	// An arc chord's cap triangle stops at the chord: the true cap adds or
 	// removes the circular segment between chord and arc, of area at most
@@ -145,10 +147,32 @@ func MeshProofs(ctx context.Context, rec Record, mesh MeshInput, walls int) (Pro
 	return Proofs{AreaSlack: slack, VolSymDiff: volSymDiff, Cells: cells}, nil
 }
 
-// capTurns says, per triple of one cap, whether its true corners may turn against the cap's orientation. Each true
-// corner lies within the profile's Round of its recorded plane point, so a triple whose exact cross product beats
-// what that moves it by cannot. capEnd repeats capStart's plane triples in the same order.
-func capTurns(rec Record, caps [][3]int, stride int) []bool {
+// capTripleAllow bounds how far a cap triple's signed true area, in the cap's orientation, lies from the held area of
+// abc. Every true corner is within r of its held one and move is at least r. turned is nil for a triple that keeps
+// the cap's orientation, and otherwise bounds the area it can have against it.
+//
+// The true and held area vectors differ by at most the allowance at r, and so do their lengths. That covers a triple
+// that keeps its orientation. One that turns over has signed area −|S| with |S| ≤ turned, which is farther from the
+// held area by at most 2·turned.
+func capTripleAllow(a, b, c r3.Vec, move, r float64, turned *big.Rat) float64 {
+	allow := proofbound.PerturbedTriangleAreaAllow(a, b, c, move)
+	if turned == nil {
+		return allow
+	}
+	twice := proofbound.ProductUpper(2, proofbound.RatFloatUp(turned))
+	return math.Max(allow, proofbound.AbsSumUpper(proofbound.PerturbedTriangleAreaAllow(a, b, c, r), twice))
+}
+
+// canTurn says that some triple of capTurns' reading may turn over.
+func canTurn(turns []*big.Rat) bool {
+	return slices.ContainsFunc(turns, func(x *big.Rat) bool { return x != nil })
+}
+
+// capTurns reads, per triple of one cap, whether its true corners may turn against the cap's orientation: nil where
+// they cannot, and otherwise an upper bound on the area it can then have. Each true corner lies within the profile's
+// Round of its recorded plane point, so a triple whose exact cross product beats what that moves it by cannot turn.
+// capEnd repeats capStart's plane triples in the same order.
+func capTurns(rec Record, caps [][3]int, stride int) []*big.Rat {
 	cross := make([]*big.Rat, len(caps))
 	total := new(big.Rat)
 	margin := make([]*big.Rat, len(caps))
@@ -166,12 +190,17 @@ func capTurns(rec Record, caps [][3]int, stride int) []bool {
 		}
 		margin[i] = new(big.Rat).Mul(move, length.Add(length, move))
 	}
-	turns := make([]bool, len(caps))
+	// The frame map carries a plane area by at most the square of its stretch.
+	stretch := proofarith.FloatRat(rec.Stretch)
+	half := new(big.Rat).Mul(big.NewRat(1, 2), new(big.Rat).Mul(stretch, stretch))
+	turns := make([]*big.Rat, len(caps))
 	for i, x := range cross {
 		if total.Sign() < 0 {
 			x.Neg(x)
 		}
-		turns[i] = x.Cmp(margin[i]) < 0
+		if x.Cmp(margin[i]) < 0 {
+			turns[i] = new(big.Rat).Mul(half, new(big.Rat).Sub(margin[i], x))
+		}
 	}
 	return turns
 }
