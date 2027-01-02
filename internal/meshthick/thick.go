@@ -24,10 +24,6 @@ type Result struct {
 	Refused bool
 }
 
-// edgeInset is how far, as a share of the way to the triangle's centre, a retried ray starts inside an edge's middle,
-// so that the neighbour across the edge holds no start point.
-const edgeInset = 1e-3
-
 // leafSize is the most triangles a bounding-volume leaf holds.
 const leafSize = 4
 
@@ -138,15 +134,18 @@ func Min(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, p Pairs) 
 			continue
 		}
 		centre := a.Add(b).Add(c).Scale(1.0 / 3)
-		// retry: a ball that touches the facet at its centre stops early on a curved surface the facet is a chord of, so
-		// the ray starts again beside each edge's middle.
-		retry, atCentre := false, 0.0
+		// retry: a ball that touches the facet at its centre stops early on a curved surface the facet is a chord of, and
+		// one off a face's middle may fit no wall the face has, so the ray starts again at each edge's middle.
+		var (
+			retry, asked, faces bool
+			atCentre            float64
+			centreTri           int
+		)
 		for k, origin := range [4]r3.Vec{centre, a.Add(b).Scale(0.5), b.Add(c).Scale(0.5), c.Add(a).Scale(0.5)} {
 			if k > 0 {
 				if !retry {
 					break
 				}
-				origin = origin.Add(centre.Sub(origin).Scale(edgeInset))
 			}
 			d, j, hit, err := t.nearestHit(budget, origin, normal.Scale(-1), i, nearest, best.Thickness, Exiting)
 			if err != nil {
@@ -155,27 +154,41 @@ func Min(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, p Pairs) 
 			if !hit {
 				continue
 			}
-			if !p.facing(i, origin, j, origin.Sub(normal.Scale(d))) {
+			// Until a ray is spanned, every ray of a body with no wall is read. Where a normal costs more than the ball, the
+			// ball is then looked for first, and the proof that the two surfaces face each other is asked only of a ray one
+			// spans. Either order gives one reading.
+			late := !best.Found && p.Costly != nil && (p.Costly(i) || p.Costly(j))
+			if !late && !p.facing(i, origin, j, origin.Sub(normal.Scale(d))) {
 				best.Refused = true
 				continue
 			}
 			if k == 0 {
-				atCentre = d
+				atCentre, centreTri, asked, faces = d, j, !late, !late
 			}
-			spans := true
-			if p.Tool == 0 || d < p.Tool {
-				spans, err = t.spans(budget, origin, normal.Scale(-1), i, d, p.Allowance, 2*p.Bound+nearest)
-				if err != nil {
-					return Result{}, err
+			spans, err := t.spans(budget, origin, normal.Scale(-1), i, d, p.Allowance, 2*p.Bound+nearest)
+			if err != nil {
+				return Result{}, err
+			}
+			if !spans {
+				best.Refused, retry = true, true
+				continue
+			}
+			if late && !p.facing(i, origin, j, origin.Sub(normal.Scale(d))) {
+				best.Refused = true
+				continue
+			}
+			if k > 0 && atCentre > 0 {
+				if !asked {
+					asked, faces = true, p.facing(i, centre, centreTri, centre.Sub(normal.Scale(atCentre)))
+				}
+				// A centre ray between surfaces that do not face each other starts no other ray.
+				if !faces {
+					break
 				}
 			}
-			if spans {
-				// A retried ray proves no wall thinner than the centre's ray reads.
-				best.Thickness, best.Found = max(d, atCentre), true
-				retry = false
-			} else {
-				best.Refused, retry = true, true
-			}
+			// A retried ray proves no wall thinner than the centre's ray reads.
+			best.Thickness, best.Found = max(d, atCentre), true
+			retry = false
 		}
 	}
 	if !best.Found {

@@ -25,7 +25,7 @@ const facetedWallSlack = 1e-9
 // mesh's displacement bound and the rounding allowance. An interval that ends
 // below the tool proves a wall too thin; one that reaches the tool leaves the
 // question undecided, as the survey never proves a wall thick enough.
-func facetedWall(budget *proofbound.WorkBudget, b *topo.Body, pl facetedrecord.Payload, allow, tool float64) (wallOutcome, error) {
+func facetedWall(budget *proofbound.WorkBudget, b *topo.Body, pl facetedrecord.Payload, allow float64) (wallOutcome, error) {
 	if out, ok := orthogonalWall(budget, pl); ok {
 		return out, nil
 	}
@@ -39,9 +39,9 @@ func facetedWall(budget *proofbound.WorkBudget, b *topo.Body, pl facetedrecord.P
 	return rayWall(budget, pl.Verts, pl.Tris, pl.MeshBound, pl.Diameter,
 		meshthick.Pairs{
 			Normal:    facetNormals(pl.Verts, pl.Tris, face, pl.MeshBound, facetedWallSlack*pl.Diameter),
+			Costly:    costlyNormals(face),
 			Allowance: allow,
 			Bound:     pl.MeshBound,
-			Tool:      tool,
 		})
 }
 
@@ -72,7 +72,7 @@ func rayWall(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, bound
 // the body at (agent-docs/mesh-wall-survey-design.md §7). A body with no such mesh keeps
 // the unsupported reading; only cancellation returns an error.
 func recordedWall(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
-	allow, tool float64) (wallOutcome, error) {
+	allow float64) (wallOutcome, error) {
 	unread := wallOutcome{reason: surveyPayloadStaged}
 	if mesher == nil {
 		return unread, nil
@@ -88,9 +88,9 @@ func recordedWall(ctx context.Context, budget *proofbound.WorkBudget, mesher ver
 	out, err := rayWall(budget, mesh.Vertices, mesh.Triangles, mesh.Bound, diameter,
 		meshthick.Pairs{
 			Normal:    facetNormals(mesh.Vertices, mesh.Triangles, face, mesh.Bound, facetedWallSlack*diameter),
+			Costly:    costlyNormals(face),
 			Allowance: allow,
 			Bound:     mesh.Bound,
-			Tool:      tool,
 		})
 	if err != nil || out.ok || out.reason == surveyUndecided {
 		return out, err
