@@ -147,6 +147,9 @@ func (b *Body) operandIn(ctx context.Context) (*Body, error) {
 func (b *Body) shapeOf(ctx context.Context, s *cutShape) (*Body, error) {
 	out, err := s.cell.Get(ctx, func(ctx context.Context) (*Body, error) {
 		o, err := s.build(s.call(ctx))
+		if err != nil && s.turned && ctx.Err() == nil {
+			o, err = b.facetsInstead(s.call(ctx), err)
+		}
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return nil, ctxErr
@@ -339,13 +342,31 @@ func (b *Body) turnedShape() (*Body, *cutShape) {
 	return nil, nil
 }
 
-// turnedMesh is the mesh Boolean's result of a turned body, and b itself for any other. Where that Boolean refuses the
-// pair it is the record. It returns only a context error.
+// facetsInstead is the mesh of the record of b, a turned body, where the mesh Boolean refuses with cause. The record is
+// placed exactly, so that mesh states a proven bound, and it charges each later placement. Where the record gives no mesh
+// either, or is not placed exactly, cause is returned.
+func (b *Body) facetsInstead(ctx context.Context, cause error) (*Body, error) {
+	if !booleandispatch.MovedExactly(ownNode(b).ReadPayload().Transform()) {
+		return nil, cause
+	}
+	o, err := b.ownFacets(ctx, b.n.Origin.Producer)
+	if err != nil {
+		return nil, cause
+	}
+	return o, nil
+}
+
+// turnedMesh is the mesh Boolean's result of a turned body, or its record's own mesh where that Boolean refuses
+// (facetsInstead), and b itself for any other body. A turned body with neither mesh is refused: its record is never
+// handed to a reader that poses it.
 func (b *Body) turnedMesh(ctx context.Context) (*Body, error) {
 	for holder, s := b.turnedShape(); s != nil; holder, s = b.turnedShape() {
 		o, err := holder.shapeOf(ctx, s)
-		if err != nil || o == holder {
-			return o, err
+		if err != nil {
+			return nil, err
+		}
+		if o == holder {
+			return nil, fmt.Errorf(`%w: the cut by a turned tool has no mesh to read under a placement`, ErrUnsupported)
 		}
 		b = o
 	}

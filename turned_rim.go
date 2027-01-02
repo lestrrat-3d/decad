@@ -80,30 +80,35 @@ func blendTurnedRim(ctx context.Context, kind OperationKind, b *Body, q *EdgeQue
 func (b *Body) keepOwnMesh(ctx context.Context, ref producerID) {
 	b.cut = &cutShape{values: ctx, room: math.Inf(1),
 		build: func(ctx context.Context) (*Body, error) {
-			ctx = topo.WithTransientIDs(topo.WithProducer(ctx, ref), b.n.Doc)
-			fp, audit, err := booleaneval.View(ctx, ownNode(b), pairMeshes{})
-			if err != nil {
-				return nil, err
-			}
-			v, bound, exact, err := booleaneval.VolumeReading(ctx, audit, fp.VolSymDiff)
-			if err != nil {
-				return nil, err
-			}
-			volume := measurement.Measurement{Value: units.CubicMillimeters(v),
-				Exactness: measurement.ExactnessOf(bound), Bound: units.CubicMillimeters(bound)}
-			view, err := facetedrecord.BuildWithProof(ctx, envOf(b.n.Doc, ref), fp, audit, volume, exact)
-			if err != nil {
-				return nil, err
-			}
-			// The view holds another mesh of the same solid, so the record's readings are its own.
-			if err := heldmass.Tighter(view, heldmass.Of(ownNode(b))); err != nil {
-				return nil, err
-			}
-			// The view is built from the record, so it rests on every check the record rests on.
-			topo.InheritHeldChecks(ctx, view, []*topo.Body{ownNode(b)})
-			return bodyHandle(view), nil
+			return b.ownFacets(ctx, ref)
 		},
 		floor: func(context.Context) (float64, error) { return 0, nil }}
+}
+
+// ownFacets is the mesh of b's own record, with the faces' names and surfaces, under the identity ref.
+func (b *Body) ownFacets(ctx context.Context, ref producerID) (*Body, error) {
+	ctx = topo.WithTransientIDs(topo.WithProducer(ctx, ref), b.n.Doc)
+	fp, audit, err := booleaneval.View(ctx, ownNode(b), pairMeshes{})
+	if err != nil {
+		return nil, err
+	}
+	v, bound, exact, err := booleaneval.VolumeReading(ctx, audit, fp.VolSymDiff)
+	if err != nil {
+		return nil, err
+	}
+	volume := measurement.Measurement{Value: units.CubicMillimeters(v),
+		Exactness: measurement.ExactnessOf(bound), Bound: units.CubicMillimeters(bound)}
+	view, err := facetedrecord.BuildWithProof(ctx, envOf(b.n.Doc, ref), fp, audit, volume, exact)
+	if err != nil {
+		return nil, err
+	}
+	// The view holds another mesh of the same solid, so the record's readings are its own.
+	if err := heldmass.Tighter(view, heldmass.Of(ownNode(b))); err != nil {
+		return nil, err
+	}
+	// The view is built from the record, so it rests on every check the record rests on.
+	topo.InheritHeldChecks(ctx, view, []*topo.Body{ownNode(b)})
+	return bodyHandle(view), nil
 }
 
 // preferMeshBlend makes the second shape of b, a record of an arc-walled rim blend of from, the same blend on from's
