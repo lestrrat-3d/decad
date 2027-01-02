@@ -120,6 +120,9 @@ func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo
 	case capblend.Payload:
 		return readCapBlend(ctx, budget, pp)
 	case revolveplan.Payload:
+		if chargedRevolve(pp) {
+			return readMeasuredCharged(budget, pp)
+		}
 		return readRevolve(budget, pp)
 	case revolveinset.Payload:
 		return readInset(budget, pp)

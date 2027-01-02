@@ -20,6 +20,8 @@ type revolveReading struct {
 	into  partMap
 	// anchor, along and across enclose A, d/|d|² and e/|d|², e = (−d_v, d_u).
 	anchor, along, across nearPoint
+	// points are points of the meridian that rings leaves out, which nearest measures as well.
+	points []nearPoint
 }
 
 // readRevolve reads rp, or returns unread for a

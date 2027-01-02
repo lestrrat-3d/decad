@@ -73,6 +73,9 @@ func RecordClosest(ctx context.Context, p r3.Vec, n *topo.Body, src History, unv
 		if r, displaced := kept.reading.(*displacedReading); displaced && err == nil && !ok {
 			place, ok, err = r.nearestCap(budget, w.p)
 		}
+		if err == nil && !ok {
+			place, ok, err = apartChargedNearest(budget, w.p, kept.reading)
+		}
 	}
 	if err != nil || !ok {
 		return Closest{}, false, err
@@ -316,12 +319,23 @@ func (r *revolveReading) nearest(budget *proofbound.WorkBudget, p *queryPoint) (
 	if !ok || !okLength {
 		return nearestPlace{}, false, nil
 	}
-	square, at, ok, err := r.rings.nearest(budget, nearPoint{
+	q := nearPoint{
 		u: r.anchor.u.Add(near[0].Mul(r.along.u)).Add(root.Mul(r.across.u)),
 		v: r.anchor.v.Add(near[0].Mul(r.along.v)).Add(root.Mul(r.across.v)),
-	})
+	}
+	square, at, ok, err := r.rings.nearest(budget, q)
 	if err != nil || !ok {
 		return nearestPlace{}, false, err
+	}
+	for _, point := range r.points {
+		if err := budget.Step(); err != nil {
+			return nearestPlace{}, false, err
+		}
+		d := q.toPoint(point)
+		if d.square.Hi < square.Hi {
+			at = d.at
+		}
+		square = intervaljet.Interval{Lo: min(square.Lo, d.square.Lo), Hi: min(square.Hi, d.square.Hi)}
 	}
 	least, ok := square.Sqrt()
 	if !ok {
