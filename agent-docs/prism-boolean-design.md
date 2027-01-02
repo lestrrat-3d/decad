@@ -4918,9 +4918,16 @@ of walls, one of each operand, of which one is shifted, and proves one of these 
   to round-off, so its exact distance from each carrier adds to d. The carriers' second crossing, the mirror image of
   the first, must be another vertex or lie off one of the two walls.
 - They share a span of one carrier, which is charged d, and two arcs of one circle do not also come within d end to end.
+- A shifted arc touches a line of the other operand at an end of the arc, where the arc's own loop continues into an
+  unshifted line on that line's carrier, exactly square to the arc's radius there. No angle bounds such a contact. With
+  radius r, every point of the denoted arc on the line lies within sqrt(2rd + d²) of the vertex, so that one vertex
+  stands for every meeting of the two walls, and both ends of the line must lie farther from it than that. Where the
+  result's boundary leaves the vertex along the line only, as in a union, the contact is charged d. Otherwise a
+  vertex of the result can slide along the line, and it is charged that length.
 
 Each such vertex and span must lie on the result's boundary, so that a cell the shift opens or closes stays within the
-charge. Anything else misses. A wall exactly on the axis needs no reading: both meridians lie on one side of it. The
+charge. A tangent contact can leave a sliver that no recorded wall stands for, so such a result states no
+`RadialShift`. Anything else misses. A wall exactly on the axis needs no reading: both meridians lie on one side of it. The
 result's `ArcShift` is the largest charge.
 
 Every line of the record lies on the line it denotes, and only its ends slide on a shifted arc. A chamfer on a shifted
