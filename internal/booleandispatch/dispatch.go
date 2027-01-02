@@ -8,11 +8,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"math/big"
 	"slices"
-
-	"github.com/lestrrat-3d/units"
 
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
 	"github.com/lestrrat-3d/decad/internal/axialsection"
@@ -39,6 +36,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/loftmirror"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/lyingpair"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
@@ -64,6 +62,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/turnedoutline"
 	"github.com/lestrrat-3d/decad/internal/verifiedmesh"
 	"github.com/lestrrat-3d/r3"
+	"github.com/lestrrat-3d/units"
 )
 
 // Hooks are the root-owned parts of the dispatch.

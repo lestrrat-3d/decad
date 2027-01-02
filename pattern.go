@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -215,6 +216,23 @@ func (b *Body) patternReceiver(ctx context.Context, spec PatternSpec) (*Document
 	keeping, err := patternassembly.KeepsFrame(proofbound.NewWorkBudget(ctx), rp.Spec, payload)
 	if err != nil {
 		return nil, nil, resolvedPattern{}, false, err
+	}
+	if !keeping {
+		// A turned Cut's instances all come from its mesh where any of them leaves an exact placement.
+		for i := 1; i < rp.Count; i++ {
+			m, err := rp.WorldMotion(i)
+			if err != nil {
+				break // buildInstances refuses it
+			}
+			composed, err := composePatternMotion(payload.Transform(), m)
+			if err != nil || booleandispatch.MovedExactly(composed) {
+				continue
+			}
+			if b, err = b.turnedMesh(ctx); err != nil {
+				return nil, nil, resolvedPattern{}, false, err
+			}
+			break
+		}
 	}
 	return d, b, rp, keeping, nil
 }

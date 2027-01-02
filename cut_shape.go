@@ -3,12 +3,12 @@ package decad
 import (
 	"context"
 	"fmt"
-	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"math"
 	"slices"
 	"sync/atomic"
 
 	"github.com/lestrrat-3d/decad/internal/apartrecord"
+	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/boredshaft"
 	"github.com/lestrrat-3d/decad/internal/boxball"
 	"github.com/lestrrat-3d/decad/internal/breprecord"
@@ -315,6 +315,16 @@ func (b *Body) finalRefusal(ctx context.Context, refusal error) error {
 	}
 }
 
+// turnedMesh is the mesh of a Cut that only a turned tool's exact route answers, which a move off an exact placement
+// reads in place of the record (agent-docs/prism-boolean-design.md §3.1 "A tool turned about its sweep"). Any other
+// body, and one whose mesh is refused, is b itself.
+func (b *Body) turnedMesh(ctx context.Context) (*Body, error) {
+	if b.spare == nil || !b.spare.turned {
+		return b, nil
+	}
+	return b.shapeOf(ctx, b.spare)
+}
+
 // image is b's image under one placement or scaling, which place builds from the shape it is given. area is the factor
 // the map multiplies areas by, and far the size of the fixed point's coordinates. The result keeps two shapes where b
 // does: the image of b's own mesh now, and the image of its cut when an operation first reads it. It takes the cut's
@@ -327,8 +337,8 @@ func (b *Body) image(ctx context.Context, d *Document, area, far float64, place 
 		}
 		ref := d.producerAt(ctx)
 		out, err := place(ctx, shape)
-		if err == nil && shape == b && b.spare != nil && b.spare.turned && !booleandispatch.MovedExactly(ownNode(out).ReadPayload().Transform()) {
-			o, err := b.shapeOf(ctx, b.spare)
+		if err == nil && shape == b && !booleandispatch.MovedExactly(ownNode(out).ReadPayload().Transform()) {
+			o, err := b.turnedMesh(ctx)
 			if err != nil {
 				return nil, err
 			}
