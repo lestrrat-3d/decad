@@ -263,7 +263,7 @@ func classifyPlanarSupportBand(ctx context.Context, mesher verifiedmesh.Mesher, 
 // verdict. Only a touch the kernel proved by a ruling certificate keeps its
 // faces and feet, so only that touch can publish a manifold here.
 func classifyAnalyticContact(ctx context.Context, report *contactReport) error {
-	res, err := pairkernel.Pair(ctx, report.A, report.B, false, nil)
+	res, err := pairkernel.Relation(ctx, report.A, report.B)
 	if err != nil {
 		return err
 	}
