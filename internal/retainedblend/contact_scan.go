@@ -210,7 +210,8 @@ func (s *contactScan) clearance(ctx context.Context) error {
 		rank[i] = k + 1
 	}
 	var hits, left, stack []int
-	var far meshbool.DistanceRun
+	// A pair needs only a proof that it lies apart.
+	far := meshbool.ProofRun()
 	for k, i := range own {
 		hits, stack = tree.AppendOverlaps(hits[:0], stack, boxes[i])
 		keep := hits[:0]
