@@ -256,6 +256,8 @@ func (s *pairs) apart(a, b piece, t span, depth int) bool {
 	if depth == 0 {
 		return false
 	}
+	// The width is in millimetres, like the boxes' sizes: amount gives d times
+	// the tick's fraction, not the fraction.
 	width := new(big.Rat).Sub(s.amount(t.hi).Lo, s.amount(t.lo).Lo)
 	if proofbound.RatFloatUp(width) >= max(x.size(), y.size()) {
 		half := t.halves()
