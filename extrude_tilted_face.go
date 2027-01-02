@@ -81,13 +81,9 @@ func extrudeToTiltedFace(ctx context.Context, d *Document, s *sketch.Sketch, p *
 		return nil, false, nil
 	}
 	sweep := frame.N()
-	travel, minS, maxS, ok := polygonSide(poly, frame.Origin(), sweep)
-	if start.IsSet() {
-		// The face's side and distances are read from the plane the sweep starts on, with the rounding charged.
-		var side int
-		side, minS, maxS, ok = start.Side(poly, frame)
-		travel = float64(side)
-	}
+	// The face's side and distances are read from the plane the sweep starts on, with the rounding charged.
+	side, minS, maxS, ok := start.Side(poly, frame)
+	travel := float64(side)
 	if !ok {
 		return nil, false, nil
 	}
@@ -116,7 +112,7 @@ func extrudeToTiltedFace(ctx context.Context, d *Document, s *sketch.Sketch, p *
 		return nil, false, nil
 	}
 	// A face nearer to the start plane than the extrusion's own rounding may meet the held start cap.
-	if start.IsSet() && !(minS > box.Bound.Base()) {
+	if !(minS > box.Bound.Base()) {
 		return nil, false, nil
 	}
 	verts, tris := tiltedStopTool(poly, sweep.Scale(travel), 2*length)
@@ -235,25 +231,6 @@ func ratVec(q [3]*big.Rat) r3.Vec {
 	y, _ := q[1].Float64()
 	z, _ := q[2].Float64()
 	return r3.NewVec(x, y, z)
-}
-
-// polygonSide reports on which side of the sketch plane the polygon lies, as +1 or −1, with the least and greatest
-// distance of a vertex along that side. ok is false unless every vertex is strictly on one side.
-func polygonSide(poly []r3.Vec, origin, sweep r3.Vec) (sign, least, greatest float64, ok bool) {
-	pos, neg := false, false
-	least, greatest = math.Inf(1), 0
-	for _, p := range poly {
-		h := p.Sub(origin).Dot(sweep)
-		pos, neg = pos || h > 0, neg || h < 0
-		least, greatest = math.Min(least, math.Abs(h)), math.Max(greatest, math.Abs(h))
-	}
-	if pos == neg || !(least > 0) {
-		return 0, 0, 0, false
-	}
-	if pos {
-		return 1, least, greatest, true
-	}
-	return -1, least, greatest, true
 }
 
 // polygonNormal is the unit normal of the polygon's plane, from its first three points.
