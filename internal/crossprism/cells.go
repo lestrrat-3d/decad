@@ -161,7 +161,8 @@ func (p Payload) layout() (*layout, error) {
 		}
 	}
 	l.join(p)
-	return l, l.chain()
+	l.chain()
+	return l, nil
 }
 
 // join makes one face of the cells of one surface that share a line.
@@ -197,7 +198,7 @@ func (l *layout) join(p Payload) {
 }
 
 // chain strings the lines that still part two faces into edges.
-func (l *layout) chain() error {
+func (l *layout) chain() {
 	type pair [2]int
 	pairs := make([]pair, len(l.lines))
 	touch := make([][]int, len(l.corners))
@@ -246,5 +247,4 @@ func (l *layout) chain() error {
 		}
 		l.strands = append(l.strands, s)
 	}
-	return nil
 }

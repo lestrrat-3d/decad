@@ -84,6 +84,7 @@ type gates struct {
 	seat    seat
 	pad     float64
 	delta   float64
+	moved   float64 // what of delta displaces the outlines themselves, and not a cut of them
 	carrier int
 }
 
@@ -105,19 +106,19 @@ func (g *gates) compare(a, b mark) (order int, ok bool) {
 // at encloses where s stands at the given end of its slab, which is at level.
 func (g *gates) at(s side, end int, level mark) mark {
 	if s.flat {
-		return markOf(s.curve.at)
+		return markOf(s.at)
 	}
 	if s.ends[end] != nil {
 		return *s.ends[end]
 	}
-	return g.crossing(s.curve.at, s.mid, s.radius, s.sign, level)
+	return g.crossing(s.at, s.mid, s.radius, s.sign, level)
 }
 
 // crossing encloses at + sign·√(radius² − (x − mid)²), with room for the outline's own displacement.
 func (g *gates) crossing(at, mid *big.Rat, radius, sign float64, x mark) mark {
 	away := x.iv().Sub(markOf(mid).iv())
 	room := pt(radius).Sub(away).Mul(pt(radius).Add(away))
-	slack := intervaljet.Up(4 * radius * g.delta)
+	slack := intervaljet.Up(4 * radius * g.moved)
 	root, _ := iv{Lo: max(0, room.Lo-slack), Hi: max(0, room.Hi+slack)}.Sqrt()
 	return markIn(markOf(at).iv().Add(root.Mul(pt(sign))))
 }
@@ -186,6 +187,7 @@ func (g *gates) outlines(a, b operand) (*outline, *outline, bool) {
 	if !okP || !okQ || !(g.delta <= reach*snap*8) {
 		return nil, nil, false
 	}
+	g.moved = g.delta
 	return p, q, g.clip(p, capsB) && g.clip(q, capsA)
 }
 
@@ -220,7 +222,8 @@ func (g *gates) read(o operand, f frame2, names int, reach float64) (*outline, b
 		}
 		switch {
 		case a0.Cmp(a1) == 0 && w0.Cmp(w1) != 0:
-			p := piece{side: side{curve: &curve{flat: true, at: a0, carrier: g.carrier, faces: []int{face}}}, from: markOf(w0), to: markOf(w1), high: true}
+			p := piece{from: markOf(w0), to: markOf(w1), high: true}
+			p.curve = &curve{flat: true, at: a0, carrier: g.carrier, faces: []int{face}}
 			if w0.Cmp(w1) > 0 {
 				p.from, p.to, p.high = p.to, p.from, false
 			}
@@ -395,7 +398,8 @@ func (g *gates) arc(pieces *[]piece, w survey2d.SegmentWalk, f frame2, face int,
 		if k >= 2 {
 			c.up = -1
 		}
-		p := piece{side: side{curve: c}}
+		var p piece
+		p.curve = c
 		rising := c.sign > 0 // w grows along the counterclockwise walk on the right of the center
 		low, high := a, b
 		if !rising {

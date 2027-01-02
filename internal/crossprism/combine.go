@@ -11,7 +11,7 @@ import (
 // a line of constant v is one root, whose place in w is enclosed here because the levels of both outlines are compared
 // with it (agent-docs/cross-extrusion-design.md §3).
 func (g *gates) clip(o *outline, caps [2]side) bool {
-	ends := [2]mark{markOf(caps[0].curve.at), markOf(caps[1].curve.at)}
+	ends := [2]mark{markOf(caps[0].at), markOf(caps[1].at)}
 	for i := 0; i < len(o.slabs); i++ {
 		if len(o.slabs) > 8*maxWalls {
 			return false
@@ -236,7 +236,7 @@ func (g *gates) combine(out *Payload, p, q *outline) bool {
 	for _, s := range slabs {
 		var walls [sides]Wall
 		for k, c := range s {
-			at := markOf(c.curve.at)
+			at := markOf(c.at)
 			w := Wall{Flat: c.flat, At: at.f, Error: at.err, Carrier: c.carrier, Faces: c.faces, Pole: c.pole}
 			if !c.flat {
 				w.Mid, w.Radius, w.Sign = markOf(c.mid).f, c.radius, c.sign
