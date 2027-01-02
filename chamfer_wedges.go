@@ -18,6 +18,14 @@ import (
 // maxWedgeEdges bounds the edges one wedge chamfer takes, which also bounds the distinct margins its tools need.
 const maxWedgeEdges = 32
 
+// wedgeClearance is what a convex edge's fit check asks to be solid behind both faces along the whole edge.
+type wedgeClearance int
+
+const (
+	wedgeBlock wedgeClearance = iota // the d by d block
+	wedgeBevel                       // the wedge itself, its legs a little longer than d
+)
+
 // wedge is one convex edge of an orthogonal solid in plain data: its ends a and b along an axis, the outward unit
 // normals n1 and n2 of the two faces that meet at it, and the margins its tool reaches past both faces (m, the same for
 // both so that the chamfer plane stays at 45 degrees) and past the ends (e0, e1), each distinct from every other tool's
@@ -51,7 +59,7 @@ func (w wedge) flushEnds() int {
 // mesh solid nor an exact Boolean result of one, an edge that is not a convex edge square to the axes between two such faces, or an edge
 // whose neighbourhood holds material beyond the wedge, where a longer tool would cut more than the wedge, and the
 // caller keeps its refusal.
-func chamferByWedges(ctx context.Context, d *Document, b *Body, edges []*Edge, dmm float64) (result *Body, handled bool, err error) {
+func chamferByWedges(ctx context.Context, d *Document, b *Body, edges []*Edge, dmm float64, need wedgeClearance) (result *Body, handled bool, err error) {
 	payload, ok := wedgeReceiver(ctx, b)
 	if !ok || len(edges) == 0 || len(edges) > maxWedgeEdges || !(dmm > 0) || math.IsInf(dmm, 0) {
 		return nil, false, nil
@@ -63,7 +71,7 @@ func chamferByWedges(ctx context.Context, d *Document, b *Body, edges []*Edge, d
 			// A selection is all convex edges, cut, or all concave ones, filled.
 			return nil, false, nil
 		}
-		if !wedgeFits(payload, &w, dmm) {
+		if !wedgeFits(payload, &w, dmm, need) {
 			return nil, false, nil
 		}
 		wedges = append(wedges, w)
@@ -256,7 +264,7 @@ func wedgeReceiver(ctx context.Context, b *Body) (facetedPayload, bool) {
 // wedgeFits reports whether the wedge's tool cuts the wedge and no more. The tool's box holds nothing of the solid beyond
 // the two faces or past the ends, so the part of the solid in the box is the part in the box's quadrant behind both faces,
 // and the block d deep behind both faces along the whole edge is solid, so the wedge in it is material to remove.
-func wedgeFits(payload facetedPayload, w *wedge, d float64) bool {
+func wedgeFits(payload facetedPayload, w *wedge, d float64, need wedgeClearance) bool {
 	if w.concave {
 		return concaveWedgeFits(payload, w, d)
 	}
@@ -276,12 +284,58 @@ func wedgeFits(payload facetedPayload, w *wedge, d float64) bool {
 	if err != nil || math.Abs(inBox-inQuadrant) > boundBox+boundQ+1e-9*math.Max(1, inBox) {
 		return false
 	}
+	if need == wedgeBevel {
+		return bevelSolid(payload, *w, d)
+	}
 	// The d by d block behind both faces along the whole edge is wholly solid.
 	block := w.a.Sub(w.n1.Scale(d)).Sub(w.n2.Scale(d))
 	blo, bhi := orderedCorners(block, w.b)
 	bv, bt := axisBox(blo, bhi)
 	inBlock, boundB, err := orthoshell.OverlapVolume(payload.Verts, payload.Tris, bv, bt)
 	return err == nil && math.Abs(inBlock-d*d*length) <= boundB+1e-9*math.Max(1, d*d*length)
+}
+
+// wedgeSteps is the number of steps of the staircase that stands over a wedge's cross-section in bevelSolid.
+const wedgeSteps = 32
+
+// bevelSolid reports whether the solid holds all that a convex edge's chamfer removes, so that nothing inside the solid
+// reaches the bevel. It reads a staircase prism that covers the wedge with legs d/256 longer than d, which a hole must
+// clear by up to a further 1/wedgeSteps of that leg.
+func bevelSolid(payload facetedPayload, w wedge, d float64) bool {
+	leg := d + d/256
+	step := leg / wedgeSteps
+	// The cross-section's outline in the distances behind the two faces, from the edge.
+	outline := [][2]float64{{0, 0}, {leg, 0}}
+	for i := wedgeSteps - 1; i >= 0; i-- {
+		height := leg - float64(i)*step
+		outline = append(outline, [2]float64{float64(i+1) * step, height}, [2]float64{float64(i) * step, height})
+	}
+	outline[2][0] = leg
+	n := len(outline)
+	verts := make([]r3.Vec, 2*n)
+	for i, p := range outline {
+		at := w.n1.Scale(-p[0]).Add(w.n2.Scale(-p[1]))
+		verts[i], verts[n+i] = w.a.Add(at), w.b.Add(at)
+	}
+	var tris [][3]int
+	// Every corner of a staircase is in sight of the edge, so its two ends fan from there.
+	for i := 1; i+1 < n; i++ {
+		tris = append(tris, [3]int{0, i + 1, i}, [3]int{n, n + i, n + i + 1})
+	}
+	for i := range n {
+		j := (i + 1) % n
+		tris = append(tris, [3]int{i, j, n + j}, [3]int{i, n + j, n + i})
+	}
+	// The faces wind outward where the outline turns counterclockwise seen from the second end.
+	if w.n1.Cross(w.n2).Dot(w.b.Sub(w.a)) < 0 {
+		for i := range tris {
+			tris[i][1], tris[i][2] = tris[i][2], tris[i][1]
+		}
+	}
+	held, bound, err := orthoshell.OverlapVolume(payload.Verts, payload.Tris, verts, tris)
+	// The staircase holds its square of wedgeSteps steps a side less the triangle of steps above it.
+	volume := step * step * w.b.Sub(w.a).Len() * wedgeSteps * (wedgeSteps + 1) / 2
+	return err == nil && math.Abs(held-volume) <= bound+1e-9*math.Max(1, volume)
 }
 
 // concaveWedgeFits reports whether the fill of a concave edge's tool adds the wedge and nothing else to the solid. In the
