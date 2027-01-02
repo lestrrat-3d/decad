@@ -18,6 +18,8 @@ type SourcePlane struct {
 	delta float64
 	// tilt bounds the sine of the angle between plane and the true plane.
 	tilt float64
+	// Unproven marks a face whose true piece is not known to lie within delta of plane.
+	Unproven bool
 }
 
 // SourcePlaneOfFrame is the plane of frame, delta the distance the true piece

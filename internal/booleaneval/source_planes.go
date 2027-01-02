@@ -25,7 +25,9 @@ func sourcePlanes(owner *topo.Body, m *topo.Mesh, walls map[*topo.Face]struct{})
 	truths := map[*topo.Face]*topo.TruePlane{}
 	return func(facet int) (meshbool.SourcePlane, bool) {
 		if frame, delta, ok := retained(facet); ok {
-			return meshbool.SourcePlaneOfFrame(frame, delta)
+			plane, ok := meshbool.SourcePlaneOfFrame(frame, delta)
+			plane.Unproven = facet < len(m.Source) && m.Source[facet] != nil && m.Source[facet].TruePlane.Unproven()
+			return plane, ok
 		}
 		if facet >= len(m.Source) || m.Source[facet] == nil {
 			return meshbool.SourcePlane{}, false
