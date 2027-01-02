@@ -192,9 +192,29 @@ func statedTool(ctx context.Context, a, b topo.Payload, cut, shared, holed bool)
 	if err != nil || !stated {
 		return prismrecord.Payload{}, 0, false, err
 	}
+	radius := change.radiusCharge(slab.Regions[0])
+	if radius != 0 {
+		// The routes decide on the recorded circles, so each must be proven clear of the target's outlines first. A
+		// BRep's faces are recorded in frames of their own, and no such proof reads them.
+		var outlines []momentinput.LoopRecord
+		switch target := a.(type) {
+		case prismrecord.Payload:
+			outlines = loopsOf(target.Profile)
+		case stackedrecord.Payload:
+			for _, s := range target.Slabs {
+				outlines = append(outlines, loopsOf(s.Regions...)...)
+			}
+		default:
+			return prismrecord.Payload{}, 0, false, nil
+		}
+		apart, err := circlesClearOf(budget, slab.Regions[0], outlines, proofbound.AbsSumUpper(radius, radius))
+		if err != nil || !apart {
+			return prismrecord.Payload{}, 0, false, err
+		}
+	}
 	return prismrecord.Payload{Frame: frame, Xform: into.Xform, Profile: slab.Regions[0],
 		Z0: slab.Z0, Z1: slab.Z1, Z0Delta: slab.Z0Delta, Z1Delta: slab.Z1Delta,
-		Z0Denoted: slab.Z0Denoted, Z1Denoted: slab.Z1Denoted}, change.radiusCharge(slab.Regions[0]), true, nil
+		Z0Denoted: slab.Z0Denoted, Z1Denoted: slab.Z1Denoted}, radius, true, nil
 }
 
 // sweepFrame is into's frame, or the frame at its origin with its axes taken in turn, whose sweep is the one of tool.

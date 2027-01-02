@@ -82,8 +82,8 @@ type sourceList struct {
 	prisms []stackedrecord.Slab
 	// displaced is each prism's section displacement.
 	displaced []float64
-	// rounding is the largest radius charge of any prism (SourcePrisms.rounding).
-	rounding float64
+	// rounded is each prism's radius charge (SourcePrisms.rounding).
+	rounded []float64
 	// expr combines the prisms in postfix order: a prism's index, or one of
 	// the exprUnion, exprCut and exprIntersect marks over the two results
 	// before it.
@@ -113,7 +113,7 @@ func (s *SourcePrisms) list(budget *proofbound.WorkBudget, ref r3.Frame, xform r
 			out.expr = append(out.expr, len(out.prisms))
 			out.prisms = append(out.prisms, slab)
 			out.displaced = append(out.displaced, n.displaced)
-			out.rounding = max(out.rounding, n.rounding, change.radiusCharge(slab.Regions[0]))
+			out.rounded = append(out.rounded, max(n.rounding, change.radiusCharge(slab.Regions[0])))
 			return true, nil
 		}
 		if ok, err := walk(n.left); err != nil || !ok {

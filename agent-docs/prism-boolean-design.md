@@ -318,7 +318,11 @@ The held plane axes of a turned tool are not exactly unit length and at right an
 recorded circle. With M the exact matrix that takes the tool's plane axes to the target's and D the sum of the absolute
 entries of `MᵀM - I` (`TurnedMap.Defect`), every point of the denoted circle lies within `r·D` of the recorded one,
 since each stretch factor s of M has `|s - 1| <= |s² - 1| <= D`. D is zero for an axis swap. The routes decide on the
-recorded circles (§7), and the largest `r·D` is then added to the result: to a prism's or a stack's `SectionDelta`, or to
+recorded circles (§7), so each charged circle must first be proven farther than the charges from every other outline,
+exactly between two circles and by boxes otherwise: nearer than that, two equal records may be two curves with a wall
+between them. A stated tool clears every loop of a prism or stacked target, a BRep target takes no charged tool, and a
+rebuild from remembered sources shares no section with a charged one and clears it from every other. A pair that fails
+misses. The largest `r·D` is then added to the result: to a prism's or a stack's `SectionDelta`, or to
 every face of a BRep. A remembered source keeps it (`SourcePrisms`), so a later build charges it again. A prism that had
 no displacement also takes a carrier record with `r·D` on each circle and zero elsewhere (Part K §3.2), which `Fillet`
 and `Chamfer` read; each circle must clear every other loop by more than `2·r·D`, decided exactly between two circles,

@@ -251,6 +251,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	var sections []stackedunion.Section
 	of := make([]int, len(slabs))
 	var displaced []float64 // each section's own displacement
+	var rounded []float64   // each section's radius charge (SourcePrisms.rounding)
 	distinct := 0
 	for i, slab := range slabs {
 		of[i] = -1
@@ -259,7 +260,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 			if err != nil {
 				return nil, false, err
 			}
-			if same && (displaced[s] != 0 || all.displaced[i] != 0) {
+			if same && (displaced[s] != 0 || all.displaced[i] != 0 || rounded[s] != 0 || all.rounded[i] != 0) {
 				// Equal records can denote two circles a ledge apart.
 				return nil, false, nil
 			}
@@ -277,6 +278,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 			of[i] = len(sections)
 			sections = append(sections, slab.Regions[0])
 			displaced = append(displaced, all.displaced[i])
+			rounded = append(rounded, all.rounded[i])
 		}
 	}
 	reach := make([][]int, len(levels)-1)
@@ -311,6 +313,22 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 	if err != nil || !apart || rule.displaced && moved == 0 || moved > 0 && !all.unionOnly() {
 		return nil, false, err
 	}
+	rounding := 0.0
+	for s, own := range rounded {
+		if own == 0 {
+			continue
+		}
+		rounding = max(rounding, own)
+		for j, other := range sections {
+			if j == s {
+				continue
+			}
+			margin := proofbound.AbsSumUpper(own, rounded[j], displaced[j])
+			if apart, err := circlesClearOf(budget, sections[s], loopsOf(other), margin); err != nil || !apart {
+				return nil, false, err
+			}
+		}
+	}
 	var solid stackedunion.Solid
 	if !all.unionOnly() {
 		solid = func(k int, in func(section int) bool) bool {
@@ -340,7 +358,7 @@ func buildStackedUnion(ctx context.Context, env topo.Env, operands []*topo.Body,
 			}
 			payload = joined
 		}
-		payload, ok, err = chargeRadius(budget, payload, all.rounding)
+		payload, ok, err = chargeRadius(budget, payload, rounding)
 		if err != nil || !ok {
 			return nil, false, err
 		}

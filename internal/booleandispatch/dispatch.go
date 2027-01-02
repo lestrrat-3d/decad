@@ -1556,17 +1556,14 @@ func counterboreCut(ctx context.Context, op meshbool.OperationKind, env topo.Env
 		return nil, false, nil
 	}
 	tool := b.Payload
-	radius := 0.0
-	if placed, charge, ok, err := prismboolean.ToolInFrame(ctx, host, b.Payload); err != nil {
+	// host is a BRep, into whose frame no tool is stated with a radius charge.
+	if placed, _, ok, err := prismboolean.ToolInFrame(ctx, host, b.Payload); err != nil {
 		return nil, false, ctx.Err()
 	} else if ok {
-		tool, radius = placed, charge
+		tool = placed
 	}
 	record, ok, err := classbgeom.Counterbore(ctx, host, tool)
 	if err != nil || !ok {
-		return nil, false, ctx.Err()
-	}
-	if record, ok, err = prismboolean.ChargeBrepRadius(ctx, record, radius); err != nil || !ok {
 		return nil, false, ctx.Err()
 	}
 	body, err := prismboolean.AnalyticBody(ctx, env, record)
@@ -1700,15 +1697,12 @@ func placedEdgePockets(ctx context.Context, env topo.Env, a, b topo.Payload) (*t
 	if !ok {
 		return nil, false, ctx.Err()
 	}
-	placed, radius, ok, err := prismboolean.PlacedTool(ctx, target, tool, true)
+	placed, _, ok, err := prismboolean.PlacedTool(ctx, target, tool, true) // a BRep target takes no radius charge
 	if err != nil || !ok {
 		return nil, false, ctx.Err()
 	}
 	record, ok := classbgeom.EdgePockets(ctx, target, placed)
 	if !ok {
-		return nil, false, ctx.Err()
-	}
-	if record, ok, err = prismboolean.ChargeBrepRadius(ctx, record, radius); err != nil || !ok {
 		return nil, false, ctx.Err()
 	}
 	body, err := prismboolean.AnalyticBody(ctx, env, record)

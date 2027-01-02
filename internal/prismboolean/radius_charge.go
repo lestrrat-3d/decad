@@ -68,35 +68,68 @@ func circleCarriers(budget *proofbound.WorkBudget, profile momentinput.Profile, 
 	cr.SectionDelta = delta
 	margin := proofbound.AbsSumUpper(delta, delta)
 	for i, loop := range loops {
+		others := slices.Delete(slices.Clone(loops), i, i+1)
 		for s, segment := range loop.Segments {
 			circle, ok := segment.(momentinput.CircleSeg)
 			if !ok {
 				continue
 			}
 			cr.Segment[i][s] = delta
-			for j, other := range loops {
-				if j == i {
-					continue
-				}
-				if err := budget.Step(); err != nil {
-					return prismrecord.CarrierRecord{}, false, err
-				}
-				var clear bool
-				if that, round := wholeCircle(other); round {
-					clear = circlesClear(circle, that, margin)
-				} else {
-					var err error
-					if clear, err = prismcells.CircleClear(budget, circle, other, margin); err != nil {
-						return prismrecord.CarrierRecord{}, false, err
-					}
-				}
-				if !clear {
-					return prismrecord.CarrierRecord{}, false, nil
-				}
+			if apart, err := circleClearOf(budget, circle, others, margin); err != nil || !apart {
+				return prismrecord.CarrierRecord{}, false, err
 			}
 		}
 	}
 	return cr, true, nil
+}
+
+// circlesClearOf reports whether every circle of region stands farther than margin from every loop of others. A circle a
+// turned map restates lies within its charge of the one it denotes, so a route may read the recorded circle only where
+// this holds: nearer than that, the two may be one record and two curves (agent-docs/prism-boolean-design.md §3.1 "A tool
+// turned about its sweep").
+func circlesClearOf(budget *proofbound.WorkBudget, region momentinput.Profile, others []momentinput.LoopRecord,
+	margin float64) (bool, error) {
+	for _, loop := range append([]momentinput.LoopRecord{region.Outer}, region.Holes...) {
+		for _, segment := range loop.Segments {
+			circle, ok := segment.(momentinput.CircleSeg)
+			if !ok {
+				continue
+			}
+			if apart, err := circleClearOf(budget, circle, others, margin); err != nil || !apart {
+				return false, err
+			}
+		}
+	}
+	return true, nil
+}
+
+// circleClearOf is circlesClearOf for one circle: exactly against a whole circle, and by boxes against any other loop.
+func circleClearOf(budget *proofbound.WorkBudget, circle momentinput.CircleSeg, others []momentinput.LoopRecord,
+	margin float64) (bool, error) {
+	for _, other := range others {
+		if err := budget.Step(); err != nil {
+			return false, err
+		}
+		if that, round := wholeCircle(other); round {
+			if !circlesClear(circle, that, margin) {
+				return false, nil
+			}
+			continue
+		}
+		if apart, err := prismcells.CircleClear(budget, circle, other, margin); err != nil || !apart {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// loopsOf is every loop of each region.
+func loopsOf(regions ...momentinput.Profile) []momentinput.LoopRecord {
+	var out []momentinput.LoopRecord
+	for _, region := range regions {
+		out = append(append(out, region.Outer), region.Holes...)
+	}
+	return out
 }
 
 // wholeCircle is the circle a loop is, if it is one.
