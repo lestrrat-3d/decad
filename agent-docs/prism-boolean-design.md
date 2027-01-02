@@ -328,10 +328,25 @@ no displacement also takes a carrier record with `r·D` on each circle and zero 
 and `Chamfer` read; each circle must clear every other loop by more than `2·r·D`, decided exactly between two circles,
 or the route misses. A route that cannot carry the charge states no turned map.
 
-A turned map is read only for a target whose record frame and placement are together exactly orthonormal
-(`booleandispatch.PlacedExactly`): no record mesher charges a placement, so no new bound rests on one. A `Transform` or
-copy of such a result that leaves it not exactly placed moves the mesh Boolean's result of the pair instead of the
-record. A circular pattern with such a copy, `VerifyMotion` and `VerifyLinkage` read that mesh too. A body a further operation makes from the exact result moves as any record does.
+A turned map is read only for a target whose record frame and placement are each exactly orthonormal
+(`booleandispatch.PlacedExactly`): no record mesher charges a placement, so no new bound rests on one.
+
+The result, and each record a later operation or placement makes from it, is a *turned* body (`Body.turned`),
+which keeps the mesh Boolean's result of the pair beside its record. That mesh is built as a public Boolean builds it,
+with no turned map read (`booleandispatch.WithTurnedHeld`). A turned body stands under a placement as its record only
+where that placement is exactly orthonormal. Otherwise it is read as its mesh. A faceted result charges its own
+placement, so it is never turned.
+
+- `Transform`, `Mirrored`, `QuarterTurn`, `Arrange`, every copy and a path pattern ask `Body.posed` with the composed
+  placement. `ScaledAt` keeps the placement's axes, so it keeps the record and its mesh.
+- A linear or circular pattern places a body many times over, so it reads the mesh for every instance.
+- `VerifyMotion`, `VerifyLinkage`, `VerifyJointBox`, `ContactPair`, `ProvePairSeparated` and `SweepPair` take a pose per
+  query, so they read the mesh.
+- `Union`, `Intersect` and `Refine` read the mesh too: their record would cost its own build and, once placed, the
+  mesh's as well. A `Cut` by several tools goes one tool at a time, because its build in one step keeps no mesh.
+
+Where the mesh Boolean refuses the pair, the record stands, since no other answer exists. An operation that takes the
+mesh names the public body in its history.
 
 Such a result meshes from its record at the requested chord, coarser than the mesh Boolean's own mesh of the pair,
 within the same request. The record's mesher refuses a chord so coarse that two walls could meet; where the body keeps

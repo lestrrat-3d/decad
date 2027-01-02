@@ -219,7 +219,10 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 	if err != nil || !passedA || !passedB {
 		return false, err
 	}
-	proven, err := contactpair.ProveSeparated(ctx, verifyAllMesher{}, nodeA, nodeB, poseA, poseB, req)
+	proven := false
+	if req.SupportBand != (units.Value{}) || !a.turned() && !b.turned() { // a turned record goes under no pose
+		proven, err = contactpair.ProveSeparated(ctx, verifyAllMesher{}, nodeA, nodeB, poseA, poseB, req)
+	}
 	// A SupportBand is refused before any geometry is read, so no cavity mesh is built for it.
 	if err != nil || proven || req.SupportBand != (units.Value{}) {
 		return proven, err
@@ -233,8 +236,8 @@ func (d *Document) ProvePairSeparated(ctx context.Context, a, b *Body, poseA, po
 
 // meshPair returns a and b with each cavity record that meshReadCavity names replaced by its mesh Boolean, whose checks
 // it runs: Verify of a cavity record reads the record and leaves them. The faceted floor proof reads that mesh and no
-// record. ok is false where neither body is such a record with a mesh whose checks pass. A prism cavity in a revolve
-// whose sweep was stated as one turn keeps the record's answer, since building its mesh costs far more than the query.
+// record. ok is false where neither body is such a record with a mesh whose checks pass.
+// A turned body is read as its mesh too. A prism cavity in a revolve whose sweep was stated as one turn keeps the record's answer, since building its mesh costs far more than the query.
 // A record of several bent bars without a mesh at chord is replaced too (chordNode).
 func meshPair(ctx context.Context, a, b *Body, chord units.Value) (*topo.Body, *topo.Body, bool, error) {
 	var nodes [2]*topo.Body
@@ -249,7 +252,13 @@ func meshPair(ctx context.Context, a, b *Body, chord units.Value) (*topo.Body, *
 			}
 			cavity = mesh != o
 		}
-		if meshReadCavity(o) {
+		if o.turned() {
+			var err error
+			if mesh, err = o.turnedMesh(ctx); err != nil {
+				return nil, nil, false, err
+			}
+			cavity = mesh != o
+		} else if meshReadCavity(o) {
 			var err error
 			if mesh, cavity, err = o.meshShape(ctx); err != nil {
 				return nil, nil, false, err
@@ -271,6 +280,12 @@ func meshPair(ctx context.Context, a, b *Body, chord units.Value) (*topo.Body, *
 		}
 	}
 	return nodes[0], nodes[1], found, nil
+}
+
+// readsMeshAlone reports that a contact or sweep query on a and b takes the answer of their meshes (meshPair) where there
+// are any: one is a torus cavity, or is turned, and a turned record goes under no pose (Body.turned).
+func readsMeshAlone(a, b *Body) bool {
+	return torusCavity(a) || torusCavity(b) || a.turned() || b.turned()
 }
 
 // meshAnswer asks a contact or sweep query on the record of a cavity and on its mesh Boolean (meshPair). For a torus
@@ -365,7 +380,7 @@ func (d *Document) contactNodes(ctx context.Context, a, b *Body, poseA, poseB r3
 		}
 		return cutshape.NewNames([2]*topo.Body{meshA, nodeA}, [2]*topo.Body{meshB, nodeB}).Lift().Report(again), nil
 	}
-	found, err := meshAnswer(torusCavity(a) || torusCavity(b), onMesh, func() (*nodeContactReport, error) {
+	found, err := meshAnswer(readsMeshAlone(a, b), onMesh, func() (*nodeContactReport, error) {
 		return contactpair.Classify(ctx, verifyAllMesher{}, nodeA, nodeB, poseA, poseB, req)
 	}, func(r *nodeContactReport) bool { return r.Relation == ContactUndecided })
 	if err != nil {

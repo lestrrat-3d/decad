@@ -90,6 +90,9 @@ func unionManyBodies(ctx context.Context, d *Document, ref producerID, operands 
 	// The routes pick by what the operands are, so a record of groups is read as its mesh before any route, as a
 	// pair Boolean reads it (readClipped). The caller still commits the bodies it was given.
 	operands = slices.Clone(operands)
+	if err := readTurned(ctx, operands); err != nil { // the set routes keep no mesh beside a record (Body.turned)
+		return nil, 0, err
+	}
 	for i := range operands {
 		if operands[i].spare != nil && operands[i].spare.booleans {
 			if err := readClipped(ctx, &operands[i]); err != nil {
@@ -224,4 +227,16 @@ func foldPairs(ctx context.Context, bodies []*Body) (*Body, error) {
 		acc = joined
 	}
 	return acc, nil
+}
+
+// readTurned puts the mesh of each turned body in bodies in its place.
+func readTurned(ctx context.Context, bodies []*Body) error {
+	for i, b := range bodies {
+		mesh, err := b.turnedMesh(ctx)
+		if err != nil {
+			return err
+		}
+		bodies[i] = mesh
+	}
+	return nil
 }

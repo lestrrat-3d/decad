@@ -106,6 +106,10 @@ func refine(ctx context.Context, source *Body, maxBound units.Value) (*Body, err
 	if err := readOperands(ctx, &source); err != nil {
 		return nil, err
 	}
+	source, err = source.turnedMesh(ctx) // the fresh record would have no mesh to stand under a pose
+	if err != nil {
+		return nil, err
+	}
 	payload := bodyNode(source).ReadPayload()
 	if refinesByRecord(ctx, d, source, payload) {
 		return refineRecord(ctx, d, source, payload, maxBound)

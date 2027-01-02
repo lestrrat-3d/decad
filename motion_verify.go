@@ -3,7 +3,6 @@ package decad
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/motionengine"
 	"github.com/lestrrat-3d/decad/internal/motionoption"
@@ -88,13 +87,12 @@ func (d *Document) VerifyMotion(ctx context.Context, moving []*Body, m Motion, o
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	live, nodes, err := movingOperands(ctx, live, moving)
-	if err != nil {
+	if live, err = verifiedOperands(ctx, live); err != nil {
 		return nil, err
 	}
 	run := motionengine.NewRun(ctx, motionHooks(), &d.n, live, cfg)
 	run.Spec = spec
-	run.Setup(nodes)
+	run.Setup(movingNodes(moving))
 	poses, spans, err := run.Refine()
 	if err != nil {
 		return nil, err
@@ -102,19 +100,13 @@ func (d *Document) VerifyMotion(ctx context.Context, moving []*Body, m Motion, o
 	return report.LiftMotionReport(&verifyLift, run.Publish(poses, spans), m), nil
 }
 
-// movingOperands is verifiedOperands of live and the movers among them: a mover that it reads as the mesh of a turned Cut
-// moves as that mesh.
-func movingOperands(ctx context.Context, live []*topo.Body, moving []*Body) (read, movers []*topo.Body, err error) {
-	movers = bodyNodes(moving)
-	if read, err = verifiedOperands(ctx, live); err != nil {
-		return nil, nil, err
+// movingNodes is movingNode of each mover.
+func movingNodes(moving []*Body) []*topo.Body {
+	out := make([]*topo.Body, len(moving))
+	for i, b := range moving {
+		out[i] = movingNode(b)
 	}
-	for i, n := range movers {
-		if at := slices.Index(live, n); at >= 0 && turnedCut(n) {
-			movers[i] = read[at]
-		}
-	}
-	return read, movers, nil
+	return out
 }
 
 // motionHooks are the services the motion engine takes from the document: the

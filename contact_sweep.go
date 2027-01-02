@@ -238,7 +238,7 @@ func (d *Document) SweepPair(ctx context.Context, a, b *Body, pathA, pathB PairP
 		own := cutshape.NewNames([2]*topo.Body{meshA, nodeA}, [2]*topo.Body{meshB, nodeB}).Lift()
 		return report.LiftSweepReport(seal.Key{}, again, &own), nil
 	}
-	result, err := meshAnswer(torusCavity(a) || torusCavity(b), onMesh, func() (*nodeSweep, error) {
+	result, err := meshAnswer(readsMeshAlone(a, b), onMesh, func() (*nodeSweep, error) {
 		return sweeprun.Pair(ctx, hooks, nodeA, nodeB, pa, pb, req, resolution,
 			sweeprun.NewReport(nodeA, nodeB, pathA, pathB, req))
 	}, func(r *nodeSweep) bool { return r.Outcome == SweepUndecided })

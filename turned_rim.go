@@ -67,6 +67,7 @@ func blendTurnedRim(ctx context.Context, kind OperationKind, b *Body, q *EdgeQue
 	}
 	out := bodyHandle(n)
 	out.keepOwnMesh(evalCtx, ref)
+	out.cut.turned = b.turned()
 	if arced {
 		out.preferMeshBlend(b, q, edges, blend, ref)
 	}
@@ -114,7 +115,10 @@ func (b *Body) keepOwnMesh(ctx context.Context, ref producerID) {
 func (b *Body) preferMeshBlend(from *Body, q *EdgeQuery, taken []*Edge, blend blendFunc, ref producerID) {
 	own := b.cut.build
 	onMesh := func(ctx context.Context) (*Body, error) {
-		mesh, err := from.operandIn(ctx)
+		mesh, err := from.turnedMesh(ctx)
+		if err == nil && mesh == from {
+			mesh, err = from.operandIn(ctx)
+		}
 		if err != nil || mesh == from {
 			return nil, cmp.Or(err, ErrUnsupported)
 		}

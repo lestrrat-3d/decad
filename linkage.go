@@ -102,27 +102,13 @@ func WithJointLimits(minimum, maximum units.Value) JointOption {
 // reported ahead of a canceled build.
 func (d *Document) linkageHooks(ctx context.Context, live []*topo.Body) (hooks linkage.Hooks[*Body], ready func() error) {
 	live = slices.Clone(live)
-	// A link body that ready reads as its mesh moves as that mesh.
-	read := map[*topo.Body]*topo.Body{}
 	ready = func() error {
 		nodes, err := verifiedOperands(ctx, live)
-		for i, n := range nodes {
-			if turnedCut(live[i]) {
-				read[live[i]] = n
-			}
-		}
 		copy(live, nodes)
 		return err
 	}
-	node := func(b *Body) *topo.Body {
-		n := bodyNode(b)
-		if r, ok := read[n]; ok {
-			return r
-		}
-		return n
-	}
 	return linkage.Hooks[*Body]{
-		Engine: motionHooks(), Doc: &d.n, Live: live, Node: node, Handle: bodyHandle,
+		Engine: motionHooks(), Doc: &d.n, Live: live, Node: movingNode, Handle: bodyHandle,
 	}, ready
 }
 

@@ -211,6 +211,9 @@ func applyApart(ctx context.Context, d *Document, op meshbool.OperationKind, acc
 // bodies' nodes and d's evaluation context.
 func cutTogether(ctx context.Context, d *Document, b *Body, tools []*Body, ref producerID,
 	cut func(context.Context, topo.Env, *topo.Body, []*topo.Body) (*topo.Body, bool, error)) (*Body, bool, error) {
+	if b.turned() || slices.ContainsFunc(tools, (*Body).turned) {
+		return nil, false, nil // the build in one step keeps no mesh, which a later placement of the result would read
+	}
 	ctx, err := d.evalContext(ctx)
 	if err != nil {
 		return nil, false, err

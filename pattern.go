@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/freeform"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -206,6 +205,10 @@ func (b *Body) patternReceiver(ctx context.Context, spec PatternSpec) (*Document
 	if err := readOperands(ctx, &b); err != nil {
 		return nil, nil, resolvedPattern{}, false, err
 	}
+	// A pattern places a body many times over, so it reads a turned one as its mesh.
+	if b, err = b.turnedMesh(ctx); err != nil {
+		return nil, nil, resolvedPattern{}, false, err
+	}
 	payload := bodyNode(b).ReadPayload()
 	if payload == nil {
 		return nil, nil, resolvedPattern{}, false, fmt.Errorf(`%w: this evaluator cannot copy a body it did not build`, ErrUnsupported)
@@ -217,32 +220,7 @@ func (b *Body) patternReceiver(ctx context.Context, spec PatternSpec) (*Document
 	if err != nil {
 		return nil, nil, resolvedPattern{}, false, err
 	}
-	// A turned Cut's instances all come from its mesh where any of them leaves an exact placement.
-	if !keeping && b.spare != nil && b.spare.turned && rp.leavesExact(payload.Transform()) {
-		if b, err = b.turnedMesh(ctx); err != nil {
-			return nil, nil, resolvedPattern{}, false, err
-		}
-	}
 	return d, b, rp, keeping, nil
-}
-
-// leavesExact reports whether any instance places a source at source off an exact placement. A motion that refuses
-// counts for nothing here: buildInstances refuses it.
-func (rp resolvedPattern) leavesExact(source r3.Transform) bool {
-	exact := func(i int) bool {
-		m, err := rp.WorldMotion(i)
-		if err != nil {
-			return true
-		}
-		composed, err := composePatternMotion(source, m)
-		return err != nil || booleandispatch.MovedExactly(composed)
-	}
-	for i := 1; i < rp.Count; i++ {
-		if !exact(i) {
-			return true
-		}
-	}
-	return false
 }
 
 // buildInstances builds instances 1..Count−1 under the producer identities

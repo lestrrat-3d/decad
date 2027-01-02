@@ -5,6 +5,7 @@ import (
 	"errors"
 	"maps"
 
+	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"github.com/lestrrat-3d/decad/internal/booleaneval"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
@@ -43,7 +44,7 @@ func rewallRefused(ctx context.Context, d *Document, op meshbool.OperationKind, 
 	if !ok || len(sources) != 2 {
 		return out, nil
 	}
-	in := [2]*Body{bodyHandle(sources[0]), bodyHandle(sources[1])}
+	in := [2]*Body{operandHandle(sources[0]), operandHandle(sources[1])}
 	if err := readBored(ctx, &in[0], &in[1]); err != nil {
 		return out, err
 	}
@@ -51,6 +52,7 @@ func rewallRefused(ctx context.Context, d *Document, op meshbool.OperationKind, 
 		return out, nil
 	}
 	trial, keep := topo.WithTrialChecks(context.WithValue(ctx, noCoarseningKey{}, true))
+	trial = booleandispatch.WithTurnedHeld(trial, [2]*topo.Body{}) // the operand is a mesh, and so is its rebuild
 	twin, ok := rebuiltOperand(booleaneval.WithChordCeiling(trial, held.Gate*rewallShare), kind, in, old)
 	if err := ctx.Err(); err != nil || !ok {
 		return out, err
@@ -80,7 +82,7 @@ func builtBoolean(ctx context.Context, op meshbool.OperationKind, in [2]*Body, r
 // no warning and whose faces carry the same roles as old's.
 func rebuiltOperand(ctx context.Context, kind meshbool.OperationKind, in [2]*Body, old *Body) (*Body, bool) {
 	// old may be the mesh that stands for a bore past its tool's ends, whose exact routes are then left out.
-	cfg := booleanConfig{ordinary: old.public() != old}
+	cfg := booleanConfig{ordinary: revolvebore.Overrun(ownNode(old.public()))}
 	twin, built := builtBoolean(ctx, kind, in, old.n.Origin.Producer, cfg)
 	if !built || !rewallable(twin) || !noCoarser(twin, old) ||
 		!maps.Equal(faceRoles(bodyNode(twin)), faceRoles(bodyNode(old))) {
@@ -91,10 +93,10 @@ func rebuiltOperand(ctx context.Context, kind meshbool.OperationKind, in [2]*Bod
 }
 
 // rewallable reports a body that is one plain result: no recipe beside it, no handle standing for another and no
-// warning.
+// warning. The mesh of a turned body is one too: it is the result its pair has without the record (buildUnturned).
 func rewallable(b *Body) bool {
 	// The mesh that stands for a bore past its tool's ends (readBored) rebuilds as a plain result does.
-	return b != nil && b.spare == nil && (b.public() == b || revolvebore.Overrun(ownNode(b.public()))) &&
+	return b != nil && b.spare == nil && (b.public() == b || b.cutOf.turned() || revolvebore.Overrun(ownNode(b.public()))) &&
 		len(b.n.OperationWarnings) == 0
 }
 

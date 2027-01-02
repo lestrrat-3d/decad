@@ -164,6 +164,20 @@ func WithMeshOnly(ctx context.Context) context.Context {
 	return context.WithValue(ctx, meshOnlyKey{}, struct{}{})
 }
 
+type turnedHeldKey struct{}
+
+// WithTurnedHeld returns a context under which no Cut reads a tool turned about its sweep. missed is the target and tool
+// of a Cut that Analytic is known to miss without such a map, which it then answers at once, or two nil bodies.
+func WithTurnedHeld(ctx context.Context, missed [2]*topo.Body) context.Context {
+	return context.WithValue(ctx, turnedHeldKey{}, missed)
+}
+
+// turnedHeld reports that ctx holds turned maps back, and that the Cut of a by b is the one known to miss.
+func turnedHeld(ctx context.Context, op meshbool.OperationKind, a, b *topo.Body) (held, missed bool) {
+	pair, held := ctx.Value(turnedHeldKey{}).([2]*topo.Body)
+	return held, held && op == meshbool.OpCut && pair[0] == a && pair[1] == b
+}
+
 // Analytic runs every route Body tries before the mesh pipeline, in Body's order.
 // ok=false with a nil error is a miss. A non-nil error is the route's refusal, already
 // mapped through hooks.AsBooleanError where Body maps it. It writes nothing to the
@@ -175,9 +189,14 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	// A map that turns a tool about its sweep is read only for a Cut that no route takes without one
 	// (agent-docs/prism-boolean-design.md §3.1 "A tool turned about its sweep").
 	// It is read only for a target placed exactly: a record's mesher proves no bound for the image of one that is not.
+	// Ordinary never reads one: its result is the mesh that stands beside such a record.
+	held, missed := turnedHeld(ctx, op, a, b)
+	if missed {
+		return nil, false, ctx.Err()
+	}
 	plain, pass := prismboolean.WithoutTurned(ctx)
 	body, ok, err := analytic(plain, op, env, a, b, hooks)
-	if err != nil || ok || op != meshbool.OpCut || !pass.Declined() || !PlacedExactly(a) {
+	if err != nil || ok || op != meshbool.OpCut || hooks.Ordinary || held || !pass.Declined() || !PlacedExactly(a) {
 		return body, ok, err
 	}
 	body, ok, err = analytic(prismboolean.WithTurned(ctx), op, env, a, b, hooks)
@@ -187,8 +206,8 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	return body, ok, err
 }
 
-// PlacedExactly reports whether n's record frame and placement together are exactly orthonormal, so that its lengths,
-// areas and volumes are its image's. It is false for a record of another kind.
+// PlacedExactly reports whether n's record frame and its placement are each exactly orthonormal, so that its lengths,
+// areas and volumes are its image's, and stay so under any exact placement. It is false for a record of another kind.
 func PlacedExactly(n *topo.Body) bool {
 	var frame r3.Frame
 	var xform r3.Transform
@@ -202,8 +221,8 @@ func PlacedExactly(n *topo.Body) bool {
 	default:
 		return false
 	}
-	matrix, err := massmoment.PrismRotation(frame, xform)
-	return err == nil && isometry(matrix)
+	matrix, err := massmoment.PrismRotation(frame, r3.Identity())
+	return err == nil && isometry(matrix) && MovedExactly(xform)
 }
 
 // MovedExactly reports whether xform is exactly orthonormal, so that a record of an exactly placed target stays so
