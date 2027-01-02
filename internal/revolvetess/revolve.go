@@ -201,6 +201,11 @@ func tessellateRevolve(ctx context.Context, b *topo.Body, rp revolvePayload,
 		}
 		var refine *revolveRefineError
 		if !errors.As(err, &refine) {
+			// Past a facet ceiling at the chord's own counts, a finer chord, which takes no smaller counts, is past it
+			// too. A direct read can admit a mesh past the per-mesh ceiling, so it is not marked.
+			if attempt == 0 && revolveproof.IsFacetCeiling(err) && !topo.DirectRead(ctx) {
+				err = tessellation.FinerTooLarge(err)
+			}
 			return nil, err
 		}
 		// The refinement wrapper is this file's own bookkeeping: a caller that
