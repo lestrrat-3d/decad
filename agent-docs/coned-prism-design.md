@@ -120,7 +120,9 @@ the held corners from their true places. `coneOff` turns the height of a circle'
 ## 7. Later operations
 
 - A later Boolean, blend, mirror, scale or pattern reads the ordinary Boolean mesh (`askMeshes`, `askPocketBlend`), and so gives
-  the result it gives without this record. The mesh of §6 splits the rims of a blend between its rays.
+  the result it gives without this record. Where a later pair allows only a finer mesh than the ordinary one, as a second
+  countersink in the same plate can, the operation builds that mesh again (`rewallRefused`,
+  `agent-docs/faceted-vertex-bounds-design.md` §5). The mesh of §6 splits the rims of a blend between its rays.
 - An edge query with `Circular` or `LongerThan` is answered on the ordinary mesh too (`pocketEdges`), whose picks a blend can
   take. That mesh states the circles of a cone and the curves only as facets. Every other query reads the exact edges.
 - A later `Cut` by a cone takes the ordinary Boolean where the body has a joined solid: the tool could take a part of that solid

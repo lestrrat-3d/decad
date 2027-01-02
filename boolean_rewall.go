@@ -35,11 +35,14 @@ func rewallRefused(ctx context.Context, d *Document, op meshbool.OperationKind, 
 		return out, nil
 	}
 	held, ok := refusedWall(a, b, out)
-	if !ok || cfg != (booleanConfig{}) || onMeshes(ctx) || !rewallable(a) || !rewallable(b) || !rewallable(out) {
+	if !ok || cfg != (booleanConfig{}) || !rewallable(a) || !rewallable(b) || !rewallable(out) {
 		return out, nil
 	}
 	operands := [2]*Body{a, b}
 	old := operands[held.Operand]
+	if onMeshes(ctx) && !standsForExact(old) {
+		return out, nil
+	}
 	kind, sources, ok := historyProducers{d: d}.BooleanProducer(bodyNode(old))
 	if !ok || len(sources) != 2 {
 		return out, nil
@@ -47,6 +50,17 @@ func rewallRefused(ctx context.Context, d *Document, op meshbool.OperationKind, 
 	in := [2]*Body{operandHandle(sources[0]), operandHandle(sources[1])}
 	if err := readBored(ctx, &in[0], &in[1]); err != nil {
 		return out, err
+	}
+	for i, o := range in {
+		if o.cut == nil || !o.cut.exact || o.spare == nil {
+			continue
+		}
+		// The recipe of old read the ordinary mesh of a source with exact faces (keepMesh), and so does its rebuild.
+		mesh, err := o.shapeOf(ctx, o.spare)
+		if err != nil {
+			return out, err
+		}
+		in[i] = mesh
 	}
 	if in[0].spare != nil || in[1].spare != nil {
 		return out, nil
@@ -81,8 +95,9 @@ func builtBoolean(ctx context.Context, op meshbool.OperationKind, in [2]*Body, r
 // rebuiltOperand is old built again from in under old's producer identity. It answers only a faceted body that states
 // no warning and whose faces carry the same roles as old's.
 func rebuiltOperand(ctx context.Context, kind meshbool.OperationKind, in [2]*Body, old *Body) (*Body, bool) {
-	// old may be the mesh that stands for a bore past its tool's ends, whose exact routes are then left out.
-	cfg := booleanConfig{ordinary: revolvebore.Overrun(ownNode(old.public()))}
+	// old may be the mesh that stands for a bore past its tool's ends or for exact faces, whose exact routes are then left
+	// out.
+	cfg := booleanConfig{ordinary: revolvebore.Overrun(ownNode(old.public())) || standsForExact(old)}
 	twin, built := builtBoolean(ctx, kind, in, old.n.Origin.Producer, cfg)
 	if !built || !rewallable(twin) || !noCoarser(twin, old) ||
 		!maps.Equal(faceRoles(bodyNode(twin)), faceRoles(bodyNode(old))) {
@@ -95,9 +110,18 @@ func rebuiltOperand(ctx context.Context, kind meshbool.OperationKind, in [2]*Bod
 // rewallable reports a body that is one plain result: no recipe beside it, no handle standing for another and no
 // warning. The mesh of a turned body is one too: it is the result its pair has without the record (buildUnturned).
 func rewallable(b *Body) bool {
-	// The mesh that stands for a bore past its tool's ends (readBored) rebuilds as a plain result does.
-	return b != nil && b.spare == nil && (b.public() == b || b.cutOf.turned() || revolvebore.Overrun(ownNode(b.public()))) &&
+	// The mesh that stands for a bore past its tool's ends (readBored) rebuilds as a plain result does, and so does the
+	// ordinary mesh of a body of exact faces.
+	return b != nil && b.spare == nil &&
+		(b.public() == b || b.cutOf.turned() || revolvebore.Overrun(ownNode(b.public())) || standsForExact(b)) &&
 		len(b.n.OperationWarnings) == 0
+}
+
+// standsForExact reports that b is the ordinary mesh of a body of exact faces, the result its pair has without them
+// (deferredBars). It is in root to read the private recipe of that body.
+func standsForExact(b *Body) bool {
+	of := b.public()
+	return of != b && of.cut != nil && of.cut.exact && b == of.builtMesh()
 }
 
 func isFaceted(b *Body) bool {
