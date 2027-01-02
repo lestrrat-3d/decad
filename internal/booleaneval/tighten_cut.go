@@ -105,11 +105,18 @@ func worstVertex(ev Evaluation) r3.Vec {
 	return at
 }
 
-// tighterResult reports whether a has a smaller largest vertex bound than b, and no wider volume bound, area slack or
-// bare surface list.
+// tighterResult reports whether a has a smaller largest vertex bound than b, and no wider volume bound (volumeNoWider),
+// area slack or bare surface list.
 func tighterResult(a, b Evaluation) bool {
-	return worstVertexBound(a) < worstVertexBound(b) && a.VolumeBound <= b.VolumeBound &&
+	return worstVertexBound(a) < worstVertexBound(b) && volumeNoWider(a, b) &&
 		a.Payload.AreaSlack <= b.Payload.AreaSlack && len(a.bare) <= len(b.bare)
+}
+
+// volumeNoWider reports whether the volume bound of a is no wider than that of b, or passes it by no more than the
+// rounding charge of either (Evaluation.volumeRounding). Two builds of one Cut differ that much in rounding alone, and
+// neither knows the volume more finely. a keeps its own bound, which stays proven.
+func volumeNoWider(a, b Evaluation) bool {
+	return a.VolumeBound-b.VolumeBound <= max(a.volumeRounding, b.volumeRounding)
 }
 
 // reverseDecisive is used with each translation reflected in the plane of every Decisive contact without slack that it
