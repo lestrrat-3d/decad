@@ -244,10 +244,11 @@ func (lp LinePlan) grade(r0, r1, target float64) ([]float64, bool) {
 // run condition holds (c is then exactly 1), so fits holds at every parameter
 // up to one and fails past it. The bisection therefore reads a parameter at or
 // below under, or at or above over, without asking fits, and picks the same
-// cut. Either side stays at the bisection's own end where no closer parameter
-// is confirmed by fits.
+// cut. Only a parameter asked of fits skips anything: a side with none
+// confirmed is infinite. The bisection's own ends were not asked, and at(1)
+// can fit where the line's stored end radius does not.
 func (lp LinePlan) bracket(a, from, target float64, at func(float64) float64) (float64, float64) {
-	under, over := from, 1.0
+	under, over := math.Inf(-1), math.Inf(1)
 	if !(lp.Pitch >= 0) {
 		return under, over
 	}
@@ -291,10 +292,10 @@ func (lp LinePlan) bracket(a, from, target float64, at func(float64) float64) (f
 	}
 	// width is some hundreds of ulps of a parameter near 1.
 	const width = 5e-14
-	if t := x - width; t > under && lp.fits(a, at(t), target) {
+	if t := x - width; t > from && lp.fits(a, at(t), target) {
 		under = t
 	}
-	if t := x + width; t < over && !lp.fits(a, at(t), target) {
+	if t := x + width; t < 1 && !lp.fits(a, at(t), target) {
 		over = t
 	}
 	return under, over
