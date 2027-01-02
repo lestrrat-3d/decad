@@ -21,6 +21,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/retainedblend"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/sectionaudit"
+	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/survey2d"
 	"github.com/lestrrat-3d/decad/internal/sweeprecord"
@@ -38,6 +39,8 @@ type ChamferCall struct {
 	D, DDelta float64
 	Asym      *Asymmetric
 	Hooks     Hooks
+	// ShortWall is capblend.Payload.ShortWall for the cap loops a mixed selection chamfers after its side edges.
+	ShortWall map[sectionrecord.Point2]float64
 }
 
 // Chamfer builds the chamfer of b from the receiver gates on. The result is
@@ -440,8 +443,8 @@ func Chamfer(ctx context.Context, env topo.Env, b *topo.Body, call ChamferCall) 
 				return Result{}, err
 			}
 		}
-		node, err := capblend.BuildChecked(ctx, env, pp, start, end,
-			startLoops, endLoops, nil)
+		node, err := capblend.BuildCheckedShortWalls(ctx, env, pp, start, end,
+			startLoops, endLoops, call.ShortWall)
 		if err != nil {
 			return Result{}, err
 		}

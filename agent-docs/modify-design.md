@@ -573,6 +573,14 @@ two cases do. The result is B1.
 A chamfer takes reach §5's `TangentChain` and reach §6's
 `Asymmetric`.
 
+**A plain prism's side edges with whole cap loops** are built as the side edges, then the cap loops with the edges the
+first chamfer added. At a corner of the outline with straight walls and an interior angle of 120° or more (to a slack
+of 10⁻⁹ in the angle's cosine), the bevel wall takes the cap setback `d·sin(θ/2)` instead of `d`, and `d` down the side
+(`capblend.Payload.ShortWall`), so the corner face is the one OpenCASCADE builds. The payload holds the rounded product,
+and the held value is the setback the body denotes. A smaller angle keeps `d`. OpenCASCADE 8.0 takes the same face from
+about 110.6° and a flat triangle below that; the triangle is not built. Where the build with the shorter setback is
+refused, the selection keeps the build with `d` on every wall.
+
 ## 8. Shell
 
 ```go

@@ -21,7 +21,13 @@ import (
 // caps' own setbacks (§8.3.1); a cap with no selected loop reads neither.
 func BuildChecked(ctx context.Context, env topo.Env, pp prismrecord.Payload,
 	start, end Setback, startLoops, endLoops map[int]bool, source *LoftSource) (*topo.Body, error) {
-	return buildMitred(ctx, env, pp, start, end, startLoops, endLoops, source, nil)
+	return buildMitred(ctx, env, pp, start, end, startLoops, endLoops, source, nil, nil)
+}
+
+// BuildCheckedShortWalls is BuildChecked with Payload.ShortWall set.
+func BuildCheckedShortWalls(ctx context.Context, env topo.Env, pp prismrecord.Payload,
+	start, end Setback, startLoops, endLoops map[int]bool, short map[sectionrecord.Point2]float64) (*topo.Body, error) {
+	return buildMitred(ctx, env, pp, start, end, startLoops, endLoops, nil, nil, short)
 }
 
 // buildMitred runs buildChecked with every reflex corner of two straight walls
@@ -29,12 +35,13 @@ func BuildChecked(ctx context.Context, env topo.Env, pp prismrecord.Payload,
 // into the material than the cone, so it can cross a near boundary the cone
 // clears. A refusal of both is the cone build's.
 func buildMitred(ctx context.Context, env topo.Env, pp prismrecord.Payload,
-	start, end Setback, startLoops, endLoops map[int]bool, source *LoftSource, loopDelta []float64) (*topo.Body, error) {
-	body, err := buildChecked(ctx, env, pp, start, end, startLoops, endLoops, source, loopDelta, false)
+	start, end Setback, startLoops, endLoops map[int]bool, source *LoftSource, loopDelta []float64,
+	short map[sectionrecord.Point2]float64) (*topo.Body, error) {
+	body, err := buildChecked(ctx, env, pp, start, end, startLoops, endLoops, source, loopDelta, short, false)
 	if err == nil || ctx.Err() != nil {
 		return body, err
 	}
-	return buildChecked(ctx, env, pp, start, end, startLoops, endLoops, source, loopDelta, true)
+	return buildChecked(ctx, env, pp, start, end, startLoops, endLoops, source, loopDelta, short, true)
 }
 
 // BuildCheckedDisplaced is BuildChecked for a receiver whose recorded section
@@ -50,15 +57,17 @@ func BuildCheckedDisplaced(ctx context.Context, env topo.Env, pp prismrecord.Pay
 	if loopDelta == nil {
 		loopDelta = []float64{}
 	}
-	return buildMitred(ctx, env, pp, start, end, startLoops, endLoops, nil, loopDelta)
+	return buildMitred(ctx, env, pp, start, end, startLoops, endLoops, nil, loopDelta, nil)
 }
 
 func buildChecked(ctx context.Context, env topo.Env, pp prismrecord.Payload,
-	start, end Setback, startLoops, endLoops map[int]bool, source *LoftSource, loopDelta []float64, cones bool) (*topo.Body, error) {
+	start, end Setback, startLoops, endLoops map[int]bool, source *LoftSource, loopDelta []float64,
+	short map[sectionrecord.Point2]float64, cones bool) (*topo.Body, error) {
 	height := pp.Z1 - pp.Z0
 	loops := append([]sectionrecord.LoopRecord{pp.Profile.Outer}, pp.Profile.Holes...)
 	cbp := Payload{
 		ConeCorners: cones,
+		ShortWall:   short,
 		Profile:     pp.Profile,
 		Frame:       pp.Frame,
 		Z0:          pp.Z0,

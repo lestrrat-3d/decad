@@ -113,6 +113,10 @@ type Payload struct {
 	// the walls a subset draft leaves in place, which every per-walk reading
 	// of the band offsets by zero (walkAmounts). Empty moves every wall.
 	DraftKept map[offset2d.DraftWall]struct{}
+	// ShortWall marks walls whose cap setback is a fraction of the band's dc, keyed by the recorded point the walk
+	// starts at. A chamfer of side edges and cap loops in one call sets it on the bevel wall of a corner of interior
+	// angle 120 degrees or more, the fraction being sin(angle/2) (agent-docs/modify-design.md §7).
+	ShortWall map[sectionrecord.Point2]float64
 	// loftSource marks the cap band built over an axial loft's held outer
 	// station polygon. Its fit-spline allowances remain attached to the
 	// resulting body and mesh; the bore remains an exact circular hole.
@@ -202,8 +206,18 @@ func (cbp Payload) LoopBandDelta(li int) float64 {
 // the band's setback is d: d for every walk of a chamfer or a draft of every
 // wall, and zero for a walk a subset draft keeps (draftKept).
 func (cbp Payload) WalkAmounts(li int, walks []survey2d.SideWalk, d float64) []float64 {
-	return offset2d.DraftWalkAmounts(cbp.DraftKept, li, walks, d)
+	out := offset2d.DraftWalkAmounts(cbp.DraftKept, li, walks, d)
+	for i, w := range walks {
+		if f, ok := cbp.ShortWall[sectionrecord.Point2{U: w.StartU, V: w.StartV}]; ok {
+			out[i] *= f
+		}
+	}
+	return out
 }
+
+// perWall reports whether walls of one loop move by different amounts or by the sharp rule, so the uniform offset
+// readings do not apply.
+func (cbp Payload) perWall() bool { return cbp.Draft || len(cbp.ShortWall) > 0 }
 
 // loopOffset is loop li's own in-plane offset, its loopSetback's dc.
 func (cbp Payload) LoopOffset(li int) float64 { return cbp.LoopSetback(li).Dc }
@@ -540,7 +554,7 @@ func (cbp Payload) OffsetJoins(budget *proofbound.WorkBudget, li int, cl survey2
 	if cbp.Fillet {
 		return filletband.OffsetJoins(budget, cl.Walks, d, cbp.LoopSetback(li).DcDelta, offset2d.ShellTol)
 	}
-	if !cbp.Draft {
+	if !cbp.perWall() {
 		return capband.OffsetJoins(budget, cl.Walks, d, offset2d.ShellTol, cbp.ConeCorners)
 	}
 	if len(cl.Walks) == 0 {
@@ -569,7 +583,7 @@ func (cbp Payload) LoopContourDelta(ctx context.Context, li int, loop sectionrec
 	if cbp.Fillet {
 		return filletband.LoopContourDelta(ctx, loop, d, dDelta, offset2d.ShellTol)
 	}
-	if !cbp.Draft {
+	if !cbp.perWall() {
 		return capband.LoopContourDelta(ctx, loop, d, dDelta, offset2d.ShellTol, cbp.ConeCorners)
 	}
 	budget := proofbound.NewWorkBudget(ctx)
@@ -599,7 +613,7 @@ func (cbp Payload) LoopContourDelta(ctx context.Context, li int, loop sectionrec
 // amount (walkAmounts), where a chamfer's cap contour closes a reflex corner
 // with an arc.
 func (cbp Payload) ContourOf(ctx context.Context, li int, loop sectionrecord.LoopRecord, d float64) (sectionrecord.LoopRecord, error) {
-	if !cbp.Draft {
+	if !cbp.perWall() {
 		return capband.LoopBoundary(ctx, loop, d, offset2d.ShellTol, cbp.ConeCorners || cbp.Fillet)
 	}
 	budget := proofbound.NewWorkBudget(ctx)

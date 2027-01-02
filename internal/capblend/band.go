@@ -293,7 +293,7 @@ func buildBandWithContourDelta(ctx context.Context, env topo.Env, body *topo.Bod
 	// recorded coordinate earns nor an infinite one that bounds nothing is
 	// published for a coordinate this solve computed.
 	var delta float64
-	if cbp.Draft {
+	if cbp.perWall() {
 		delta, err = capband.AmountsContourDisplacement(walks, capband.ContourJoins(joins), amounts, dcDelta, offset2d.ShellTol)
 	} else if contourDelta != nil {
 		delta = *contourDelta

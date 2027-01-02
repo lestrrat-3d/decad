@@ -54,7 +54,7 @@ func OfCapBlend(ctx context.Context, cbp capblend.Payload) (Payload, bool, error
 				continue
 			}
 			band := LoopBand{Face: start + k, Loop: li, Orig: sectionrecord.CloneLoopRecord(loop),
-				Setback: view.LoopSetback(li), Sigma: -1, Kind: BandChamfer}
+				Setback: view.LoopSetback(li), Sigma: -1, Kind: BandChamfer, ShortWall: view.ShortWall}
 			contour, err := view.LoopContourDelta(ctx, li, band.Orig, band.Setback.Dc, band.Setback.DcDelta)
 			if err != nil {
 				return Payload{}, false, err
