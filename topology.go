@@ -6,6 +6,7 @@ import (
 	"math"
 	"sync/atomic"
 
+	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/edgewedge"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
@@ -777,6 +778,8 @@ type Body struct {
 	cutOf     *Body     // on that cut's private handle: the thread
 	// spare is the recipe of the ordinary Boolean result of a body with an exact record (mesh_retry.go).
 	spare *cutShape
+	// readView is the faceted view of an exact run chamfer that its readers take (run_chamfer.go).
+	readView cutshape.Cell[Body]
 	// written is the recipe of the exact record that the STEP writer writes of this mesh (keepWritten). Nothing else
 	// reads it, and no image or later result takes it.
 	written *cutShape

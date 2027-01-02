@@ -86,6 +86,11 @@ func (d *Document) intersectionVolume(ctx context.Context, a, b *Body) (Measurem
 	}
 	// A torus cavity is read as the mesh Boolean. On the record, a body inside the void is refused, not found apart.
 	for _, side := range []**Body{&a, &b} {
+		kept, err := (*side).chamferMesh(ctx)
+		if err != nil {
+			return Measurement{}, err
+		}
+		*side = kept
 		if !torusCavity(*side) {
 			continue
 		}

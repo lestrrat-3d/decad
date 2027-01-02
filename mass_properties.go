@@ -72,6 +72,10 @@ func (b *Body) MassProperties(ctx context.Context, density units.Value) (MassPro
 	if b == nil {
 		return MassProperties{}, fmt.Errorf("%w: nil body", ErrDegenerate)
 	}
+	b, err := b.recipeMesh(ctx)
+	if err != nil {
+		return MassProperties{}, err
+	}
 	if b.cut != nil && b.boxCarved() {
 		b = b.proven(ctx) // the cut reads the moments far closer than the record's own mesh
 	}

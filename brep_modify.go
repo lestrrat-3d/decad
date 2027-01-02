@@ -72,6 +72,8 @@ type blended struct {
 	edges     []*Edge
 	refs      map[*topo.Edge]*topo.Face
 	committed *Body
+	// recipe, where set, builds the mesh result the exact body of an exact route stands for.
+	recipe func(context.Context) (*Body, error)
 }
 
 // blendPick is what a fillet or chamfer takes of a shape. refs is nil where the operation still has to resolve them.
@@ -90,7 +92,9 @@ func commitBlend(ctx context.Context, kind OperationKind, b *Body, on blendPick,
 	if err != nil || res.committed != nil {
 		return res.committed, err
 	}
-	if out := bodyHandle(res.Body); b.spare != nil {
+	if res.recipe != nil {
+		bodyHandle(res.Body).spare = &cutShape{values: ctx, build: res.recipe}
+	} else if out := bodyHandle(res.Body); b.spare != nil {
 		b.keepMeshImage(ctx, out, ref, func(ctx context.Context, mesh *Body) (*Body, error) {
 			r, err := blend(ctx, mesh, on, true)
 			if err != nil {

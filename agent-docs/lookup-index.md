@@ -283,6 +283,7 @@ Internal packages:
 - `arrangeplan/`: Shelf packing of rectangular footprints onto a bed with a gap
 - `axialsection/`: Joins prisms and matching axial lofts
 - `brepmodify/`: Fillet
+- `cornerfamily/`: The corners of a section whose walls move at their own rates
 - `ctxpoll/`: One look at a context for each stride of work
 - `cupwall/`: The cup record and view with denoted levels
 - `displacedface/`: Identifies displaced walls
@@ -314,6 +315,7 @@ Internal packages:
 - `rimextension/`: Proves material occupancy and rebuilds the exposed bevel between a stopped cut
 - `rimoffset/`: Offsets a smooth loop of fit splines
 - `rimstrip/`: Checks angular and axial coverage of finite cylindrical patches
+- `runchamfer/`: The exact chamfer of whole runs of a prism's cap loops
 - `shellseparation/`: Bounded source-shell and held-copy separation
 - `shellsurvey/`: Shell inradius
 - `smoothloft/`: Three-section homothety

@@ -82,6 +82,13 @@ func (b *Body) LocatePoint(ctx context.Context, p r3.Vec, tol units.Value) (Poin
 		}
 		return o.locatePoint(ctx, p, tol)
 	}
+	if ctx != nil && b != nil && b.n.Doc != nil {
+		mesh, err := b.chamferMesh(ctx)
+		if err != nil {
+			return PointUndecided, err
+		}
+		b = mesh
+	}
 	at, err := b.locatePoint(ctx, p, tol)
 	if err == nil && at != PointUndecided {
 		return at, err
@@ -345,6 +352,10 @@ func (b *Body) DistanceToPoint(ctx context.Context, p r3.Vec, tol units.Value) (
 	if !b.n.Solid {
 		return Measurement{}, ErrNotSolid
 	}
+	b, err := b.chamferMesh(ctx)
+	if err != nil {
+		return Measurement{}, err
+	}
 	side, open := b.recordSide(ctx, p, tol)
 	if c, ok, err := b.recordClosest(ctx, p, side, open); ok || err != nil {
 		return c.Distance, err
@@ -418,6 +429,10 @@ func (b *Body) ClosestPoint(ctx context.Context, p r3.Vec, tol units.Value) (Clo
 	}
 	if !b.n.Solid {
 		return ClosestPoint{}, ErrNotSolid
+	}
+	b, err := b.chamferMesh(ctx)
+	if err != nil {
+		return ClosestPoint{}, err
 	}
 	side, open := b.recordSide(ctx, p, tol)
 	if c, ok, err := b.recordClosest(ctx, p, side, open); ok || err != nil {

@@ -23,6 +23,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveplan"
+	"github.com/lestrrat-3d/decad/internal/runchamfer"
 	"github.com/lestrrat-3d/decad/internal/slantprism"
 	"github.com/lestrrat-3d/decad/internal/stitchrecord"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -283,6 +284,10 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 	}
 	if payload, ok := body.Payload.(revolveplan.ChainPayload); ok {
 		return handledGate(chainRevolveEdgeGateDiameter(ctx, body, payload.SectionDelta))
+	}
+	if _, ok := body.Payload.(runchamfer.Payload); ok {
+		// Every corner of an exact run chamfer is a point of the body within its vertex bound.
+		return handledGate(cornerGateDiameter(ctx, body))
 	}
 	if payload, ok := body.Payload.(breprecord.Payload); ok {
 		return handledGate(brepGateDiameter(ctx, body, payload))
