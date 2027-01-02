@@ -117,9 +117,9 @@ func removedSide(stacks []stack, payload facetedrecord.Payload, removed []bool, 
 		}
 		depth := proofarith.FloatRat(s.levels[1])
 		depth.Sub(depth, proofarith.FloatRat(s.levels[0]))
-		clear := proofarith.FloatRat(t)
+		twice := proofarith.FloatRat(t)
 		o.Inward = sign
-		return o, depth.Cmp(clear.Add(clear, clear)) > 0
+		return o, depth.Cmp(twice.Add(twice, twice)) > 0
 	}
 	return o, false
 }
