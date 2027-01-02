@@ -309,6 +309,7 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 			return out, err
 		}
 	}
+	walked := false // historySeparated has already left the pair open
 	// A carried budget also pays for the planar arm and its refusal is the caller's, so under one the arm stays.
 	if res.Verdict == boundaryaudit.PairUndecided && proofbound.CarriedWork(ctx) == nil {
 		// Two records of one set need no mesh: the planar arm could only call them overlapping or leave them open, and
@@ -322,6 +323,15 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 				return verifyPairOutcome{}, err
 			}
 			return out, out.appendOverlap(ctx, a, b, a.Volume, cfg.Rel)
+		}
+		// Without an asked gap, a pair the histories prove apart needs no reading: the planar arm below could only
+		// agree or leave it open, and it meshes both bodies twice to do so.
+		if !cfg.Clearances && history != nil {
+			separated, err := historySeparated(ctx, history, a, b)
+			if err != nil || separated {
+				return out, err
+			}
+			walked = true
 		}
 	}
 	if res.Verdict == boundaryaudit.PairUndecided {
@@ -399,7 +409,7 @@ func proveVerifyPair(ctx context.Context, job verifyPairJob, cfg verifyConfig, g
 		if err != nil {
 			return verifyPairOutcome{}, err
 		}
-		if !separated && history != nil {
+		if !separated && history != nil && !walked {
 			separated, err = historySeparated(ctx, history, a, b)
 			if err != nil {
 				return verifyPairOutcome{}, err

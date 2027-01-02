@@ -360,7 +360,10 @@ its arc's axis and plane sit off the groove's by rounding error. The pair stays
 undecided until the design opens a clearance.
 
 **The history certificate** (`internal/verifyrun/csg.go`) answers a pair the
-coaxial separator leaves open from the recorded Boolean history alone. A Cut
+coaxial separator leaves open from the recorded Boolean history alone. Without
+`WithClearances` it is also asked before the planar and held arms, since a pair
+it proves apart needs neither mesh and no gap; under a carried work budget it
+keeps only its later place. A Cut
 result's interior misses its tool's interior, so it misses the interior of any
 body the tool contains: a rail glued into the socket its own longer stock cut,
 whose faces coincide with the socket's, is proven non-overlapping however
