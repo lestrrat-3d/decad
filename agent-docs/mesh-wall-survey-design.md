@@ -13,7 +13,9 @@ report publishes.
 | W1 | From the centre of each held triangle of nonzero area, a ray runs along the inward normal, the negated normal of a mesh wound counter-clockwise seen from outside. The ray's length to the nearest other triangle, at least `1e-9` of the mesh diameter away, is one thickness sample. The triangle the ray starts on is skipped. |
 | W1a | A ray counts only when the surfaces at its two ends are proven to face each other within the caller's draft allowance α (`agent-docs/verification-design.md` §6): the angle between the first normal and the reverse of the second, plus each normal's doubt, is at most α. |
 | W1b | A normal comes from what is certain of the facet's face. A face with a recorded plane, cylinder, cone, sphere or torus gives that surface's normal (`Face.NormalAt`), with the face's own bound and the turn over `MeshBound`. A flat face with no surface gives the facet's normal, off by at most `asin(2·MeshBound/height)`. A mesh with `MeshBound` 0 is the solid, and its facet normals are exact. Every other contact has none: a displacement bound and the neighbouring facets do not bound a surface's normal. The turn is taken over `MeshBound` plus W3's ray rounding, a facet whose rounded cross product may be over 10⁻⁶ rad off gives no normal, and the angles add rounded up. |
-| W2 | The sampled thickness `s` is the smallest sample. The thinnest wall of the true body is no larger than `s`, because it is the minimum over every surface point and the samples are a subset of them. |
+| W1c | A ray counts only where a ball spans it (`internal/meshthick/ball.go`). It does where the ball as wide as the ray, which touches both its ends, holds no triangle of the held mesh deeper than `2·MeshBound + 1e-9·diameter`. A wall drafted within α holds no ball that wide, so failing that it does where the largest ball in the mesh that touches the ray's start triangle at its origin also touches the mesh at a contact within α of opposite to the origin. Its radius is at most half the ray's length, and each first touch with a triangle's plane, edge or corner is solved in closed form. A contact within that same distance of touching counts, since the true surface may touch there. |
+| W1d | Only a ray shorter than the tool is checked for a ball, since no other can prove a wall too thin. A reading at or above the tool may rest on a ray no ball spans. Where a ray from a triangle's centre has no spanning ball, rays start again beside the middle of each of its edges, since a ball touching a facet at its centre stops early on a curved surface the facet is a chord of. A retried ray counts as the longer of itself and the centre's ray. |
+| W2 | The sampled thickness `s` is the smallest sample. On a mesh with `MeshBound` 0 the ball of W1c is a spanning ball of the body (`agent-docs/verification-design.md` §6) no wider than the ray, so the thinnest wall is no larger than `s`. A ray alone is no such bound: two faces can oppose across a strip too narrow to hold any ball that touches both. |
 | W3 | The upper bound is `s + 2·MeshBound + 1e-9·max(diameter, s)`: `s` widened by the held mesh's proven displacement bound at each end of the wall, and by an allowance for the float rounding of the ray casts. |
 | W4 | The reading published as the wall is the interval from zero to that upper bound: value and bound both half of it, `Approximate`. The lower end is zero because the rays prove no wall is thick enough. |
 | W5 | The interval is below the tool exactly when the upper bound is, which is `DiagWallTooThin` and `Violating`, proven. An interval that reaches the tool straddles it, which is `DiagUndecidedWall` and `Suspect`. A body whose rays all miss, or whose mesh held no triangle, reads `DiagUnsupportedSurveyPayload`. |
@@ -31,6 +33,9 @@ certain normal on either side reads `Suspect`.
 The mesh must be closed and wound counter-clockwise seen from outside, which a mesh Boolean result is. A mesh that is
 not gives a reading without meaning.
 
+With `MeshBound` above 0 the ball of W1c is the held mesh's, and no proof carries it to a ball of the true body, so the
+upper bound of W3 is not proven there. W1c and W1d never give a triangle a sample shorter than its centre's ray.
+
 ## 3. Cost
 
 The mesh is sorted into a bounding-volume tree of leaves of at most four triangles, and each ray prunes against the
@@ -45,7 +50,8 @@ visits the boxes stays fixed: hits a rounding apart are common on flat walls, an
 ## 4. Verification
 
 The sampler tests measure a box, a cube, a cube with a cavity pushed to 1 mm from one face, a wedge, and a 45° prism that
-reads its two parallel ends at α = 15°. The API tests
+reads its two parallel ends at α = 15°. A trapezoid prism whose faces 8 mm apart are 1 mm wide on top reads no wall and a
+drafted wall within α still counts. The API tests
 union two 1 mm plates crossing at 45 degrees and require a proven `DiagWallTooThin` against a 2 mm tool, an undecided
 wall against a 0.5 mm tool, and no thin finding for 8 mm plates against a 2 mm tool. A reading scaled below the upper
 bound turns the second test red, and a survey that casts no rays turns the first red.

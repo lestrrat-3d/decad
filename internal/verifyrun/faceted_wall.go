@@ -19,13 +19,13 @@ const facetedWallSlack = 1e-9
 
 // facetedWall reads the wall of a faceted body from rays cast through its held
 // mesh (agent-docs/mesh-wall-survey-design.md). The rays find walls and cannot
-// exclude them: the thinnest ray is an upper bound on the thinnest wall, since
-// the true minimum is at most the minimum over the sampled points. The reading
+// exclude them: the thinnest ray a ball spans is an upper bound on the thinnest
+// wall, since the true minimum is at most the minimum over the sampled balls. The reading
 // is therefore the interval from zero to that upper bound, widened by twice the
 // mesh's displacement bound and the rounding allowance. An interval that ends
 // below the tool proves a wall too thin; one that reaches the tool leaves the
 // question undecided, as the survey never proves a wall thick enough.
-func facetedWall(budget *proofbound.WorkBudget, b *topo.Body, pl facetedrecord.Payload, allow float64) (wallOutcome, error) {
+func facetedWall(budget *proofbound.WorkBudget, b *topo.Body, pl facetedrecord.Payload, allow, tool float64) (wallOutcome, error) {
 	if out, ok := orthogonalWall(budget, pl); ok {
 		return out, nil
 	}
@@ -40,6 +40,8 @@ func facetedWall(budget *proofbound.WorkBudget, b *topo.Body, pl facetedrecord.P
 		meshthick.Pairs{
 			Normal:    facetNormals(pl.Verts, pl.Tris, face, pl.MeshBound, facetedWallSlack*pl.Diameter),
 			Allowance: allow,
+			Bound:     pl.MeshBound,
+			Tool:      tool,
 		})
 }
 
@@ -70,7 +72,7 @@ func rayWall(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, bound
 // the body at (agent-docs/mesh-wall-survey-design.md §7). A body with no such mesh keeps
 // the unsupported reading; only cancellation returns an error.
 func recordedWall(ctx context.Context, budget *proofbound.WorkBudget, mesher verifiedmesh.Mesher, b *topo.Body,
-	allow float64) (wallOutcome, error) {
+	allow, tool float64) (wallOutcome, error) {
 	unread := wallOutcome{reason: surveyPayloadStaged}
 	if mesher == nil {
 		return unread, nil
@@ -87,6 +89,8 @@ func recordedWall(ctx context.Context, budget *proofbound.WorkBudget, mesher ver
 		meshthick.Pairs{
 			Normal:    facetNormals(mesh.Vertices, mesh.Triangles, face, mesh.Bound, facetedWallSlack*diameter),
 			Allowance: allow,
+			Bound:     mesh.Bound,
+			Tool:      tool,
 		})
 	if err != nil || out.ok || out.reason == surveyUndecided {
 		return out, err

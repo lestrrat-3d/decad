@@ -251,7 +251,7 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 			out.reason = surveyPayloadStaged
 		case facetedrecord.Payload:
 			if pl, _, err = facetedrecord.Settled(ctx, b); err == nil {
-				out, err = facetedWall(budget, b, pl, cfg.AllowRad)
+				out, err = facetedWall(budget, b, pl, cfg.AllowRad, cfg.ToolMM)
 			}
 		case breprecord.Payload, stackedrecord.Payload, revolveinset.Payload:
 			if bp, ok := pl.(breprecord.Payload); ok {
@@ -260,7 +260,7 @@ func runSurveys(ctx context.Context, budget *proofbound.WorkBudget, mesher verif
 					break
 				}
 			}
-			out, err = recordedWall(ctx, budget, mesher, b, cfg.AllowRad)
+			out, err = recordedWall(ctx, budget, mesher, b, cfg.AllowRad, cfg.ToolMM)
 		default:
 			// Any payload class this switch does not name — a loft or a draft
 			// body today (draft DD8) — has no implemented wall survey either.

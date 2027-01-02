@@ -24,6 +24,10 @@ type Result struct {
 	Refused bool
 }
 
+// edgeInset is how far, as a share of the way to the triangle's centre, a retried ray starts inside an edge's middle,
+// so that the neighbour across the edge holds no start point.
+const edgeInset = 1e-3
+
 // leafSize is the most triangles a bounding-volume leaf holds.
 const leafSize = 4
 
@@ -110,7 +114,8 @@ func (t *Tree) Hit(budget *proofbound.WorkBudget, origin, dir r3.Vec, skip int, 
 // from outside, so each triangle's inward normal points into material; a mesh
 // that is not leaves the result without meaning. A triangle of zero area casts
 // no ray. Found is false when no ray hit anything. An empty mesh is Found
-// false. Only rays between surfaces that face each other within p.Allowance count.
+// false. Only rays between surfaces that face each other within p.Allowance count,
+// and only where a ball spans them (W1c).
 func Min(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, p Pairs) (Result, error) {
 	t, err := NewTree(budget, verts, tris)
 	if err != nil || t.Empty() {
@@ -132,17 +137,45 @@ func Min(budget *proofbound.WorkBudget, verts []r3.Vec, tris [][3]int, p Pairs) 
 		if !ok {
 			continue
 		}
-		origin := a.Add(b).Add(c).Scale(1.0 / 3)
-		d, j, hit, err := t.nearestHit(budget, origin, normal.Scale(-1), i, nearest, best.Thickness, Exiting)
-		if err != nil {
-			return Result{}, err
-		}
-		switch {
-		case !hit:
-		case p.facing(i, origin, j, origin.Sub(normal.Scale(d))):
-			best.Thickness, best.Found = d, true
-		default:
-			best.Refused = true
+		centre := a.Add(b).Add(c).Scale(1.0 / 3)
+		// retry: a ball that touches the facet at its centre stops early on a curved surface the facet is a chord of, so
+		// the ray starts again beside each edge's middle.
+		retry, atCentre := false, 0.0
+		for k, origin := range [4]r3.Vec{centre, a.Add(b).Scale(0.5), b.Add(c).Scale(0.5), c.Add(a).Scale(0.5)} {
+			if k > 0 {
+				if !retry {
+					break
+				}
+				origin = origin.Add(centre.Sub(origin).Scale(edgeInset))
+			}
+			d, j, hit, err := t.nearestHit(budget, origin, normal.Scale(-1), i, nearest, best.Thickness, Exiting)
+			if err != nil {
+				return Result{}, err
+			}
+			if !hit {
+				continue
+			}
+			if !p.facing(i, origin, j, origin.Sub(normal.Scale(d))) {
+				best.Refused = true
+				continue
+			}
+			if k == 0 {
+				atCentre = d
+			}
+			spans := true
+			if p.Tool == 0 || d < p.Tool {
+				spans, err = t.spans(budget, origin, normal.Scale(-1), i, d, p.Allowance, 2*p.Bound+nearest)
+				if err != nil {
+					return Result{}, err
+				}
+			}
+			if spans {
+				// A retried ray proves no wall thinner than the centre's ray reads.
+				best.Thickness, best.Found = max(d, atCentre), true
+				retry = false
+			} else {
+				best.Refused, retry = true, true
+			}
 		}
 	}
 	if !best.Found {
