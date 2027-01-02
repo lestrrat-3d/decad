@@ -363,6 +363,9 @@ func DirectBodyGateDiameter(ctx context.Context, body *topo.Body) (float64, bool
 	case revolveinset.Bored:
 		// The holes stay inside the turned part's wall, so the body has that part's diameter.
 		return handledGate(keptDiameter(budget, body, revolvePoints(budget, payload.Turned)))
+	case revolveinset.Floored:
+		// The bore stays no farther out than the floor's rim, so the body has the turned part's diameter.
+		return handledGate(keptDiameter(budget, body, revolvePoints(budget, payload.Host)))
 	case capblend.Payload:
 		return handledGate(capBlendGateDiameter(ctx, budget, body, payload))
 	}

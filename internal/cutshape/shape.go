@@ -346,3 +346,18 @@ func MissesArea(floor, rel float64, own *topo.Body) bool {
 	most, ok := pt(rel).Mul(pt(max(area.Hi, pt(0.0032).Mul(diam.Sq()).Hi))).Div(pt(1).Sub(pt(rel)))
 	return ok && floor > most.Hi*(1+0x1p-50) // the gate divides in floats
 }
+
+// ByNames maps each face of from, a mesh Boolean with many faces to one surface, to the face of to that has the same
+// origins. Where a face of from has none, ok is false. No two faces of to may share theirs.
+func ByNames(from, to *topo.Body) (faces map[*topo.Face]*topo.Face, ok bool) {
+	named := topobuild.Faces(to)
+	faces = make(map[*topo.Face]*topo.Face)
+	for _, f := range topobuild.Faces(from) {
+		i := slices.IndexFunc(named, func(t *topo.Face) bool { return provenance.SameRefs(f.Origins, t.Origins) })
+		if i < 0 {
+			return nil, false
+		}
+		faces[f] = named[i]
+	}
+	return faces, true
+}

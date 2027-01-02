@@ -342,6 +342,17 @@ func (b *Body) lateBound(ctx context.Context, refusal *MeshBoundError, held *Mes
 //
 // Where only the cut of a body with two shapes has passed its checks, that shape answers. It is never built for this.
 func readerMesh(ctx context.Context, b *Body, tol units.Value, verify Verification) (*Mesh, error) {
+	// A point or face reader needs a proven mesh. A plain Verify reads a bore from a flat floor by its record, so the
+	// checks of the mesh Boolean that this reader meshes run here.
+	if b != nil && b.cut != nil && b.floored() {
+		o, err := b.operandIn(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if err := topo.SettleHeldChecks(topo.WithVerifying(ctx), ownNode(o)); err != nil {
+			return nil, err
+		}
+	}
 	if o := b.proven(ctx); o != b && !b.cut.exact {
 		return b.cutMesh(ctx, o, tol, verify)
 	}
@@ -476,6 +487,9 @@ func tessellateContext(ctx context.Context, b *Body, tol units.Value, verify Ver
 
 func tessellateContextWithBudget(ctx context.Context, b *Body, tol units.Value, verify Verification,
 	blindBudget *proofbound.ReplayBudget) (*Mesh, error) {
+	if b != nil && b.cut != nil && b.floored() { // the record meshes nothing: its mesh is the mesh Boolean it keeps
+		return b.flooredMesh(ctx, tol, verify)
+	}
 	// core §12's rule for every operation that takes a context: a nil one
 	// cannot be polled, and every cancellation check below would dereference
 	// it, so it is refused at the entry before the body is examined.

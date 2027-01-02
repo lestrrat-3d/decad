@@ -125,6 +125,17 @@ func readRecord(ctx context.Context, budget *proofbound.WorkBudget, payload topo
 		return readInset(budget, pp)
 	case revolveinset.Bored:
 		return readBored(budget, pp)
+	case revolveinset.Floored:
+		// The host less the tool as given: the floor's face under the tool reads outside.
+		base, err := readRevolve(budget, pp.Host)
+		if err != nil {
+			return nil, err
+		}
+		tool, err := readPrism(budget, pp.Tool)
+		if err != nil {
+			return nil, err
+		}
+		return &insetReading{base: base, holes: []reading{tool}}, nil
 	case sweeprecord.Payload:
 		return readSweep(ctx, budget, pp)
 	case coilshell.Payload:

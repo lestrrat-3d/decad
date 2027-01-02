@@ -226,7 +226,7 @@ type BooleanRecord interface{ RecordsBoolean() }
 func RecordedOperands(budget *proofbound.WorkBudget, src RecordedSource, n *topo.Body) (meshbool.OperationKind, []*topo.Body, bool, error) {
 	recorded := false
 	switch p := n.Payload.(type) {
-	case breprecord.Payload, prismrecord.Payload, stackedrecord.Payload, revolveinset.Payload, revolveinset.Bored, pipejoin.Payload,
+	case breprecord.Payload, prismrecord.Payload, stackedrecord.Payload, revolveinset.Payload, revolveinset.Bored, revolveinset.Floored, pipejoin.Payload,
 		cavityrecord.Payload,
 		apartrecord.Payload, BooleanRecord:
 		if n.PrivateShift != nil {

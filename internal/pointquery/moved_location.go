@@ -106,7 +106,7 @@ func readMotion(moved topo.Payload, move Move) (partMap, bool) {
 			return partMap{}, false
 		}
 		return meshMotion(from, to, move)
-	case breprecord.Payload, stackedrecord.Payload, revolveinset.Payload, revolveinset.Bored, pipejoin.Payload,
+	case breprecord.Payload, stackedrecord.Payload, revolveinset.Payload, revolveinset.Bored, revolveinset.Floored, pipejoin.Payload,
 		cavityrecord.Payload, boolchain.BooleanRecord: // a bored shaft, crossing bars or a bored pipe
 		if reflect.TypeOf(moved) != reflect.TypeOf(move.Source.Payload) {
 			return partMap{}, false

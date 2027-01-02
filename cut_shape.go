@@ -18,6 +18,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/provenance"
 	"github.com/lestrrat-3d/decad/internal/revolvebore"
+	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/runchamfer"
 	"github.com/lestrrat-3d/decad/internal/threadpart"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -621,11 +622,17 @@ func (b *Body) meshShape(ctx context.Context) (*Body, bool, error) {
 
 // onOwnFaces is mesh, a mesh of the cut o, with its facets on b's own faces.
 func (b *Body) onOwnFaces(o *Body, mesh *Mesh) (*Mesh, error) {
+	return b.withFaces(mesh, func() (map[*topo.Face]*topo.Face, bool) { return cutshape.Pair(ownNode(o), ownNode(b)) })
+}
+
+// withFaces is mesh, of a shape b holds, with each facet's face replaced by the face of b that pair maps it to. It is in
+// root because the Body caches the result.
+func (b *Body) withFaces(mesh *Mesh, pair func() (map[*topo.Face]*topo.Face, bool)) (*Mesh, error) {
 	// The same mesh of o maps to the same mesh of b, so a reader that keeps data on it finds that again.
 	if kept := b.onFaces.Load(); kept != nil && kept[0] == mesh {
 		return kept[1], nil
 	}
-	own, ok := cutshape.Pair(ownNode(o), ownNode(b))
+	own, ok := pair()
 	if !ok {
 		return nil, fmt.Errorf(`%w: the faces of this body and of its cut do not match`, ErrUnsupported)
 	}
@@ -639,7 +646,7 @@ func (b *Body) onOwnFaces(o *Body, mesh *Mesh) (*Mesh, error) {
 	if mesh.n.FaceBound != nil {
 		out.n.FaceBound = make(map[*topo.Face]float64, len(mesh.n.FaceBound))
 		for f, bound := range mesh.n.FaceBound {
-			out.n.FaceBound[own[f]] = bound
+			out.n.FaceBound[own[f]] = max(bound, out.n.FaceBound[own[f]]) // several faces may map to one
 		}
 	}
 	b.onFaces.Store(&[2]*Mesh{mesh, out})
@@ -669,6 +676,37 @@ func sameSolids(read map[*topo.Body]*topo.Body) map[[2]*topo.Body]measurement.Me
 func (b *Body) meshRead() bool {
 	p, ok := ownNode(b).ReadPayload().(apartrecord.Payload)
 	return ok && p.MeshRead && b.cut != nil
+}
+
+// floored reports that b's own shape is the record of a bore from a flat floor.
+func (b *Body) floored() bool {
+	_, ok := ownNode(b).ReadPayload().(revolveinset.Floored)
+	return ok
+}
+
+// flooredMesh is the mesh of b's kept mesh Boolean with each facet on the face of b that has its face's names. It is in
+// root because it reads b's second shape, which the Body holds.
+func (b *Body) flooredMesh(ctx context.Context, tol units.Value, verify Verification) (*Mesh, error) {
+	o, err := b.operandIn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if o == b {
+		return nil, fmt.Errorf(`%w: the mesh Boolean of this bore is refused`, ErrUnsupported)
+	}
+	mesh, err := ownMesh(ctx, o, tol, verify)
+	if err != nil {
+		return nil, err
+	}
+	return b.withFaces(mesh, func() (map[*topo.Face]*topo.Face, bool) {
+		return cutshape.ByNames(ownNode(o), ownNode(b))
+	})
+}
+
+// surveyedOnCut reports that b is a bore from a flat floor asked for a survey or a clearance. No survey or clearance
+// reader takes that record, and reading its own shape first would double the work before the cut answers.
+func (b *Body) surveyedOnCut(cfg verifyConfig) bool {
+	return b.floored() && (cfg.Wall != nil || cfg.Pull != nil || cfg.ConcaveRadius || cfg.Clearances)
 }
 
 // verifyCut is the second shape Verify may read. A drilled draft, a post on a
@@ -731,7 +769,8 @@ func (d *Document) verifyLive(ctx context.Context, live []*topo.Body, cfg verify
 		if b.spare != nil && n == bodyIdentityNode(b) && (meshReadCavity(b) || b.exactRunChamfer()) {
 			unbuilt = append(unbuilt, b.spare) // a reader of this record's mesh states what the mesh's own checks prove
 		}
-		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxCarved() && !b.meshRead() {
+		if b.cut == nil || n != bodyIdentityNode(b) || !b.cut.exact && !b.boxCarved() && !b.meshRead() &&
+			!b.surveyedOnCut(cfg) {
 			continue
 		}
 		// One body alone has no pair to read on the cut of a carved box and ball, so that cut is not built for its report.

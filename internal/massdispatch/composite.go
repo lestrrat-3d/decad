@@ -43,6 +43,9 @@ func compositeOf(payload topo.Payload) (massmoment.Composite, bool) {
 		for _, v := range p.Bosses {
 			c.Revolves = append(c.Revolves, v.Turned.MassRecord())
 		}
+	case revolveinset.Floored:
+		c.Revolves = []massmoment.RevolveRecord{p.Host.MassRecord()}
+		c.PrismHoles = []massmoment.PrismRecord{p.Bore.MassRecord()}
 	case revolveinset.Bored:
 		c.Revolves = []massmoment.RevolveRecord{p.Turned.MassRecord()}
 		c.PrismHoles = massRecords(p.Posts)
