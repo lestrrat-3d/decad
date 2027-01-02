@@ -13433,8 +13433,9 @@ scan has two tests, and a refusal by either leaves the body's validity undecided
 - **Near miss.** No rebuilt facet has a separate part of the boundary within the two facets' bounds added together (the
   pad), since the true faces could touch there. The rebuilt facets are every facet the rewrite emitted, an end cap's and
   a cut face's as well as the blend's, and every kept facet with a corner the rewrite added or whose bound it changed.
-  The scan passes a pair only on a proof that the exact distance exceeds the pad (`meshbool.TriTriDistanceExceeds`); a
-  float distance alone never passes one. Where that proof fails for a facet a closed rim's cylinder-wall cut emitted,
+  The scan passes a pair only on a proof that the exact distance exceeds the pad (`meshbool.ProofRun`): an axis whose
+  projections of the two facets lie farther apart than the pad proves it alone, and any other pair is decided as
+  `meshbool.TriTriDistanceExceeds` decides it. A float distance alone never passes one. Where that proof fails for a facet a closed rim's cylinder-wall cut emitted,
   the pair is read part by part (below). The refusal is "the held bounds cannot show that the blend clears another facet
   of the body at" a point, or "… that a face the blend rebuilds clears …" for a rebuilt facet off the blend.
   Two facets are separate when no run of facets joins them through vertices or edges that all come within the pad of one
