@@ -15,11 +15,11 @@ import (
 // its own proven bound. The per-axis sibling of patchRawFlux
 // (internal/capblend/build.go), dispatching on g.Circular exactly where that
 // function does.
-func patchFirstMomentFlux(g Patch) (mu, mv, mz proofbound.BoundedScalar) {
+func patchFirstMomentFlux(g Patch, memo *MomentMemo) (mu, mv, mz proofbound.BoundedScalar) {
 	if !g.Circular {
 		return planePatchMoment(g)
 	}
-	return conePatchMoment(g)
+	return conePatchMomentKnowing(g, memo)
 }
 
 // planePatchMoment is the flat Plane patch's own first moment, split into the
@@ -326,7 +326,7 @@ func momentTermsZ[T any](r ring[T], R0, R1, H, z0, dS, dC T) []momentTerm[T] {
 // reading, so its phase is not integrated; a term zero only at the held values
 // is, since the boxed reading reads its phase from phases.
 func phaseSumInterval(terms []PhaseTerm, wide []momentTerm[proofbound.RatInterval], thS0, thS1, thC0, thC1 *big.Rat, phases map[[2]int][2]proofbound.RatInterval) (proofbound.RatInterval, bool) {
-	total := proofbound.PointInterval(new(big.Rat))
+	var total proofarith.IntervalSum
 	for i, t := range terms {
 		if t.ac.Sign() == 0 && t.as.Sign() == 0 && i < len(wide) && zeroCoefficients(wide[i]) {
 			continue
@@ -347,13 +347,13 @@ func phaseSumInterval(terms []PhaseTerm, wide []momentTerm[proofbound.RatInterva
 			}
 		}
 		if t.ac.Sign() != 0 {
-			total = proofbound.IntervalAdd(total, proofbound.IntervalScale(enclosure[0], t.ac))
+			total.AddScaled(proofbound.ToProofInterval(enclosure[0]), t.ac)
 		}
 		if t.as.Sign() != 0 {
-			total = proofbound.IntervalAdd(total, proofbound.IntervalScale(enclosure[1], t.as))
+			total.AddScaled(proofbound.ToProofInterval(enclosure[1]), t.as)
 		}
 	}
-	return total, true
+	return proofbound.FromProofInterval(total.Interval()), true
 }
 
 // zeroCoefficients reports that both of a boxed term's coefficients are exactly
@@ -411,6 +411,11 @@ func wholeTurnPhaseSum(terms []PhaseTerm) *big.Rat {
 // (th0 < th1) window, which is the patch's actual orientation only while its
 // own walk runs counter-clockwise.
 func conePatchMoment(g Patch) (mu, mv, mz proofbound.BoundedScalar) {
+	return conePatchMomentKnowing(g, nil)
+}
+
+// conePatchMomentKnowing is conePatchMoment reusing memo's work.
+func conePatchMomentKnowing(g Patch, memo *MomentMemo) (mu, mv, mz proofbound.BoundedScalar) {
 	unproven := proofbound.MeasuredScalar(0, math.Inf(1))
 	R0, R1 := proofarith.FloatRat(g.SideRadius), proofarith.FloatRat(g.CapRadius)
 	z0, z1 := proofarith.FloatRat(g.SideZ), proofarith.FloatRat(g.CapZ)
@@ -430,7 +435,7 @@ func conePatchMoment(g Patch) (mu, mv, mz proofbound.BoundedScalar) {
 	dS := new(big.Rat).Sub(thS1, thS0)
 	dC := new(big.Rat).Sub(thC1, thC0)
 
-	phases := make(map[[2]int][2]proofbound.RatInterval)
+	phases := memo.phasesFor(g)
 	sum := func(terms []PhaseTerm, wide []momentTerm[proofbound.RatInterval]) proofbound.BoundedScalar {
 		if g.WholeTurn {
 			exact := wholeTurnPhaseSum(terms)
@@ -445,25 +450,29 @@ func conePatchMoment(g Patch) (mu, mv, mz proofbound.BoundedScalar) {
 		if g.Held.zero() {
 			return proofbound.MeasuredScalar(held, proofbound.IntervalFloatError(iv, held))
 		}
-		total := proofbound.PointInterval(new(big.Rat))
+		var total proofarith.IntervalSum
 		for _, t := range wide {
 			enclosure := phases[[2]int{t.k, t.m}]
 			allow := g.Held.phaseAllow(t.k, t.m)
 			if t.ac.Lo.Sign() != 0 || t.ac.Hi.Sign() != 0 {
-				total = proofbound.IntervalAdd(total,
-					proofbound.IntervalMul(widenBy(enclosure[0], allow), t.ac))
+				total.AddProduct(proofbound.ToProofInterval(widenBy(enclosure[0], allow)), proofbound.ToProofInterval(t.ac))
 			}
 			if t.as.Lo.Sign() != 0 || t.as.Hi.Sign() != 0 {
-				total = proofbound.IntervalAdd(total,
-					proofbound.IntervalMul(widenBy(enclosure[1], allow), t.as))
+				total.AddProduct(proofbound.ToProofInterval(widenBy(enclosure[1], allow)), proofbound.ToProofInterval(t.as))
 			}
 		}
-		return proofbound.MeasuredScalar(held, proofbound.IntervalFloatError(total, held))
+		reach := proofbound.FromProofInterval(total.Interval())
+		return proofbound.MeasuredScalar(held, proofbound.IntervalFloatError(reach, held))
 	}
 
-	mxR := sum(coneMomentTermsX(R0, R1, H, cU, dS, dC), momentTermsX(ivRing{}, boxes.R0, boxes.R1, boxes.H, boxes.cU, boxes.dS, boxes.dC))
-	myR := sum(coneMomentTermsY(R0, R1, H, cV, dS, dC), momentTermsY(ivRing{}, boxes.R0, boxes.R1, boxes.H, boxes.cV, boxes.dS, boxes.dC))
+	mxR, myR, known := memo.planarReading(g)
+	if !known {
+		mxR = sum(coneMomentTermsX(R0, R1, H, cU, dS, dC), momentTermsX(ivRing{}, boxes.R0, boxes.R1, boxes.H, boxes.cU, boxes.dS, boxes.dC))
+		myR = sum(coneMomentTermsY(R0, R1, H, cV, dS, dC), momentTermsY(ivRing{}, boxes.R0, boxes.R1, boxes.H, boxes.cV, boxes.dS, boxes.dC))
+		memo.keepPlanar(g, mxR, myR)
+	}
 	mzR := sum(coneMomentTermsZ(R0, R1, H, z0, dS, dC), momentTermsZ(ivRing{}, boxes.R0, boxes.R1, boxes.H, boxes.z0, boxes.dS, boxes.dC))
+	memo.keepPhases(g, phases)
 
 	if !g.SweepCCW {
 		mxR.Value, myR.Value, mzR.Value = -mxR.Value, -myR.Value, -mzR.Value
@@ -526,7 +535,7 @@ func wholeTurnPhaseSumInterval(terms []momentTerm[proofbound.RatInterval]) proof
 
 // FirstMomentFlux returns one cap band's patch first moments and bounds.
 func FirstMomentFlux(g Patch) (proofbound.BoundedScalar, proofbound.BoundedScalar, proofbound.BoundedScalar) {
-	return patchFirstMomentFlux(g)
+	return patchFirstMomentFlux(g, nil)
 }
 
 // ChordLocusVolume returns a bound on the volume of the region between the

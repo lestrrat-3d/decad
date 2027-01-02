@@ -797,7 +797,11 @@ func coneFluxCombine(g Patch, tr coneTrig, a HeldAllow) (proofbound.RatInterval,
 	cross := proofbound.IntervalAdd(
 		proofbound.IntervalScale(proofbound.IntervalNeg(proofbound.IntervalMul(r0r1, dSC)), z0Half),
 		proofbound.IntervalScale(proofbound.IntervalMul(r0r1, dC), hHalf))
-	return proofbound.IntervalAdd(proofbound.IntervalAdd(poly, origin), proofbound.IntervalMul(intCos, cross)), true
+	// intCos alone is not dyadic, so the product and the sum reduce once.
+	var total proofarith.IntervalSum
+	total.AddScaled(proofbound.ToProofInterval(proofbound.IntervalAdd(poly, origin)), big.NewRat(1, 1))
+	total.AddProduct(proofbound.ToProofInterval(intCos), proofbound.ToProofInterval(cross))
+	return proofbound.FromProofInterval(total.Interval()), true
 }
 
 // wholeTurnFluxInterval encloses a whole-turn patch's exact raw flux. Its

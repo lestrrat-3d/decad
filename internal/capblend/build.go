@@ -182,6 +182,7 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 		var startBand, endBand BandResult
 		// Both caps read the loop's corner loci from one memo.
 		var memo capband.LocusMemo
+		var moments capband.MomentMemo
 		buildBand := func(z, direction float64, capCo []topo.CoEdge, key BandKey) (BandResult, error) {
 			var contourDelta *float64
 			// Both builds resolve the same loop and corner rule. The contour
@@ -206,6 +207,7 @@ func build(ctx context.Context, env topo.Env, cbp Payload, loopDelta []float64) 
 			if err != nil {
 				return BandResult{}, err
 			}
+			mass.Moments = &moments
 			v, err := capband.BandVolume(mass, work)
 			if err != nil {
 				return BandResult{}, err
