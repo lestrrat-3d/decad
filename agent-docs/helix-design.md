@@ -303,7 +303,10 @@ chords grade with the radius as the twist term's `k/ρ_min` does. A line that
 would take more than `coil.MaxLineChords = 256` chords aims at the smallest
 target that fits the ceiling instead. Each cut is a float walk parameter
 `t`, read exactly, and its station is the float nearest the exact point
-`start + t·(end − start)`.
+`start + t·(end − start)`. The float `t` of a cut is what a 60-step bisection
+of the fit test returns; `coil.LinePlan.bracket` first confirms a narrow pair
+around it by false position, and the bisection asks the test only inside that
+pair, which picks the same `t` because the test is monotone in `t`.
 
 At `0.002 mm` a chorded wall sits ten times inside a `0.02 mm` chain
 tolerance (`WithChainTolerance`), so the rims later booleans trim across it

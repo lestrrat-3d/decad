@@ -218,10 +218,12 @@ func (lp LinePlan) grade(r0, r1, target float64) ([]float64, bool) {
 		if lp.fits(at(from), r1, target) {
 			return cuts, true
 		}
+		a := at(from)
+		under, over := lp.bracket(a, from, target, at)
 		lo, hi := from, 1.0
 		for range 60 {
 			mid := lo + (hi-lo)/2
-			if lp.fits(at(from), at(mid), target) {
+			if mid <= under || (mid < over && lp.fits(a, at(mid), target)) {
 				lo = mid
 			} else {
 				hi = mid
@@ -234,6 +236,69 @@ func (lp LinePlan) grade(r0, r1, target float64) ([]float64, bool) {
 		from = lo
 	}
 	return nil, false
+}
+
+// bracket narrows the bisection of one cut from radius a at parameter from:
+// fits holds at under and fails at over. With Pitch not negative, every float
+// operation of fits is monotone in the cell's far radius wherever the radial
+// run condition holds (c is then exactly 1), so fits holds at every parameter
+// up to one and fails past it. The bisection therefore reads a parameter at or
+// below under, or at or above over, without asking fits, and picks the same
+// cut. Only a parameter asked of fits skips anything: a side with none
+// confirmed is infinite. The bisection's own ends were not asked, and at(1)
+// can fit where the line's stored end radius does not.
+func (lp LinePlan) bracket(a, from, target float64, at func(float64) float64) (float64, float64) {
+	under, over := math.Inf(-1), math.Inf(1)
+	if !(lp.Pitch >= 0) {
+		return under, over
+	}
+	// The radial run condition ends the chord at a radius known in closed form.
+	const margin = 1 - 1e-9
+	end, limit := at(1), a*(1+margin)
+	if end < a {
+		limit = a / (1 + margin)
+	}
+	x := 1.0
+	if t := from + (1-from)*(limit-a)/(end-a); t < x {
+		x = t
+	}
+	// False position (Illinois) finds where the departure reaches the target
+	// before that.
+	slack := func(t float64) float64 { return lp.departure(a, at(t)) - margin*target }
+	x0, x1 := from, x
+	f0, f1 := slack(x0), slack(x1)
+	if f0 < 0 && f1 > 0 {
+		side := 0
+		for range 40 {
+			x = x0 - f0*(x1-x0)/(f1-f0)
+			f := slack(x)
+			if math.Abs(f) <= 1e-13*target {
+				break
+			}
+			if f < 0 {
+				x0, f0 = x, f
+				if side < 0 {
+					f1 /= 2
+				}
+				side = -1
+			} else {
+				x1, f1 = x, f
+				if side > 0 {
+					f0 /= 2
+				}
+				side = 1
+			}
+		}
+	}
+	// width is some hundreds of ulps of a parameter near 1.
+	const width = 5e-14
+	if t := x - width; t > from && lp.fits(a, at(t), target) {
+		under = t
+	}
+	if t := x + width; t < 1 && !lp.fits(a, at(t), target) {
+		over = t
+	}
+	return under, over
 }
 
 // fits reports whether one cell at radii a and b keeps its radial run within
