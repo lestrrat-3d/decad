@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/proof"
@@ -89,15 +90,34 @@ func Tessellate(ctx context.Context, b *topo.Body, p Payload, chord float64, pro
 	}
 	sphere := faces[len(patches)]
 	first := len(m.Triangles)
-	for oct := range 8 {
-		sx, sy, sz := 1-2*(oct&1), 1-2*((oct>>1)&1), 1-2*(oct>>2)
-		inside := (p.inward[0] == 0 || p.inward[0] == sx) && (p.inward[1] == 0 || p.inward[1] == sy) &&
-			(p.inward[2] == 0 || p.inward[2] == sz)
-		if inside != p.covered() {
-			continue
-		}
+	// Each octant adds rows² triangles.
+	octants := p.octants()
+	m.Triangles = slices.Grow(m.Triangles, len(octants)*rows*rows)
+	m.Source = slices.Grow(m.Source, len(octants)*rows*rows)
+	m.Vertices = slices.Grow(m.Vertices, len(octants)*(rows+1)*(rows+2)/2)
+	// seen holds, for each grid point of the current octant, one more than its vertex index.
+	seen := make([]int, (rows+1)*(rows+1))
+	for _, oct := range octants {
+		sx, sy, sz := oct[0], oct[1], oct[2]
+		clear(seen)
 		at := func(i, j int) int {
-			return add(onSphere(r3.NewVec(float64(sx*i), float64(sy*j), float64(sz*(rows-i-j)))))
+			slot := &seen[i*(rows+1)+j]
+			if *slot != 0 {
+				return *slot - 1
+			}
+			q := onSphere(r3.NewVec(float64(sx*i), float64(sy*j), float64(sz*(rows-i-j))))
+			var index int
+			if i > 0 && j > 0 && i+j < rows {
+				// A point off all three planes through the centre belongs to this octant alone, and no planar patch
+				// holds it: the spacing bound above keeps it apart from every other sample, and no box corner lies on
+				// the sphere. So it needs no lookup.
+				index = len(m.Vertices)
+				m.Vertices = append(m.Vertices, q)
+			} else {
+				index = add(q)
+			}
+			*slot = index + 1
+			return index
 		}
 		triangle := func(a, b, c int) {
 			if (sx*sy*sz < 0) != (p.kind == notched) {
@@ -155,4 +175,18 @@ func Tessellate(ctx context.Context, b *topo.Body, p Payload, chord float64, pro
 		m.SymDiffOK = true
 	}
 	return m, nil
+}
+
+// octants are the signs of the sphere octants the record's sphere face covers.
+func (p Payload) octants() [][3]int {
+	out := make([][3]int, 0, 8)
+	for oct := range 8 {
+		sx, sy, sz := 1-2*(oct&1), 1-2*((oct>>1)&1), 1-2*(oct>>2)
+		inside := (p.inward[0] == 0 || p.inward[0] == sx) && (p.inward[1] == 0 || p.inward[1] == sy) &&
+			(p.inward[2] == 0 || p.inward[2] == sz)
+		if inside == p.covered() {
+			out = append(out, [3]int{sx, sy, sz})
+		}
+	}
+	return out
 }
