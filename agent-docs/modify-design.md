@@ -4469,18 +4469,21 @@ end decad models.
 
 #### 3.1i Opening a side of a closed orthogonal shell
 
-An inward shell of an axis-square Boolean result that no stack's own routes take, and that removes one flat side,
-is the closed shell with that side opened (`internal/gridshell/open_side.go`, `internal/breprecord/open_side.go`).
-The cavity face inside the side is dropped, the cavity faces beside it run out to the side, and the side keeps a rim:
-its rectangle less the cavity's. A boss or pocket band keeps its rounded patches, and its cavity rectangle runs out to
-the side. This covers sides of plates with rectangular through holes, blind pockets and rectangular bosses. A boss
-shell's vertical Section does not read a plane on which the cavity reaches the side's rim: it refuses that plane.
+An inward shell of an axis-square Boolean result that no stack's own routes take, and that removes one flat side, is
+the closed shell with that side opened (`internal/gridshell/open_side.go`, `internal/breprecord/open_side.go`). The side
+is one rectangle or several apart, such as the two tops beside a slot that runs across a block. Each cavity face inside
+it is dropped, the cavity faces beside it run out to the side, and each face of the side keeps a rim: its rectangle less
+the cavity's. A boss or pocket band keeps its rounded patches, and its cavity rectangle runs out to the side; such a
+band takes one rectangle only. A record opened in several rectangles is marked (`OpenedSides`), and a Fillet or Chamfer
+its exact routes refuse takes the retained edge blend on its faceted view, as a side pocket record does. This covers sides of plates with rectangular through holes, blind pockets, rectangular
+bosses and slots. A boss shell's vertical Section does not read a plane on which the cavity reaches the side's rim: it
+refuses that plane.
 
 **Gates.** Every triangle on the removed plane is removed. The solid's sections from that plane to more than `2t`
-inside it are one rectangle, so every point of the slab `t` deep inside the side is `t` or more from every face but the
-four beside the side, and the open cavity there is the side's rectangle less `t` all round. The closed shell builds
-from one of the solid's stacks, states one flat face on the side and one rectangular face `t` inside it that matches it
-less `t` all round, and no other point between them, and every moved coordinate is exact. A call that fails a gate
+inside it are the same rectangles, with no hole, so every point of the slab `t` deep inside one of them is `t` or more
+from every face but the four beside it, and the open cavity there is that rectangle less `t` all round. The closed shell
+builds from one of the solid's stacks, states the side's flat faces and one rectangular face `t` inside each that matches
+it less `t` all round, and no other point between them, and every moved coordinate is exact. A call that fails a gate
 keeps the route that follows.
 
 #### 3.2 Removed faces and the sense

@@ -80,8 +80,8 @@ func (s stack) openShell(ctx context.Context, env topo.Env, opening breprecord.F
 }
 
 // removedSide reads the removed triangles as one whole side of the solid across one axis: every triangle on their
-// plane is removed, and the solid's sections from that plane to more than 2t inside it are one rectangle. The open
-// cavity then meets the side in that rectangle less t all round.
+// plane is removed, and the solid's sections from that plane to more than 2t inside it are rectangles apart, with no
+// hole. The open cavity then meets the side in each rectangle less t all round.
 func removedSide(stacks []stack, payload facetedrecord.Payload, removed []bool, t float64) (breprecord.FlatSide, bool) {
 	var o breprecord.FlatSide
 	first := slices.Index(removed, true)
@@ -112,7 +112,7 @@ func removedSide(stacks []stack, payload facetedrecord.Payload, removed []bool, 
 		if s.axis != o.Axis || s.levels[0] != sign*o.Level {
 			continue
 		}
-		if len(s.layers[0]) != 1 || s.layers[0][0].hole || len(s.loops[s.layers[0][0].loop]) != 4 {
+		if slices.ContainsFunc(s.layers[0], func(l layerLoop) bool { return l.hole || len(s.loops[l.loop]) != 4 }) {
 			return o, false
 		}
 		depth := proofarith.FloatRat(s.levels[1])

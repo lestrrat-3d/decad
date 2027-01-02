@@ -46,13 +46,14 @@ func shellViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body
 
 // sidePocketViewBlend is shellViewBlend for a record carrying a side pocket's
 // rounded cavity (breprecord.Payload SidePocket) or the bevels of some of a
-// box's edges (BoxBevel short of all twelve). Such a record has exact routes for some selections, so
+// box's edges (BoxBevel short of all twelve), or a side opened in several rectangles (OpenedSides). Such a record has
+// exact routes for some selections, so
 // this runs only after they refuse.
 func sidePocketViewBlend(ctx context.Context, env topo.Env, hooks Hooks, b *topo.Body, edges []*topo.Edge,
 	refs map[*topo.Edge]*topo.Face, blend viewBlendFunc,
 ) (*topo.Body, bool, error) {
 	bp, ok := b.Payload.(breprecord.Payload)
-	if !ok || (bp.SidePocket == nil && (bp.BoxBevel == nil || bp.BoxBevel.Full())) || len(edges) == 0 {
+	if !ok || (!bp.OpenedSides && bp.SidePocket == nil && (bp.BoxBevel == nil || bp.BoxBevel.Full())) || len(edges) == 0 {
 		return nil, false, nil
 	}
 	return retainedViewBlend(ctx, env, hooks, b, edges, refs, nil, nil, nil, joinedwall.Walls{}, blend)
