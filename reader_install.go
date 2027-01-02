@@ -122,3 +122,12 @@ func init() {
 		return meshLimits(o)
 	}
 }
+
+// init identifies the exact records whose STEP form is the facets of the mesh Boolean they keep, so the wire encoder
+// builds that form once.
+func init() {
+	payloadclass.MeshedReader = func(body any) bool {
+		b, ok := body.(*Body)
+		return ok && b != nil && b.floored()
+	}
+}

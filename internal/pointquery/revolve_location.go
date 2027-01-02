@@ -4,6 +4,7 @@ import (
 	"math/big"
 
 	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"github.com/lestrrat-3d/decad/internal/momentinput"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/revolveaxis"
@@ -27,31 +28,84 @@ func readRevolve(budget *proofbound.WorkBudget, rp revolveplan.Payload) (reading
 	if !rp.Full {
 		return readTurn(budget, rp)
 	}
+	out, ok, err := readFullRevolve(budget, rp, readClosedRings)
+	if err != nil || !ok {
+		return unread{}, err
+	}
+	if rp.BlendDelta != 0 {
+		return blendRounded(out, movedPieces(offAxis(out.rings, out.axis), rp.BlendHeld), rp.BlendDelta), nil
+	}
+	return out, nil
+}
+
+// readChargedRevolve is readRevolve for a full Revolve whose meridian carries a charge, as an earlier cut's does. No
+// denoted point of the meridian lies farther than that from the recorded one, both ways, so a point farther than it from
+// every recorded piece off the axis has the recorded meridian's answer, and any other is left open. Its line segments may
+// be fragments, each read exactly at its recorded parameters with its junctions closed as readRing closes them. The
+// reading states no distance.
+func readChargedRevolve(budget *proofbound.WorkBudget, rp revolveplan.Payload) (reading, error) {
+	delta := rp.OutlineDelta()
+	if delta == 0 || !rp.Full || rp.BlendDelta != 0 || rp.ArcShift != 0 {
+		return readRevolve(budget, rp)
+	}
+	recorded := rp
+	recorded.SectionDelta = 0
+	r, ok, err := readFullRevolve(budget, recorded, readProfile)
+	if err != nil || !ok {
+		return unread{}, err
+	}
+	outline, ends := splitShortEdges(offAxis(r.rings, r.axis), delta)
+	// Each end stands for a piece no longer than delta, so twice delta from the end is delta from the whole piece.
+	return &blendedReading{inner: r, outline: outline, ends: ends, delta: proofbound.AbsSumUpper(delta, delta)}, nil
+}
+
+// splitShortEdges takes out of rings the edges no longer than delta, as a junction closed across a rounding gap leaves
+// and the distance enclosure cannot measure, and returns the start of each. Every point of one lies within delta of it,
+// however many such edges run on from one another.
+func splitShortEdges(rings profileRing, delta float64) (profileRing, []nearPoint) {
+	most := new(big.Rat).SetFloat64(delta)
+	most.Mul(most, most)
+	var ends []nearPoint
+	drop := func(ring loopRing) loopRing {
+		var edges []ringEdge
+		for _, e := range ring.edges {
+			if d := e.to.sub(e.from); d.dot(d).Cmp(most) > 0 {
+				edges = append(edges, e)
+				continue
+			}
+			ends = append(ends, *e.from.near)
+		}
+		ring.edges = edges
+		return ring
+	}
+	out := profileRing{outer: drop(rings.outer)}
+	for _, hole := range rings.holes {
+		out.holes = append(out.holes, drop(hole))
+	}
+	return out, ends
+}
+
+// readFullRevolve reads a full Revolve with the rings that read makes of its meridian. ok is false for a record the
+// route does not read exactly.
+func readFullRevolve(budget *proofbound.WorkBudget, rp revolveplan.Payload, read ringReader) (*revolveReading, bool, error) {
 	axis, ok := exactRevolveAxis(rp)
 	if !ok {
-		return unread{}, nil
+		return nil, false, nil
 	}
-	rings, ok, err := readMeridian(budget, rp, axis)
-	if err != nil {
-		return nil, err
-	}
-	if !ok {
-		return unread{}, nil
+	rings, ok, err := readMeridianWith(budget, rp, axis, read)
+	if err != nil || !ok {
+		return nil, false, err
 	}
 	into, ok := revolveMap(rp, axis)
 	if !ok {
-		return unread{}, nil
+		return nil, false, nil
 	}
 	du, dv := nearRat(new(big.Rat).Quo(axis.d.u, axis.d2)), nearRat(new(big.Rat).Quo(axis.d.v, axis.d2))
-	out := &revolveReading{
+	return &revolveReading{
 		axis: axis, rings: rings, into: into,
 		anchor: nearPoint{u: nearRat(axis.a.u), v: nearRat(axis.a.v)},
 		along:  nearPoint{u: du, v: dv}, across: nearPoint{u: dv.Neg(), v: du},
-	}
-	if rp.BlendDelta != 0 {
-		return blendRounded(out, movedPieces(offAxis(rings, axis), rp.BlendHeld), rp.BlendDelta), nil
-	}
-	return out, nil
+	}, true, nil
 }
 
 func (r *revolveReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (Location, bool, error) {
@@ -157,13 +211,21 @@ func exactRevolveAxis(rp revolveplan.Payload) (revolveAxis, bool) {
 	return revolveAxis{a: planePoint{u: au, v: av}, d: d, d2: d.dot(d), snap: snap}, true
 }
 
-// readMeridian reads the recorded meridian into exact rings (§10.1): every
-// segment whole, every junction closing at two equal ends, and every
+// ringReader reads a profile into exact rings: readClosedRings or readProfile.
+type ringReader func(*proofbound.WorkBudget, momentinput.Profile) (profileRing, bool, error)
+
+// readMeridian reads the recorded meridian into exact rings with read (§10.1). With readClosedRings that is every
+// segment whole and every junction closing at two equal ends. Every
 // recorded point and centre on the material side of the axis, either on it
 // or clear of the build's snap band. Any other meridian reports false. Each
 // segment, ring piece and point it reads charges budget one step.
 func readMeridian(budget *proofbound.WorkBudget, rp revolveplan.Payload, axis revolveAxis) (profileRing, bool, error) {
-	rings, ok, err := readClosedRings(budget, rp.Profile)
+	return readMeridianWith(budget, rp, axis, readClosedRings)
+}
+
+// readMeridianWith is readMeridian with the rings that read makes.
+func readMeridianWith(budget *proofbound.WorkBudget, rp revolveplan.Payload, axis revolveAxis, read ringReader) (profileRing, bool, error) {
+	rings, ok, err := read(budget, rp.Profile)
 	if err != nil || !ok {
 		return profileRing{}, false, err
 	}
