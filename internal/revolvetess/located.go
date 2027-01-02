@@ -46,7 +46,20 @@ func locate(budget *proofbound.WorkBudget, m *topo.Mesh, p *revolvePlan, chords 
 // errorCells are locate's cells for the mesh vertices verts.
 func errorCells(budget *proofbound.WorkBudget, verts []r3.Vec, p *revolvePlan, chords []errorCell, coord float64) ([]topo.ErrorCell, error) {
 	sweep := revolveproof.SweepUpper(p.Sweep, p.rp.Full)
-	var cells []topo.ErrorCell
+	// A straight wall of one radius takes errorSlices cells per angular step. Sizing the list for that up front
+	// keeps it from being copied while it grows.
+	slicesOf := func(c errorCell) int {
+		if !p.resolved[c.loop].Walks[c.lo.Walk].IsCircular() && c.lo.Freeform == nil &&
+			c.lo.RhoIv.Lo.Cmp(c.hi.RhoIv.Lo) == 0 && c.lo.RhoIv.Hi.Cmp(c.hi.RhoIv.Hi) == 0 {
+			return errorSlices
+		}
+		return 1
+	}
+	total := 0
+	for _, c := range chords {
+		total += p.Angular * slicesOf(c)
+	}
+	cells := make([]topo.ErrorCell, 0, total)
 	for _, c := range chords {
 		if err := budget.Step(); err != nil {
 			return nil, err
@@ -62,10 +75,7 @@ func errorCells(budget *proofbound.WorkBudget, verts []r3.Vec, p *revolvePlan, c
 		if volume == 0 {
 			continue
 		}
-		slices := 1
-		if !w.IsCircular() && c.lo.Freeform == nil && c.lo.RhoIv.Lo.Cmp(c.hi.RhoIv.Lo) == 0 && c.lo.RhoIv.Hi.Cmp(c.hi.RhoIv.Hi) == 0 {
-			slices = errorSlices
-		}
+		slices := slicesOf(c)
 		by := proofbound.AbsSumUpper(c.lo.Sag, tessellation.ChordSagitta(rho, p.Sweep, p.Angular), coord)
 		for l := range p.Angular {
 			var err error

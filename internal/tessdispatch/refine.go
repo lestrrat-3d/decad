@@ -85,13 +85,17 @@ func tooCoarse(err error) bool {
 const throughHalvings = 4
 
 // throughMesh is the mesh of a bore off the axis at chord or at a few halvings of it. A record that builds at none of
-// them refuses as a clearance refusal, whatever stopped it, so the caller reads the kept mesh Boolean.
+// them refuses as a clearance refusal, whatever stopped it, so the caller reads the kept mesh Boolean. The finer chords
+// are left untried once one is too large for every finer one (tessellation.FinerTooLarge).
 func throughMesh(ctx context.Context, chord float64, build func(chord float64) (*topo.Mesh, error)) (*topo.Mesh, error) {
 	mesh, first := build(chord)
 	err := first
 	for range throughHalvings {
 		if err == nil || ctx.Err() != nil {
 			return mesh, err
+		}
+		if tessellation.IsFinerTooLarge(err) {
+			break
 		}
 		chord /= 2
 		mesh, err = build(chord)
