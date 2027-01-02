@@ -1,57 +1,59 @@
 package brepmodify
 
 import (
-	"math"
-
 	"github.com/lestrrat-3d/r3"
 
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
-// lineRound bounds how far a corner of a cutter of straight segments lies from the true one by rounding: rings are the
-// cutter's sections at heights, and the count segments from first are the ones it bevels. Such a cutter takes no chord,
-// so rounding is all its bound has to cover. A corner on the offset line of a segment is charged its exact distance from
-// that line, and one on two lines both distances over the sine between them, so a cutter whose corners are exact is
-// charged nothing. A wall that leans takes its float offset with surfaceRound.
-func (l *chamferLoop) lineRound(rings [][]pt2, heights []float64, d float64, first, count int) float64 {
+// sectionRound bounds how far a corner of a whole-loop cutter of straight segments lies from the true one by rounding,
+// over its sections at heights. Corner i of a section is where the segments i-1 and i cross. Such a cutter takes no
+// chord, so rounding is all its bound has to cover.
+func (l *chamferLoop) sectionRound(sections []section, heights []float64, d float64) float64 {
 	n, bound := len(l.segs), 0.0
-	var on []int
-	var off []float64
-	for k, ring := range rings {
-		h := heights[k]
-		for _, p := range ring {
-			on, off = on[:0], off[:0]
-			for c := range count {
-				i := (first + c) % n
-				s := l.segs[i]
-				if s.arc || s.held {
-					continue
-				}
-				m, shift := l.materialNormal(s, s.p0), l.shift(s, d+h)
-				// Every rounded corner lies far closer to its line than this, and no other point of a section does.
-				if !(math.Abs(p.sub(s.p0).dot(m)-shift) < 1e-6) {
-					continue
-				}
-				on, off = append(on, i), append(off, l.offLine(s, p, d, h))
-			}
-			if len(on) == 0 {
-				continue
-			}
-			far := 0.0
-			for a, i := range on {
-				far = max(far, off[a])
-				for b := a + 1; b < len(on); b++ {
-					s, o := l.segs[i], l.segs[on[b]]
-					if sine := turnSine(s.p1.sub(s.p0).unit(), o.p1.sub(o.p0).unit()); sine >= touchSine {
-						far = max(far, proofbound.DivUpper(proofbound.AbsSumUpper(off[a], off[b]), sine*(1-0x1p-40)))
-					}
-				}
-			}
-			bound = max(bound, proofbound.AbsSumUpper(far, l.placeError(p, h)))
+	for k, sec := range sections {
+		for i, p := range sec.points {
+			bound = max(bound, l.cornerRound(p, d, heights[k], (i+n-1)%n, i))
 		}
 	}
 	return proofbound.AbsSumUpper(bound, l.wallBound)
+}
+
+// runRound is sectionRound for the cutter of a run of count straight segments from first. The first count+1 points of
+// each of its rings, before a flip, run along the bevel: the extended start, the corners and the extended end. The rest
+// stand outside the receiver and bevel nothing.
+func (l *chamferLoop) runRound(cr cutterRings, d float64, first, count int) float64 {
+	n, bound := len(l.segs), 0.0
+	for k, ring := range cr.rings {
+		for j := range count + 1 {
+			p := ring[j]
+			if cr.flipped {
+				p = ring[len(ring)-1-j]
+			}
+			i, o := (first+max(j-1, 0))%n, (first+min(j, count-1))%n
+			bound = max(bound, l.cornerRound(p, d, cr.heights[k], i, o))
+		}
+	}
+	return proofbound.AbsSumUpper(bound, l.wallBound)
+}
+
+// cornerRound bounds how far the held corner p at height h lies from the true one of the straight segments i and j,
+// which are one segment at the end of a run. It charges p its exact distance from the segment's offset line, or both
+// distances over the sine between two, so an exact corner is charged nothing. Every corner is read, however far off.
+func (l *chamferLoop) cornerRound(p pt2, d, h float64, i, j int) float64 {
+	a, b := l.segs[i], l.segs[j]
+	far := l.offLine(a, p, d, h)
+	if i != j {
+		other := l.offLine(b, p, d, h)
+		// Segments that run on one line have no crossing, and each distance stands alone.
+		if sine := turnSine(a.p1.sub(a.p0).unit(), b.p1.sub(b.p0).unit()); sine >= touchSine {
+			far = proofbound.DivUpper(proofbound.AbsSumUpper(far, other), sine*(1-0x1p-40))
+		} else {
+			far = max(far, other)
+		}
+	}
+	return proofbound.AbsSumUpper(far, l.placeError(p, h))
 }
 
 // roundingRoom is a bound no corner's rounding reaches, cheap to read: a sagitta at or over it needs no lineRound. h
@@ -64,14 +66,9 @@ func (l *chamferLoop) roundingRoom(verts []r3.Vec, h float64) float64 {
 	return proofbound.AbsSumUpper(4*placeRound(verts, l.origin, 0, 0)*widest, l.wallBound)
 }
 
-// offLine bounds the distance of p from the line the segment s moves to at height h of a chamfer of setback d. Beside a
-// wall square to the face that line lies exactly d+h-out into the material.
+// offLine bounds the distance of p from the line the segment s moves to at height h of a chamfer of setback d. The
+// walls of the cutters of lines alone stand square to the face, so that line lies exactly d+h into the material.
 func (l *chamferLoop) offLine(s loopSeg, p pt2, d, h float64) float64 {
-	if s.wall.lean != 0 {
-		shift := l.shift(s, d+h)
-		gap := math.Abs(p.sub(s.p0).dot(l.materialNormal(s, s.p0)) - shift)
-		return proofbound.AbsSumUpper(gap, surfaceRound(l.to3(p, h), math.Abs(shift)))
-	}
 	dy := proof.DyOfFinite
 	ux, uy := proof.DySubScalar(dy(s.p1.x), dy(s.p0.x)), proof.DySubScalar(dy(s.p1.y), dy(s.p0.y))
 	side := proof.DySubScalar(proof.DyMul(ux, proof.DySubScalar(dy(p.y), dy(s.p0.y))),
@@ -80,7 +77,7 @@ func (l *chamferLoop) offLine(s loopSeg, p pt2, d, h float64) float64 {
 		side = proof.DyNeg(side)
 	}
 	// side is |u| times the distance into the material, and the line lies at |u| times shift.
-	shift := proof.DySubScalar(proof.DyAdd(dy(d), dy(h)), dy(l.out))
+	shift := proof.DyAdd(dy(d), dy(h))
 	length2 := proof.DyAdd(proof.DyMul(ux, ux), proof.DyMul(uy, uy))
 	side2, shift2 := proof.DyMul(side, side), proof.DyMul(proof.DyMul(shift, shift), length2)
 	length := proof.DySqrtDown(length2)

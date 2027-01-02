@@ -1227,7 +1227,7 @@ func (r chamferRun) cutterMeshCells(ctx context.Context, d, over float64, src *c
 	case turned > 0:
 		m.bound = m.rims.Place
 	default:
-		m.bound = l.lineRound(rings, heights, d, r.first, r.count)
+		m.bound = l.runRound(cr, d, r.first, r.count)
 		m.rims.Place = max(m.rims.Place, m.bound)
 	}
 	cellEnd := make([]int, n)
