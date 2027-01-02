@@ -543,6 +543,57 @@ func (prepared *ParityMesh) classifyFacet(p proof.Xpt, pa Xp2, axis, u, v, dir, 
 	return facetMiss
 }
 
+// classifyQuery is classifyFacet of the query q.
+func (prepared *ParityMesh) classifyQuery(q *parityPoint, pa Xp2, axis, u, v, dir, ti int) facetOutcome {
+	if q.float {
+		if outcome, decided := prepared.classifyFloat(q.at, u, v, dir, ti); decided {
+			return outcome
+		}
+		pa = newXP2FromFloats(CoordOf(q.at, u), CoordOf(q.at, v))
+	}
+	return prepared.classifyFacet(q.xpt(), pa, axis, u, v, dir, ti)
+}
+
+// classifyFloat is classifyFacet for a float query where float arithmetic decides every sign.
+func (prepared *ParityMesh) classifyFloat(p r3.Vec, u, v, dir, ti int) (facetOutcome, bool) {
+	tri := prepared.Tris[ti]
+	a, b, c := prepared.Verts[tri[0]], prepared.Verts[tri[1]], prepared.Verts[tri[2]]
+	au, av := CoordOf(a, u), CoordOf(a, v)
+	bu, bv := CoordOf(b, u), CoordOf(b, v)
+	cu, cv := CoordOf(c, u), CoordOf(c, v)
+	pu, pv := CoordOf(p, u), CoordOf(p, v)
+	s1, ok1 := proof.Orient2SignExpansion(au, av, bu, bv, pu, pv)
+	s2, ok2 := proof.Orient2SignExpansion(bu, bv, cu, cv, pu, pv)
+	if !ok1 || !ok2 {
+		return 0, false
+	}
+	if s1*s2 < 0 {
+		return facetOutside, true
+	}
+	s3, ok3 := proof.Orient2SignExpansion(cu, cv, au, av, pu, pv)
+	if !ok3 {
+		return 0, false
+	}
+	if (s1 < 0 || s2 < 0 || s3 < 0) && (s1 > 0 || s2 > 0 || s3 > 0) {
+		return facetOutside, true
+	}
+	if s1 == 0 || s2 == 0 || s3 == 0 {
+		return facetAmbiguous, true
+	}
+	// The projected triangle holds the query strictly, so its area, the facet normal's coordinate along the ray's axis,
+	// has the sign of s1. n·(a−p) is the negated orientation of p over the facet.
+	side, certain := proof.OrientSignFloat(a, b, c, p)
+	switch {
+	case !certain:
+		return 0, false
+	case -side*s1*dir > 0:
+		return facetCrossing, true
+	case side == 0:
+		return facetOnBoundary, true
+	}
+	return facetMiss, true
+}
+
 // MeshParityAllContext is MeshParityPreparedContext over every facet of the
 // prepared mesh in index order, answered through the axis's parity index when
 // one applies. The result, including the error text, is identical to
@@ -573,6 +624,41 @@ func (prepared *ParityMesh) classifyFacet(p proof.Xpt, pa Xp2, axis, u, v, dir, 
 // The grid only places facets into cells, outward by the margin and by one
 // float step around every cell edge; it decides no sign.
 func MeshParityAllContext(ctx context.Context, p proof.Xpt, prepared *ParityMesh) (bool, bool, error) {
+	return prepared.parityAll(ctx, parityPoint{exact: p})
+}
+
+// MeshParityAllFloatContext is MeshParityAllContext of the finite float point p, answered alike without the exact forms
+// that floats make needless.
+func MeshParityAllFloatContext(ctx context.Context, p r3.Vec, prepared *ParityMesh) (bool, bool, error) {
+	return prepared.parityAll(ctx, parityPoint{at: p, float: true})
+}
+
+// parityPoint is a query of parityAll: a finite float point where float is set, and its exact form once something reads
+// it. A float query decides what it can in floats and answers as its exact form would.
+type parityPoint struct {
+	at    r3.Vec
+	float bool
+	exact proof.Xpt
+}
+
+func (q *parityPoint) xpt() proof.Xpt {
+	if q.exact.W == nil {
+		q.exact = proof.XptOf(q.at)
+	}
+	return q.exact
+}
+
+// projection is q on the plane of the coordinates u and v. A float query takes no rationals: its signs are read from
+// floats, and classifyQuery builds them where those do not decide.
+func (q *parityPoint) projection(u, v int) Xp2 {
+	if q.float {
+		fu, fv := cacheFloat(CoordOf(q.at, u)), cacheFloat(CoordOf(q.at, v))
+		return Xp2{Fu: fu, Fv: fv, floatFromExact: true, FloatFinite: floatSafe(fu) && floatSafe(fv)}
+	}
+	return NewXP2(RatCoordOf(q.exact, u), RatCoordOf(q.exact, v))
+}
+
+func (prepared *ParityMesh) parityAll(ctx context.Context, q parityPoint) (bool, bool, error) {
 	n := len(prepared.Tris)
 	for _, ray := range AxisRays {
 		if n == 0 {
@@ -581,7 +667,7 @@ func MeshParityAllContext(ctx context.Context, p proof.Xpt, prepared *ParityMesh
 		if err := ctx.Err(); err != nil {
 			return false, false, err
 		}
-		pa := NewXP2(RatCoordOf(p, ray.U), RatCoordOf(p, ray.V))
+		pa := q.projection(ray.U, ray.V)
 		boxFilter := !prepared.Unfiltered && pa.FloatFinite
 		var boxes []ParityFacetBox
 		var cands []int32
@@ -623,7 +709,7 @@ func MeshParityAllContext(ctx context.Context, p proof.Xpt, prepared *ParityMesh
 					continue
 				}
 			}
-			switch prepared.classifyFacet(p, pa, ray.Axis, ray.U, ray.V, ray.Dir, ti) {
+			switch prepared.classifyQuery(&q, pa, ray.Axis, ray.U, ray.V, ray.Dir, ti) {
 			case facetCrossing:
 				crossings++
 			case facetAmbiguous:
@@ -651,7 +737,7 @@ func MeshParityAllContext(ctx context.Context, p proof.Xpt, prepared *ParityMesh
 		}
 		return crossings%2 == 1, false, nil
 	}
-	inside, onBoundary, decided, err := prepared.obliqueParity(ctx, p, n, func(i int) int { return i })
+	inside, onBoundary, decided, err := prepared.obliqueParity(ctx, q.xpt(), n, func(i int) int { return i })
 	if err != nil || decided {
 		return inside, onBoundary, err
 	}

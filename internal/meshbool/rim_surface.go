@@ -5,7 +5,6 @@ import (
 
 	"github.com/lestrrat-3d/r3"
 
-	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 )
 
@@ -354,7 +353,7 @@ func (m *cornerMesh) contains(p r3.Vec) (inside, known bool) {
 	if m.edgeOn != nil {
 		inside, on, err = treeParity(m.ctx, p, m.tree, m.bm.Parity, m.edgeOn)
 	} else {
-		inside, on, err = MeshParityAllContext(m.ctx, proof.XptOf(p), m.bm.Parity)
+		inside, on, err = MeshParityAllFloatContext(m.ctx, p, m.bm.Parity)
 	}
 	if err != nil {
 		// A point no ray can place proves nothing. Only the caller's own stop is an error.

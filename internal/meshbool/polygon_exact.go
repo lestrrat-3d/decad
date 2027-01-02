@@ -111,6 +111,12 @@ func newXP2FromXptInto(p proof.Xpt, u, v int, ur, vr *big.Rat) Xp2 {
 	}
 }
 
+// floatSafe is xp2FloatSafe of a coordinate that is the float f itself.
+func floatSafe(f float64) bool {
+	m := math.Abs(f)
+	return f == 0 || m >= 0x1p-300 && m <= 0x1p250
+}
+
 // xp2FloatSafe admits exact zero or a normal rounded coordinate in
 // [2^-300, 2^250]. Within that interval, exact-to-float conversion has
 // relative error at most 2^-53; a rounded zero from a nonzero rational or

@@ -1333,8 +1333,11 @@ type segSide struct {
 	delta   float64
 	// planes describes the faces, bulge that the set is what some plane leaves out (any one of them), and hollow that it is
 	// what they all hold.
-	planes        []segPlane
-	union, common bool
+	planes []segPlane
+	// readUnion and readCommon probe the window for union and common, which readsUnion and readsCommon ask on first use:
+	// a reading that ends early asks for neither. Each is nil where its answer is held, false until it is asked.
+	readUnion, readCommon func() bool
+	union, common         bool
 	// whole remembers options(true): segmentWithin asks for it in two of its modes.
 	whole []segOption
 }
@@ -1399,7 +1402,7 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 			break // The faces' planes answered, and every normal says no more.
 		}
 		a, b := sides[0].options(mode[0], pair[0]), sides[1].options(mode[1], pair[0])
-		if pair[0].err != nil {
+		if pair[0].err != nil || pair[1].err != nil {
 			return math.Inf(1)
 		}
 		if len(a) == 0 || len(b) == 0 {
@@ -1408,7 +1411,7 @@ func segmentWithin(pair [2]*cornerMesh, s [2]r3.Vec, reach, room float64, mean b
 		// A move read from the faces' planes ends within the window when it is no longer than room. One against every normal
 		// also needs room for the operand's own bound around its end.
 		most := room
-		if mode[0] && !sides[0].common || mode[1] && !sides[1].common {
+		if mode[0] && !sides[0].readsCommon() || mode[1] && !sides[1].readsCommon() {
 			most = room / 2
 		}
 		far := 0.0
@@ -1459,7 +1462,7 @@ func (s *segSide) options(whole bool, m *cornerMesh) []segOption {
 			return s.whole
 		}
 		o := segOption{}
-		if s.common {
+		if s.readsCommon() {
 			// A point of the set is at most overAll above each plane, and one deeper than under below all of them is in it.
 			for _, p := range s.planes {
 				o.moves = append(o.moves, surfaceMove{p.normal, proofbound.AbsSumUpper(p.overAll, p.under, s.delta)})
@@ -1483,7 +1486,7 @@ func (s *segSide) options(whole bool, m *cornerMesh) []segOption {
 		s.whole = []segOption{o}
 		return s.whole
 	}
-	if !s.union {
+	if !s.readsUnion() {
 		return nil
 	}
 	var out []segOption
@@ -1491,6 +1494,20 @@ func (s *segSide) options(whole bool, m *cornerMesh) []segOption {
 		out = append(out, segOption{[]surfaceMove{{p.normal, proofbound.AbsSumUpper(p.over, p.underAll, s.delta)}}, []segPlane{p}, []segPlane{p}})
 	}
 	return out
+}
+
+func (s *segSide) readsUnion() bool {
+	if s.readUnion != nil {
+		s.union, s.readUnion = s.readUnion(), nil
+	}
+	return s.union
+}
+
+func (s *segSide) readsCommon() bool {
+	if s.readCommon != nil {
+		s.common, s.readCommon = s.readCommon(), nil
+	}
+	return s.common
 }
 
 // noFilm reports that no point lies below a plane of each set at once, held or true: the two are one exact plane, held by
@@ -1643,10 +1660,10 @@ func (m *cornerMesh) segPlanes(side *segSide, s [2]r3.Vec, reach float64, withou
 	}
 	// probe reports that the point 0.9·reach along way from the end of the segment that lies farther that way is farther
 	// than past beyond every plane it is asked about, and in the set or outside it.
-	probe := func(u r3.Vec, planes []segPlane, sign float64, past func(segPlane) float64, in bool) bool {
+	probe := func(u r3.Vec, planes []segPlane, sign float64, past func(segPlane) float64, in bool, delta float64) bool {
 		u = u.Scale(0.9 * reach).Add(e.Scale(math.Copysign(half, u.Dot(e))))
 		for _, f := range planes {
-			if sign*(f.normal.Dot(u)-f.height) <= past(f)+2*side.delta+slack {
+			if sign*(f.normal.Dot(u)-f.height) <= past(f)+2*delta+slack {
 				return false
 			}
 		}
@@ -1654,12 +1671,20 @@ func (m *cornerMesh) segPlanes(side *segSide, s [2]r3.Vec, reach float64, withou
 	}
 	// Past all the planes by more than each face's own height the set holds no boundary, and past one plane on its other
 	// side by more than any face's height neither. One point then answers for each of these parts of the window.
-	side.union = probe(out, side.planes, 1, func(f segPlane) float64 { return f.over }, false)
-	side.common = probe(out.Scale(-1), side.planes, -1, func(f segPlane) float64 { return f.under }, true)
-	for k, f := range side.planes {
-		one := side.planes[k : k+1]
-		side.union = side.union && probe(f.normal.Scale(-1), one, -1, func(f segPlane) float64 { return f.underAll }, true)
-		side.common = side.common && probe(f.normal, one, 1, func(f segPlane) float64 { return f.overAll }, false)
+	planes, delta := side.planes, side.delta
+	side.readUnion = func() bool {
+		union := probe(out, planes, 1, func(f segPlane) float64 { return f.over }, false, delta)
+		for k, f := range planes {
+			union = union && probe(f.normal.Scale(-1), planes[k:k+1], -1, func(f segPlane) float64 { return f.underAll }, true, delta)
+		}
+		return union
+	}
+	side.readCommon = func() bool {
+		common := probe(out.Scale(-1), planes, -1, func(f segPlane) float64 { return f.under }, true, delta)
+		for k, f := range planes {
+			common = common && probe(f.normal, planes[k:k+1], 1, func(f segPlane) float64 { return f.overAll }, false, delta)
+		}
+		return common
 	}
 }
 
