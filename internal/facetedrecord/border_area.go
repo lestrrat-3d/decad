@@ -7,6 +7,7 @@ import (
 
 	"github.com/lestrrat-3d/decad/internal/facetproof"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
+	proofarith "github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -170,6 +171,8 @@ func (m borderMesh) cornerTerms(budget *proofbound.WorkBudget, wanted []bool, te
 	first := make([]int, len(m.verts))
 	units := make([]r3.Vec, len(m.tris))
 	known := make([]bool, len(m.tris))
+	// longs holds the length of each normal that unit gave, which the area of that facet is read from.
+	longs := make([]float64, len(m.tris))
 	unit := func(t int) (r3.Vec, bool) {
 		if !known[t] {
 			known[t] = true
@@ -177,7 +180,7 @@ func (m borderMesh) cornerTerms(budget *proofbound.WorkBudget, wanted []bool, te
 			n := m.normal(m.tris[t])
 			// Half of n is off by less than the slop, so its direction is off by less than normalSlop.
 			if long := n.Len(); proofbound.FacetAreaTermSlop(a, b, c) < normalSlop/8*long {
-				units[t] = n.Scale(1 / long)
+				units[t], longs[t] = n.Scale(1/long), long
 			}
 		}
 		return units[t], units[t] != r3.Vec{}
@@ -195,9 +198,9 @@ func (m borderMesh) cornerTerms(budget *proofbound.WorkBudget, wanted []bool, te
 		for k, v := range tri {
 			q, w := tri[(k+1)%3], tri[(k+2)%3]
 			across := distanceUpper(m.verts[q], m.verts[w])
-			moves = proofbound.AbsSumUpper(moves, proofbound.ProductUpper(m.beta[v], across)/2)
+			moves = absSum2(moves, proofbound.ProductUpper(m.beta[v], across)/2)
 			pair := proofbound.ProductUpper(m.beta[v], m.beta[q]) / 2
-			pairs = proofbound.AbsSumUpper(pairs, pair)
+			pairs = absSum2(pairs, pair)
 			if !sure {
 				continue
 			}
@@ -212,38 +215,44 @@ func (m borderMesh) cornerTerms(budget *proofbound.WorkBudget, wanted []bool, te
 					first[v] = i + 1
 				}
 				pulls[i].sum = pulls[i].sum.Add(n.Cross(m.verts[w].Sub(m.verts[q])))
-				pulls[i].size = proofbound.AbsSumUpper(pulls[i].size, across)
+				pulls[i].size = absSum2(pulls[i].size, across)
 			}
 			if pair > 0 {
 				// The edge from v to q. Each of its two facets counts its own half where they are of one face.
 				turn := 1.0
 				if other := m.adj[t][k]; m.faceOf[other] == f {
 					if o, also := unit(other); also {
-						turn = min(1, proofbound.AbsSumUpper(n.Sub(o).Len()*(1+0x1p-40), 2*normalSlop)/2)
+						turn = min(1, absSum2(n.Sub(o).Len()*(1+0x1p-40), 2*normalSlop)/2)
 					}
 				}
-				terms[f] = proofbound.AbsSumUpper(terms[f], proofbound.ProductUpper(pair, turn))
+				terms[f] = absSum2(terms[f], proofbound.ProductUpper(pair, turn))
 			}
 		}
-		change := proofbound.AbsSumUpper(moves, pairs)
+		change := absSum2(moves, pairs)
 		if !sure {
-			terms[f] = proofbound.AbsSumUpper(terms[f], change)
+			terms[f] = absSum2(terms[f], change)
 			continue
 		}
 		// Half the normal's length is the area, off by less than a thousandth here. A smaller area only raises the charge.
-		area := m.normal(tri).Len() / 2 * (1 - 0x1p-10)
+		area := longs[t] / 2 * (1 - 0x1p-10)
 		rest := proofbound.DivUpper(proofbound.ProductUpper(change, change), 2*area)
 		if change > 2*area {
 			rest = proofbound.UpRound(2 * proofbound.UpRound(change-area))
 		}
-		terms[f] = proofbound.AbsSumUpper(terms[f], rest)
+		terms[f] = absSum2(terms[f], rest)
 	}
 	for _, p := range pulls {
 		// Each n is off by normalSlop, and the float sum of the products by far less.
-		g := proofbound.AbsSumUpper(p.sum.Len()*(1+0x1p-40), proofbound.ProductUpper(p.size, 2*normalSlop))
-		terms[p.face] = proofbound.AbsSumUpper(terms[p.face], proofbound.ProductUpper(m.beta[p.vertex], g)/2)
+		g := absSum2(p.sum.Len()*(1+0x1p-40), proofbound.ProductUpper(p.size, 2*normalSlop))
+		terms[p.face] = absSum2(terms[p.face], proofbound.ProductUpper(m.beta[p.vertex], g)/2)
 	}
 	return nil
+}
+
+// absSum2 is proofbound.AbsSumUpper of two values, bit for bit, without the slice and the loop, which the corner
+// read spends much of its time in.
+func absSum2(a, b float64) float64 {
+	return proofbound.UpRound(proofbound.UpRound(proofarith.Abs(a)) + proofarith.Abs(b))
 }
 
 // looseEdges calls visit for each edge, from vertex p to q as face f winds it, that f shares with another face g and that
