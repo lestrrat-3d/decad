@@ -323,9 +323,16 @@ func (r *revolveReading) nearest(budget *proofbound.WorkBudget, p *queryPoint) (
 		u: r.anchor.u.Add(near[0].Mul(r.along.u)).Add(root.Mul(r.across.u)),
 		v: r.anchor.v.Add(near[0].Mul(r.along.v)).Add(root.Mul(r.across.v)),
 	}
-	square, at, ok, err := r.rings.nearest(budget, q)
-	if err != nil || !ok {
-		return nearestPlace{}, false, err
+	square := intervaljet.Interval{Lo: math.Inf(1), Hi: math.Inf(1)}
+	var at nearPoint
+	// A charged outline can consist of points alone, which rings has no distance for.
+	if len(r.points) == 0 || r.rings.bounded() {
+		var ok bool
+		var err error
+		square, at, ok, err = r.rings.nearest(budget, q)
+		if err != nil || !ok {
+			return nearestPlace{}, false, err
+		}
 	}
 	for _, point := range r.points {
 		if err := budget.Step(); err != nil {
@@ -362,6 +369,16 @@ func unitDirection(x, y, size intervaljet.Interval, radius float64) (u, v interv
 	u, ok := x.Div(size)
 	v, okV := y.Div(size)
 	return u, v, ok && okV
+}
+
+// bounded reports whether the outline has a piece that nearest measures.
+func (pr profileRing) bounded() bool {
+	for _, ring := range append([]loopRing{pr.outer}, pr.holes...) {
+		if ring.circle != nil || len(ring.arcs) != 0 || slices.ContainsFunc(ring.edges, func(e ringEdge) bool { return !e.chord }) {
+			return true
+		}
+	}
+	return false
 }
 
 // curved reports whether the outline has an arc or a circle.
