@@ -133,14 +133,25 @@ func squareSidedMesh(ctx context.Context, b *Body) (facetedPayload, bool) {
 	return facetedPayload{}, false
 }
 
-// straightFaceCentroid reads the area centroid of a flat face with straight edges, on a prism that states no displacement
-// and whose corners there are exact floats. A face with a round edge is not read.
+// straightFaceCentroid passes a face's exact corner positions to the polygon
+// centroid reader when the owning prism or line-only blind Cut proves its boundary.
 func straightFaceCentroid(f *Face) (VecMeasurement, bool) {
 	if f.n.Body == nil {
 		return VecMeasurement{}, false
 	}
-	prism, ok := f.n.Body.ReadPayload().(prismPayload)
-	if !ok || prism.SectionDelta != 0 || prism.Z0Delta != 0 || prism.Z1Delta != 0 {
+	switch payload := f.n.Body.ReadPayload().(type) {
+	case prismPayload:
+		if payload.SectionDelta != 0 || payload.Z0Delta != 0 || payload.Z1Delta != 0 {
+			return VecMeasurement{}, false
+		}
+	case brepPayload:
+		// A line-only blind Cut records its exact source prisms here.
+		if !payload.SlabCut || payload.PointQueryCut == nil || payload.InsetRim ||
+			payload.SectionPair != nil || payload.CarrierCharge != 0 ||
+			payload.SectionDelta() != 0 || payload.AxialDelta() != 0 || f.n.InsetPlane || f.wide() != nil {
+			return VecMeasurement{}, false
+		}
+	default:
 		return VecMeasurement{}, false
 	}
 	if _, ok := f.Surface().(Plane); !ok {

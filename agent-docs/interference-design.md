@@ -268,6 +268,10 @@ non-overlapping. Each side is read from records alone, in exact rationals:
 - a prism whose section is held exactly lies inside the cylinder over its
   outer loop when that loop is one whole circle, and outside the cylinder over
   any hole that is one whole circle;
+- a CutExtrude or CutRevolve result on one body inherits the cylinder that
+  holds its target, since the cut only removes material. It must carry no
+  operation warning and no private shift, and no later move: a shaft grooved by
+  a cut feature in a bore of its radius is decided this way;
 - a mesh Boolean result whose history denotes its operation exactly
   (`boolchain.Expandable`) inherits it: a Cut lies where its target lies, an
   Intersect where either operand lies, a Union where both lie;

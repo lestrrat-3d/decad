@@ -769,6 +769,21 @@ func (h historyProducers) SplitTarget(n *topo.Body) (*topo.Body, bool) {
 	return recordedSource(n, target.Body), true
 }
 
+// CutTarget reports the solid that n was cut from when one CutExtrude or
+// CutRevolve of one body produced n and no private shift or warning marks it. n
+// lies in that solid (agent-docs/interference-design.md §3.2).
+func (h historyProducers) CutTarget(n *topo.Body) (*topo.Body, bool) {
+	h.d.n.LiveMu.RLock()
+	defer h.d.n.LiveMu.RUnlock()
+	op := h.d.producers[bodyHandle(n)]
+	if op == nil || op.kind != OperationCutExtrude && op.kind != OperationCutRevolve ||
+		len(op.inputs) != 1 || len(op.outputs) != 1 || op.inputs[0].Use != InputConsumed ||
+		len(n.OperationWarnings) != 0 || n.PrivateShift != nil {
+		return nil, false
+	}
+	return recordedSource(n, op.inputs[0].Body), true
+}
+
 // ExactShiftProducer reports the source of n and the exact world translation
 // when n is a direct copy made by CopyLiftTranslation: the true solid of n
 // is the source's moved by exactly that vector. The operation record, the

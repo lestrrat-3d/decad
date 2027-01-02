@@ -114,6 +114,22 @@ type splitSource interface {
 	SplitTarget(n *topo.Body) (*topo.Body, bool)
 }
 
+// cutTargetSource is a history that also names the target of a CutExtrude or a
+// CutRevolve on one body. The cut only removes material, so the result lies in
+// that target, though it names no tool the walks could read.
+type cutTargetSource interface {
+	CutTarget(n *topo.Body) (*topo.Body, bool)
+}
+
+// cutTargetOf is the solid that b was cut from by one cut feature.
+func cutTargetOf(history boolchain.Source, b *topo.Body) (*topo.Body, bool) {
+	s, ok := history.(cutTargetSource)
+	if !ok {
+		return nil, false
+	}
+	return s.CutTarget(b)
+}
+
 // sameSetOf follows history's same-set producers back from b, a bounded
 // number of steps.
 func sameSetOf(history boolchain.Source, b *topo.Body) *topo.Body {
