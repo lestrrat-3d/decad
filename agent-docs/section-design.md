@@ -1227,3 +1227,21 @@ bound the material, including where the face has holes. Orient each interval alo
 cross the outward face normal. Closed loops join by identical endpoints. meshslice.Regions checks
 simplicity and nesting in plane coordinates before Sketch reconstruction. A miss leaves the
 ordinary section available.
+
+## Cardinal slices of rounded walls
+
+Where every other reader refuses a BRep, its faces may answer a signed world plane directly
+(`internal/sectionclip/brep_extruded.go`). This covers a shell opened at one side whose upright
+inner corners are rounded, which keeps no slab record. Input: undisplaced planar and swept faces of
+axis-aligned lines and quarter circles, each quarter's ends on the two axes through its centre, in
+signed world frames under a signed-permutation placement, with no blend band, boss, pocket or
+rounded-shell record.
+
+A plane across a swept wall's axis takes the whole line or arc. Any other plane crosses the wall's
+rim and the flat faces: a line crossing keeps its exact coordinate, and a circle crossing is
+`c ± sqrt(r² − d²)`, enclosed in rational intervals and held as one float. The largest error of
+those floats is the profile's bound; the profile then enters only a straight solid `Extrude`.
+Coordinates are read in the plane frame, so faces that share an arc state the same float. The plane
+misses every segment end and does not lie in a face or on a level that ends a wall. Pieces chain by
+identical endpoints; `meshslice.Regions` groups them, reading arcs through points sampled along them
+for the nesting test alone. A miss leaves the earlier refusal.
