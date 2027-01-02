@@ -69,7 +69,7 @@ func Shell(ctx context.Context, env topo.Env, payload facetedrecord.Payload, rem
 			}
 		}
 	}
-	return nil, false, nil
+	return openSide(ctx, env, stacks, payload, removed, call)
 }
 
 // errNotHeld says that no record holds a stack, or that the removed faces are not
