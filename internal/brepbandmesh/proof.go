@@ -98,6 +98,33 @@ func connectorsProven(bands []Band) bool {
 	return true
 }
 
+// cornerCharges is what the near-tangent joins and restated arcs of the full
+// chamfer bands add to the occupied-volume proof: the largest distance a
+// restated arc moves a vertex, and the volume (capblend.BandCharges). Both are
+// zero for bands with neither. Motion must have run, and the admission must
+// have passed.
+func cornerCharges(budget *proofbound.WorkBudget, bands []Band, bp breprecord.Payload, btopo *breprecord.Topology) (float64, float64, error) {
+	shift, volume := 0.0, 0.0
+	for bi := range bands {
+		bc := &bands[bi]
+		if bc.fillet != nil || bc.partial != nil {
+			continue
+		}
+		wall := 0.0
+		for _, ui := range bc.sideUse {
+			if f := bp.Faces[btopo.Uses[ui].Face]; !f.Planar() {
+				wall = math.Max(wall, proofbound.AbsSumUpper(proofbound.UpRound(f.Z1-f.Z0), f.Z0Delta, f.Z1Delta))
+			}
+		}
+		moved, added, err := capblend.BandCharges(budget, bc.cbp, &bc.lm, wall)
+		if err != nil {
+			return 0, 0, err
+		}
+		shift, volume = math.Max(shift, moved), proofbound.AbsSumUpper(volume, added)
+	}
+	return shift, volume, nil
+}
+
 // VolumeTerms is the bands' share of the occupied-volume sum. Its first term
 // is the circular-segment volume between the chamfer bands the record denotes
 // and the ideal chord polyhedron: capblend's ChordVolume over each full
@@ -160,14 +187,16 @@ func VolumeTerms(bands []Band, areaUpper map[*topo.Face]float64) []float64 {
 // every band of a route L body (modify-general Table DG's DG3 and DG4): each
 // band is admitted as the cap-loop chamfer admits its own loop, as a whole
 // turn, or a loop whose every corner is a line-line miter, an exactly
-// tangent join, or a chamfer's reflex corner. refusal is the first band's
+// tangent or near-tangent join, or a chamfer's reflex corner, with an arc whose
+// recorded end is off its start's circle read about its restated centre
+// (cornerCharges). refusal is the first band's
 // reason, nil when every band is admitted; err is a budget or context error.
 func OccupiedVolumeAdmission(budget *proofbound.WorkBudget, bp breprecord.Payload) (error, error) {
-	return admission(budget, bp, capblend.ConeOccupiedVolumeAdmission)
+	return admission(budget, bp, capblend.OccupiedVolumeAdmission)
 }
 
 // ExactOccupiedVolumeAdmission is OccupiedVolumeAdmission without the reflex
-// corner. A chamfer of a body with a side notch that it refuses is taken on
+// corner, the near-tangent join and the restated arc. A chamfer of a body with a side notch that it refuses is taken on
 // the body's mesh, which mitres the corner (decad's askMitre).
 func ExactOccupiedVolumeAdmission(budget *proofbound.WorkBudget, bp breprecord.Payload) (error, error) {
 	return admission(budget, bp, capblend.ExactOccupiedVolumeAdmission)
