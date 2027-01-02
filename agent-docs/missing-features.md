@@ -66,8 +66,6 @@ Ranked by how many ordinary machined or printed parts each gap stops end to end.
 
 | Gap | Today | Owner |
 |---|---|---|
-| `StartOffset` with a `ToFace` stop at a face tilted from the sweep or a face of a faceted body | `ErrUnsupported`, as the perpendicular cap refuses it (`extrude.go`) | `agent-docs/evaluator-design.md` §5 |
-| `StartOffset` on a bounded `Body.Section` profile | `ErrUnsupported`: "bounded Section starts on its sketch plane" (`extrude.go`) | `agent-docs/evaluator-design.md` §5 |
 | `ToFace` on a tilted or uncertain face, or one without a cap record or exact planar Revolve wall or angular-cap record, except `Extrude` to a convex planar face that holds the whole profile, on an exact-vertex faceted solid (`agent-docs/orthogonal-design.md` B19) or with an exact record of its plane and corners, for a profile of lines, arcs and circles (B22); otherwise use `Distance` | `ErrUnsupported` (`internal/extent/to_face.go`, `ToFaceStop`) | `agent-docs/evaluator-design.md` §5 |
 | `Revolve` of a profile with a spline that itself reaches the axis (the top of a dome) | `ErrUnsupported` (`internal/revolveaxis/recorded_walks.go`); a spline clear of the axis builds, also where the profile's other segments reach it | `agent-docs/spline-design.md` §10 P8 |
 | Draft angle on a free-form wall, two arcs meeting at an angle unless both stay upright, or a surface result | `ErrUnsupported`, draft SD3/SD4 (`internal/draftrecord`) and SD12 (`draft.go`) | `agent-docs/modify-design.md` Part D §14 |

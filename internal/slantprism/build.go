@@ -41,7 +41,11 @@ func Build(ctx context.Context, env topo.Env, p Payload, work *freeform.Freeform
 		return nil, err
 	}
 	pp := p.Prism
-	if pp.SectionDelta != 0 || pp.SurfaceResult || pp.Z0Delta != 0 || pp.Z1Delta != 0 || (pp.Z0 != 0) != p.Below || (pp.Z1 != 0) == p.Below {
+	flatZ, flatDelta, farDelta := pp.Z0, pp.Z0Delta, pp.Z1Delta
+	if p.Below {
+		flatZ, flatDelta, farDelta = pp.Z1, pp.Z1Delta, pp.Z0Delta
+	}
+	if pp.SectionDelta != 0 || pp.SurfaceResult || farDelta != 0 || flatZ != p.Start.Z || flatDelta != p.Start.Delta {
 		return nil, fmt.Errorf(`%w: a slanted end needs an exact section of a solid`, decaderr.ErrUnsupported)
 	}
 	pw := pp.Walks
@@ -113,12 +117,12 @@ func (b *builder) caps(env topo.Env, body *topo.Body) (flat, slanted *topo.Face,
 	if b.p.Below {
 		flatRole, slantRole = slantRole, flatRole
 	}
-	flatFrame, err := pp.CapFrame(0, !b.p.Below)
+	flatFrame, err := pp.CapFrame(b.p.Start.Z, !b.p.Below)
 	if err != nil {
 		return nil, nil, err
 	}
-	flat = topobuild.NewFace(env.Alloc, topo.Face{HasAxialDelta: true, Surface: surfacegeom.Plane{Frame: flatFrame},
-		CapRecord: &topo.CapRecord{Frame: pp.Frame, Xform: pp.Xform, ZDenoted: new(big.Rat)},
+	flat = topobuild.NewFace(env.Alloc, topo.Face{AxialDelta: b.p.Start.Delta, HasAxialDelta: true, Surface: surfacegeom.Plane{Frame: flatFrame},
+		CapRecord: &topo.CapRecord{Frame: pp.Frame, Xform: pp.Xform, Z: b.p.Start.Z, ZDenoted: b.p.Base()},
 		Origins:   []provenance.Ref{{Producer: env.Ref, Role: flatRole}}, Body: body})
 
 	corners, err := b.corners()
@@ -352,6 +356,7 @@ func (b *builder) measure(body *topo.Body, flat, slanted *topo.Face) error {
 	if b.p.Below {
 		local[2] = proofbound.IntervalNeg(local[2])
 	}
+	local[2] = proofbound.IntervalAdd(local[2], proofbound.PointInterval(b.p.Base()))
 	if body.Centroid, ok = b.m.Centroid(local); !ok {
 		return refuse("centroid")
 	}
@@ -371,7 +376,7 @@ func (b *builder) box() (measurement.Box, bool) {
 	bound := 0.0
 	for i := range 3 {
 		l := b.m.L[i]
-		flat := slantend.End{A: l[0], B: l[1], C: b.m.O[i]}
+		flat := slantend.End{A: l[0], B: l[1], C: new(big.Rat).Add(b.m.O[i], new(big.Rat).Mul(l[2], b.p.Base()))}
 		slant := slantend.End{A: new(big.Rat).Add(l[0], new(big.Rat).Mul(l[2], b.p.End.A)),
 			B: new(big.Rat).Add(l[1], new(big.Rat).Mul(l[2], b.p.End.B)),
 			C: new(big.Rat).Add(b.m.O[i], new(big.Rat).Mul(l[2], b.p.End.C))}

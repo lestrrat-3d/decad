@@ -131,3 +131,64 @@ func (s Start) OnFrame(frame r3.Frame) error {
 // errStartPlane refuses a start plane, or a stop read from it, that no float
 // holds.
 var errStartPlane = fmt.Errorf(`%w: the start plane is too far out to read a stop from it`, decaderr.ErrNotFinite)
+
+// Side reports on which side of the start plane on frame the points lie, as +1
+// along the plane normal or −1 against it, with a lower bound on the least and
+// an upper bound on the greatest distance from that plane. Each distance is an
+// outward-rounded interval over the level the start denotes: it is read both
+// along the held normal and along the exact cross product of the held axes, so
+// it covers the rounding of the frame. ok is false unless every interval lies
+// strictly on one side.
+func (s Start) Side(points []r3.Vec, frame r3.Frame) (sign int, least, greatest float64, ok bool) {
+	level := s.Exact
+	if level == nil {
+		level = new(big.Rat)
+	}
+	rat := func(v r3.Vec) [3]*big.Rat {
+		return [3]*big.Rat{proofarith.FloatRat(v.X), proofarith.FloatRat(v.Y), proofarith.FloatRat(v.Z)}
+	}
+	o, u, v, n := rat(frame.Origin()), rat(frame.U()), rat(frame.V()), rat(frame.N())
+	var m [3]*big.Rat
+	square := new(big.Rat)
+	for i := range m {
+		j, k := (i+1)%3, (i+2)%3
+		m[i] = new(big.Rat).Sub(new(big.Rat).Mul(u[j], v[k]), new(big.Rat).Mul(u[k], v[j]))
+		square.Add(square, new(big.Rat).Mul(m[i], m[i]))
+	}
+	size, sized := proofbound.IntervalSqrt(proofbound.PointInterval(square))
+	if !sized || size.Lo.Sign() <= 0 {
+		return 0, 0, 0, false
+	}
+	var low, high *big.Rat
+	for _, p := range points {
+		at := rat(p)
+		held, across := new(big.Rat), new(big.Rat)
+		for i := range at {
+			d := new(big.Rat).Sub(at[i], o[i])
+			held.Add(held, new(big.Rat).Mul(d, n[i]))
+			across.Add(across, d.Mul(d, m[i]))
+		}
+		exact, quo := proofbound.IntervalQuo(proofbound.PointInterval(across), size)
+		if !quo {
+			return 0, 0, 0, false
+		}
+		for _, x := range []*big.Rat{held, exact.Lo, exact.Hi} {
+			h := new(big.Rat).Sub(x, level)
+			if low == nil || h.Cmp(low) < 0 {
+				low = h
+			}
+			if high == nil || h.Cmp(high) > 0 {
+				high = h
+			}
+		}
+	}
+	switch {
+	case low == nil:
+		return 0, 0, 0, false
+	case low.Sign() > 0:
+		return 1, proofbound.RatFloatDown(low), proofbound.RatFloatUp(high), true
+	case high.Sign() < 0:
+		return -1, -proofbound.RatFloatUp(high), -proofbound.RatFloatDown(low), true
+	}
+	return 0, 0, 0, false
+}

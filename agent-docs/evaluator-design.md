@@ -416,8 +416,10 @@ plane normal (`internal/extent/start.go`). The section and frame do not change; 
 - An interval that rounds to one float is `ErrDegenerate`.
 - A start plane past the float range, or a stop read from one, is `ErrNotFinite`.
 - A zero `d` is the sketch plane.
-- The slanted and tilted `ToFace` cuts sweep from the sketch plane, so with an offset their stop faces keep the
-  `ErrUnsupported` of the perpendicular cap. A bounded `Body.Section` profile with an offset is `ErrUnsupported`.
+- The slanted and tilted `ToFace` cuts (`agent-docs/orthogonal-design.md` B19, B22) start on `d`: their rules about the
+  sketch plane hold for that plane.
+- A bounded `Body.Section` profile takes an offset with its `Distance` extent. The section, frame and section
+  displacement do not change.
 
 Faces, per recorded loop segment (roles in parentheses):
 
