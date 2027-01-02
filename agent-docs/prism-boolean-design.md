@@ -345,7 +345,8 @@ placement, so it is never turned.
 - `Union`, `Intersect` and `Refine` read the mesh too: their record would cost its own build and, once placed, the
   mesh's as well. A `Cut` by several tools goes one tool at a time, because its build in one step keeps no mesh.
 
-Where the mesh Boolean refuses the pair, the mesh of the record itself is read (`Body.facetsInstead`). The record is
+A later Cut that no exact route takes reads that mesh too (`Body.storedMesh`), so its box is no wider than without the
+record. Where the mesh Boolean refuses the pair, the mesh of the record itself is read (`Body.facetsInstead`). The record is
 placed exactly, so that mesh states a proven bound, and it charges each later placement. Where the record gives no mesh
 either, each of these calls is refused. An operation that takes the mesh names the public body in its history.
 

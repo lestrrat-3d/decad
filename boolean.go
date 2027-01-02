@@ -761,7 +761,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}
 	hooks.Inset = !cfg.matchingFaces && (d.defersBoolean(ctx) || d.stagesPipe(ctx, op, a, b))
 	ofStored := false
-	if !cfg.ordinary && !onMeshes(ctx) && (a.finerSpare() || b.finerSpare()) {
+	if !cfg.ordinary && !onMeshes(ctx) && (a.storedMesh() || b.storedMesh()) {
 		hooks.StoredMeshes, hooks.OfStored = storedMeshes(a, b), &ofStored
 	}
 	result, err := bodyResult(booleandispatch.Body(ctx, op, envOf(documentNode(d), ref), bodyNode(a), bodyNode(b), hooks))

@@ -304,15 +304,27 @@ func askMitre(ctx context.Context, b *Body, result *topo.Body) error {
 // finerSpare reports that b has a recipe whose mesh the mesh route of a later Boolean reads ahead of the record.
 func (b *Body) finerSpare() bool { return b.cut == nil && b.spare != nil && b.spare.finer }
 
-// storedMeshes gives the mesh route of a Boolean of a and b, which no exact route took, the mesh of each with finerSpare.
+// storedMesh reports that the mesh route of a later Boolean reads a kept mesh of b ahead of its record. It reads that of a
+// turned body because the record is meshed coarser, and the result would state a wider box.
+func (b *Body) storedMesh() bool { return b.finerSpare() || b.turned() }
+
+// storedMeshes gives the mesh route of a Boolean of a and b, which no exact route took, the mesh of each with storedMesh.
 func storedMeshes(a, b *Body) func(context.Context, *topo.Body, *topo.Body) (*topo.Body, *topo.Body, bool, error) {
 	return func(ctx context.Context, na, nb *topo.Body) (*topo.Body, *topo.Body, bool, error) {
 		nodes, changed := [2]*topo.Body{na, nb}, false
 		for i, o := range [2]*Body{a, b} {
-			if !o.finerSpare() {
+			if !o.storedMesh() {
 				continue
 			}
-			mesh, err := o.shapeOf(ctx, o.spare)
+			var mesh *Body
+			var err error
+			if o.turned() {
+				if mesh, err = o.turnedMesh(ctx); err != nil && ctx.Err() == nil {
+					continue // it has no mesh, and its record is meshed in its own placement
+				}
+			} else {
+				mesh, err = o.shapeOf(ctx, o.spare)
+			}
 			if err != nil {
 				return nil, nil, false, err
 			}
