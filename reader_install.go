@@ -72,6 +72,25 @@ func init() {
 		}
 		return topo.RequireHeldChecksPassed(ctx, nodes...)
 	}
+	// A directly built faceted body is exported from its own mesh even when
+	// a reader that needs a passed check would choose its cut. Only root
+	// knows which shape the handle holds beside the cut.
+	heldproof.OwnFacetedRefusal = func(body any) (bool, error) {
+		b, ok := body.(*Body)
+		if !ok || b == nil || b.cut == nil || b.cut.exact || b.cut.strict {
+			return false, nil
+		}
+		n := ownNode(b)
+		if _, ok := n.ReadPayload().(facetedPayload); !ok {
+			return false, nil
+		}
+		for _, check := range n.UnrunChecks() {
+			if refusal := check.Refusal(); refusal != nil {
+				return true, refusal
+			}
+		}
+		return true, nil
+	}
 	heldproof.Surface = func(ctx context.Context, of any) error {
 		switch of := of.(type) {
 		case *Body:

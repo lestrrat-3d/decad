@@ -344,9 +344,9 @@ func writtenWithin(body *decad.Body, tol units.Value) error {
 // stepVerification is the level the writer asks the body's mesh at. The writer
 // runs no check the body carries: those are Document.Verify's
 // (agent-docs/step-export-design.md, geometry contract), so it asks for
-// VerifyNone, which chords and audits the same closed mesh. Where a
-// verification has already found a check failing it asks for VerifyBoundary,
-// whose answer is that check's refusal. It refuses a tol no mesh accepts, so
+// VerifyNone, which chords and audits the same closed mesh. A direct faceted
+// mesh held beside a cut returns its own known refusal here. The other paths
+// use VerifyBoundary to relay a failed check. It refuses a tol no mesh accepts, so
 // the arm that builds no mesh refuses the same arguments.
 func stepVerification(ctx context.Context, body *decad.Body, tol units.Value) (decad.Verification, error) {
 	chord, err := sectionrecord.MagnitudeIn(tol, units.Length, units.Millimeter, "the chord tolerance")
@@ -355,6 +355,9 @@ func stepVerification(ctx context.Context, body *decad.Body, tol units.Value) (d
 	}
 	if chord == 0 {
 		return 0, fmt.Errorf("export: STEP: %w: a zero chord tolerance admits no chord", decad.ErrDegenerate)
+	}
+	if applies, refusal := heldproof.OwnFacetedRefusal(body); applies {
+		return decad.VerifyNone, refusal
 	}
 	if _, refusal := heldproof.Passed(ctx, body); refusal != nil {
 		return decad.VerifyBoundary, nil //nolint:nilerr // the mesh asked at this level returns the refusal
