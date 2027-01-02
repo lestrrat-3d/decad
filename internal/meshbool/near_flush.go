@@ -103,7 +103,8 @@ func NearFlushContact(ctx context.Context, ma, mb *BoolMesh, flatA, flatB func(f
 		if err != nil {
 			return nil, err
 		}
-		if apart {
+		// A gap read from a plane the true face is not known to keep proves nothing.
+		if apart && !unprovenSource(ma, pair.fis) && !unprovenSource(mb, pair.fjs) {
 			continue
 		}
 		// Every pair is named at least once, so no flush face keeps a skin (coplanarFacePairs).
@@ -305,4 +306,17 @@ func exactlyCoplanar(ma, mb *BoolMesh, i, j int) bool {
 func sortedUnique(facets []int) []int {
 	slices.Sort(facets)
 	return slices.Compact(facets)
+}
+
+// unprovenSource reports whether any of facets reads an unproven source plane.
+func unprovenSource(m *BoolMesh, facets []int) bool {
+	if m.SourcePlaneOf == nil {
+		return false
+	}
+	for _, i := range facets {
+		if p, ok := m.SourcePlaneOf(i); ok && p.Unproven {
+			return true
+		}
+	}
+	return false
 }

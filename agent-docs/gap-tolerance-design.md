@@ -216,7 +216,8 @@ operation therefore looks for such a pair before it cuts (`meshbool.NearFlushCon
 - the two do not lie in exactly one plane, which the exact predicates find themselves;
 - no gap between the source planes of the two faces separates them (`meshbool.separatedSourcePlanes`,
   `agent-docs/evaluator-design.md` §9, "Source planes a small gap apart"). `Verify` decides such faces where they
-  stand, so nothing moves.
+  stand, so nothing moves. A gap read from a face whose true position is unknown (`topo.TruePlane.Unproven`, such as
+  a wall a seated `Union` passed by rounding) separates nothing.
 
 The contact has Slack zero whatever bound the faces carry, and the retry tries moves and growths of one smallest step
 only (`booleaneval.pastSmallestStep`): it never takes a longer one. The check the result carries then compares the
