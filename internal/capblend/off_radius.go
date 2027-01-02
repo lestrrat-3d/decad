@@ -70,20 +70,48 @@ func OffRadiusMotion(cbp Payload, lms []LoopMesh) (float64, error) {
 	return worst, nil
 }
 
-// OffRadiusVolume is §7.1's volume charge over the body's height H: for each
+// OffRadiusVolume is offRadiusVolume over the body's height H.
+func OffRadiusVolume(cbp Payload, lms []LoopMesh) (float64, error) {
+	return offRadiusVolume(cbp, lms, cbp.DraftBandHeightUpper())
+}
+
+// BandCharges is what the occupied-volume proof adds for one chamfer band of a
+// brep body, whose view cbp has one loop and no height of its own
+// (agent-docs/tessellation-reach-design.md §7.1, "A band of a brep body").
+// shift is how far the restated arcs move the band's stations (OffRadiusMotion).
+// volume is the near-tangent corner charge over the band and the restatement
+// charge over the band and wallHeight, the tallest wall beside it. lm must
+// carry CapMotion.
+func BandCharges(budget *proofbound.WorkBudget, cbp Payload, lm *LoopMesh, wallHeight float64) (float64, float64, error) {
+	lms := []LoopMesh{*lm}
+	shift, err := OffRadiusMotion(cbp, lms)
+	if err != nil {
+		return 0, 0, err
+	}
+	corner, err := NearTangentVolume(budget, cbp, lms)
+	if err != nil {
+		return 0, 0, err
+	}
+	restated, err := offRadiusVolume(cbp, lms, proofbound.AbsSumUpper(wallHeight, cbp.bandHeightUpper(lm)))
+	if err != nil {
+		return 0, 0, err
+	}
+	return shift, proofbound.AbsSumUpper(corner, restated), nil
+}
+
+// offRadiusVolume is §7.1's volume charge over a height: for each
 // loop holding a restated arc, 2·Δ·Perimeter (the bodies X and X′ denote)
 // plus, per restated arc, 4π·(R_hi + reach)·Δ + n·π·Δ² (each chord segment of
 // X′ lies inside the segment of X it pairs with grown by Δ, whose area grows
 // by at most its perimeter times Δ plus πΔ²), with n the loop's side-ring
 // sample count, which bounds the arc's chord count. It is zero where nothing
 // is restated.
-func OffRadiusVolume(cbp Payload, lms []LoopMesh) (float64, error) {
+func offRadiusVolume(cbp Payload, lms []LoopMesh, height float64) (float64, error) {
 	if _, restate := cbp.cornerClass(); !restate {
 		return 0, nil
 	}
 	// 3.1416 > π and 12.5664 > 4π.
 	const piUpper, fourPiUpper = 3.1416, 12.5664
-	height := cbp.DraftBandHeightUpper()
 	total := 0.0
 	for li := range lms {
 		lm := &lms[li]

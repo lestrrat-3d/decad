@@ -46,18 +46,10 @@ func OccupiedVolumeAdmission(budget *proofbound.WorkBudget, cbp Payload) (error,
 	return admission(budget, cbp, sharp, restate, restate)
 }
 
-// ConeOccupiedVolumeAdmission is OccupiedVolumeAdmission for a band whose
-// mesh proof charges no near-tangent corner and no restated arc: a route L
-// band of a brep body (brepbandmesh), whose volume terms are its own. It
-// admits line-line miters, exactly tangent joins, whole turns, and a chamfer's
-// reflex corner, whose apex fan those terms carry (ConnectorVolume).
-func ConeOccupiedVolumeAdmission(budget *proofbound.WorkBudget, cbp Payload) (error, error) {
-	return admission(budget, cbp, nil, false, connectorsAdmitted(cbp))
-}
-
-// ExactOccupiedVolumeAdmission is ConeOccupiedVolumeAdmission without the
-// reflex corner. The chamfers it admits are the ones breprecord.OfCapBlend
-// restates, and the ones a body with a side notch keeps exact.
+// ExactOccupiedVolumeAdmission admits line-line miters, exactly tangent joins
+// and whole turns alone. The chamfers it admits are the ones
+// breprecord.OfCapBlend restates, and the ones a body with a side notch keeps
+// exact.
 func ExactOccupiedVolumeAdmission(budget *proofbound.WorkBudget, cbp Payload) (error, error) {
 	return admission(budget, cbp, nil, false, false)
 }

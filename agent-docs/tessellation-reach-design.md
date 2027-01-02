@@ -646,9 +646,9 @@ proof adds the corner charge `capblend.NearTangentVolume` to `volSymDiff` below;
 holds; its shell offset meets a convex sliver at the same corner and closes a reflex sliver with a connector arc,
 and §9.1.1's "On a cap-loop chamfer band" shows the same charge covers both (`capblend.Payload.cornerClass`).
 Neither a fillet band's view (`capblend.Payload.Fillet`) nor a loft-source band charges it here, and a loop
-chamfered on both caps with two different setbacks takes the exact class. A route L chamfer band of a brep
-body (`brepbandmesh`) composes its own terms without the near-tangent or restatement charge, so its admission
-(`capblend.ConeOccupiedVolumeAdmission`) keeps the exact class and adds the reflex corner below. A route L fillet band takes no admission
+chamfered on both caps with two different setbacks takes the exact class. A whole-loop route L chamfer band of a brep
+body (`brepbandmesh`) is read as a cap blend of one loop and one cap, so the same admission reads it, and it adds the
+near-tangent and restatement charges per band (§7.1, "A band of a brep body"). A route L fillet band takes no admission
 here: `brepfilletmesh` meshes it and charges its own near-tangent joins (`agent-docs/modify-design.md` Part L
 §5.5).
 
@@ -656,8 +656,9 @@ A reflex corner (`cornerJoin.arc`) is admitted for a prism cap-loop chamfer band
 `reflex` parameter, which `capblend` passes as `restate`, so it is true exactly when `Payload.cornerClass` returns the
 chamfer class) and for a route L chamfer band of a brep body, whose volume terms add the connector term below per band
 (`capblend.ConnectorVolume`, `brepbandmesh.VolumeTerms`). A draft, fillet or loft-source band, and a loop chamfered on
-both caps with two setbacks, keep the refusal. So does `ExactOccupiedVolumeAdmission`, which asks for no mesh: it names the
-chamfers `breprecord.OfCapBlend` restates, and those a body with a side notch keeps exact. Every test is exact rational arithmetic over the record's
+both caps with two setbacks, keep the refusal. So does `ExactOccupiedVolumeAdmission`, which asks for no mesh and also
+refuses near-tangent joins and restated arcs: it names the chamfers `breprecord.OfCapBlend` restates, and those a body
+with a side notch keeps exact. Every test is exact rational arithmetic over the record's
 own floats; none is a tolerance, so the predicate classifies the denoted geometry and never admits on a
 residual. A band it does not prove is export-only, and a boolean over it is the staging `ErrUnsupported`
 routed through `meshbool.BooleanExpectedVolumeProof`, naming the loop and the corner.
@@ -860,6 +861,18 @@ Noff = H · Σ_loops [ 2·Δ_L·Perim_L + Σ_{restated arcs} (4π·(R_hi + T)·�
 Lemma 3 assumes `X′` stays a simple loop at the same clearance from the other loops as `X`, so the build's own
 loop gates read for both. Nothing here proves it: the window gate bounds `Δ` only below the chord, so a very short
 restated arc beside another loop is the case it leaves open.
+
+**A band of a brep body.** A route L chamfer band (`capblend.BandCharges`, summed by `brepbandmesh`'s `cornerCharges`)
+takes the three charges for its own loop alone. The vertex motion of the whole mesh adds the largest `Δ` of any band:
+moving a band's two rings from `B1` to `B1′` sweeps at most `Δ` times the band's area, and the motion term is at least
+additive in the distance. The near-tangent charge runs over the band's own height. `Noff` takes for `H` the band's
+height plus that of the tallest wall beside it, level displacements included. The record's other terms compare each wall
+with the arc it denotes, and this covers the wall up to its far end, where the step from the arc's denoted end to the
+next wall's start lies. Two bands that share a wall both charge it, which only widens the sum. At every level the two
+sections differ only within the strip the loop's own arcs sweep, so the faces that end the wall elsewhere, another
+band's or a pocket's among them, add nothing. A band that fills its corner (`σ = +1`) takes the same charges, since
+each reads `|τ|` and the signed distance on either side of the loop. A band on part of a loop keeps its own proof
+(`breprecord.AdmitSmoothChamfer`), and a fillet band charges its restatement in its patches.
 
 A loop with no off-radius arc adds nothing. A complete-loop fillet reads the same restatement, shift and
 level-set perimeter for its strip (`agent-docs/modify-design.md` Part L §5.6). The 20 mm plate of the apitest below (two R4.5 corners and an R22

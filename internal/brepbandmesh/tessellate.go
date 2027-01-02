@@ -470,6 +470,16 @@ func Tessellate(ctx context.Context, body *topo.Body, bp breprecord.Payload, cho
 			return nil, err
 		}
 		terms = append(terms, VolumeTerms(bands, areaUpper)...)
+		shift, corner, err := cornerCharges(proofbound.NewWorkBudget(ctx), bands, bp, btopo)
+		if err != nil {
+			return nil, err
+		}
+		if shift > 0 {
+			storeMax = proofbound.AbsSumUpper(storeMax, shift)
+		}
+		if corner > 0 {
+			terms = append(terms, corner)
+		}
 	}
 	swept := proofbound.SweptVolumeAllow(storeMax, proofbound.PerturbedAreaUpper(mesh.Vertices, mesh.Triangles, storeMax))
 	terms = append(terms, swept)
