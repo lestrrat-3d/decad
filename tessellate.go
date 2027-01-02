@@ -301,16 +301,26 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 	return out, nil
 }
 
-// finerMesh meshes b at tenths of tol in turn, coarsest first, past a clearance refusal. A mesh at a finer chord is
-// within the requested one. Where none of them answers it returns refused, the refusal of tol itself.
+// finerMesh meshes b past a clearance refusal of tol, at a tenth of tol clamped to the diagonal of b's box and then at
+// tenths of that, coarsest first: a chord larger than the body chords it no more coarsely, and the gate shrinks with the
+// chord. A mesh at a finer chord is within the requested one. Where a refusal holds at every chord it returns refused,
+// the refusal of tol itself. It is in root because it reads b's box.
 func finerMesh(ctx context.Context, b *Body, tol units.Value, verify Verification, refused error) (*Mesh, error) {
-	chord, err := tol.In(units.Millimeter)
+	box, err := b.heldBounds()
 	if err != nil {
 		return nil, refused
 	}
-	for range 12 {
-		chord /= 10
-		mesh, err := ownMesh(ctx, b, units.Millimeters(chord), verify)
+	asked, err := tol.In(units.Millimeter)
+	if err != nil {
+		return nil, refused
+	}
+	err = refused
+	for chord := min(asked/10, box.Max.Sub(box.Min).Len()); chord > 0; chord /= 10 {
+		if e, ok := errors.AsType[*tessellation.ExpectedError](err); ok && e.AnyChord {
+			break
+		}
+		var mesh *Mesh
+		mesh, err = ownMesh(ctx, b, units.Millimeters(chord), verify)
 		if !tessellation.IsClearanceRefusal(err) {
 			return mesh, err
 		}

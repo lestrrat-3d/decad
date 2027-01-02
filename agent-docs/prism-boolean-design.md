@@ -330,8 +330,8 @@ or the route misses. A route that cannot carry the charge states no turned map.
 
 Such a result meshes from its record at the requested chord, coarser than the mesh Boolean's own mesh of the pair,
 within the same request. The record's mesher refuses a chord so coarse that two walls could meet; where the body keeps
-the mesh Boolean's result, `Tessellate` takes the first tenth of the request that the mesher answers, whose bound is
-within the request too.
+the mesh Boolean's result, `Tessellate` clamps a tenth of the request to the diagonal of the body's box and takes
+the first of that chord and its tenths that the mesher answers, whose bound is within the request too.
 
 An arc drawn on a plane that faces the other way has no image where its two ends
 are not exactly as far from its centre: the image swaps the ends, and an arc's
