@@ -270,6 +270,12 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 		}
 	}
 	mesh, err := ownMesh(ctx, b, tol, verify)
+	// A record's own mesher refuses a chord so coarse that two of its walls could meet. Where the body keeps the mesh its
+	// Boolean gave, which answers any chord, a finer chord of the record answers that request too
+	// (agent-docs/prism-boolean-design.md §3.1).
+	if tessellation.IsClearanceRefusal(err) && b.spare != nil {
+		mesh, err = finerMesh(ctx, b, tol, verify, err)
+	}
 	refusal, ok := errors.AsType[*MeshBoundError](err)
 	if !ok {
 		if err != nil {
@@ -293,6 +299,23 @@ func (b *Body) Tessellate(ctx context.Context, tol units.Value, opts ...Tessella
 	out := bornMesh(&Mesh{n: held.n})
 	out.n.Bound = bound
 	return out, nil
+}
+
+// finerMesh meshes b at tenths of tol in turn, coarsest first, past a clearance refusal. A mesh at a finer chord is
+// within the requested one. Where none of them answers it returns refused, the refusal of tol itself.
+func finerMesh(ctx context.Context, b *Body, tol units.Value, verify Verification, refused error) (*Mesh, error) {
+	chord, err := tol.In(units.Millimeter)
+	if err != nil {
+		return nil, refused
+	}
+	for range 12 {
+		chord /= 10
+		mesh, err := ownMesh(ctx, b, units.Millimeters(chord), verify)
+		if !tessellation.IsClearanceRefusal(err) {
+			return mesh, err
+		}
+	}
+	return nil, refused
 }
 
 // loftSurfaceBound states the surface bound of a Boolean on a loft where it is under the bound of mesh, b's own

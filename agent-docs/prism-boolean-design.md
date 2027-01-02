@@ -328,6 +328,11 @@ no displacement also takes a carrier record with `r·D` on each circle and zero 
 and `Chamfer` read; each circle must clear every other loop by more than `2·r·D`, decided exactly between two circles,
 or the route misses. A route that cannot carry the charge states no turned map.
 
+Such a result meshes from its record at the requested chord, coarser than the mesh Boolean's own mesh of the pair,
+within the same request. The record's mesher refuses a chord so coarse that two walls could meet; where the body keeps
+the mesh Boolean's result, `Tessellate` takes the first tenth of the request that the mesher answers, whose bound is
+within the request too.
+
 An arc drawn on a plane that faces the other way has no image where its two ends
 are not exactly as far from its centre: the image swaps the ends, and an arc's
 radius is its start's distance from the centre, so the swap would state another
