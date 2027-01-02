@@ -348,7 +348,8 @@ Internal packages:
 - `compositemesh/`: Plans shared composite Sweep stations
 - `compositesweep/`: Composite Sweep limits
 - `coneaxis/`: Exact axis vector of a Revolve about a coordinate-plane line
-- `crossmesh/`: The mesh of a bored round shaft straight from its exact faces
+- `conedprism/`: Cones across the flat sides of a prism
+- `crossmesh/`: Meshes straight from exact faces
 - `cutshape/`: Rules for a body with two shapes
 - `equalbars/`: The meshes of the union or common part of two crossing round bars of one radius
 - `flatshaft/`: Flats

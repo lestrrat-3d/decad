@@ -3,7 +3,9 @@ package decad
 import (
 	"context"
 	"fmt"
+	"slices"
 
+	"github.com/lestrrat-3d/decad/internal/conedprism"
 	"github.com/lestrrat-3d/decad/internal/cutshape"
 	"github.com/lestrrat-3d/decad/internal/selectorquery"
 	"github.com/lestrrat-3d/decad/internal/topo"
@@ -14,12 +16,26 @@ import (
 // selector reads the public handles.
 
 // pocketMesh is the kept mesh Boolean of b, where cutshape.MeshSelected(b), and nil otherwise or where that
-// Boolean is refused. It needs b's private recipe. A caller of a selector has no context, so the build runs with the
-// values of the call that made b.
+// Boolean is refused. It needs b's private recipe.
 func pocketMesh(b *Body) *Body {
 	if b == nil || b.cutOf != nil || b.spare == nil || !cutshape.MeshSelected(ownNode(b)) {
 		return nil
 	}
+	return selectorMesh(b)
+}
+
+// conedEdgeMesh is the kept mesh Boolean of b for q where b is flat sides that cones cut and q reads circles or lengths, and nil
+// otherwise or where that Boolean is refused (agent-docs/coned-prism-design.md §7). It needs b's private recipe.
+func conedEdgeMesh(q *EdgeQuery, b *Body) *Body {
+	if b == nil || b.cutOf != nil || b.spare == nil || !q.readsCurves() || !conedprism.Holds(ownNode(b)) {
+		return nil
+	}
+	return selectorMesh(b)
+}
+
+// selectorMesh builds the kept mesh Boolean of b. A caller of a selector has no context, so the build runs with the values
+// of the call that made b.
+func selectorMesh(b *Body) *Body {
 	mesh, err := b.shapeOf(context.WithoutCancel(b.spare.values), b.spare)
 	if err != nil || mesh == b {
 		return nil
@@ -28,10 +44,14 @@ func pocketMesh(b *Body) *Body {
 }
 
 // pocketEdges answers q on the record of a blind pocket with the edges that stand for what it picks on the mesh Boolean,
-// whose rims and ends a query can name (agent-docs/coplanar-contact-design.md §29.15). It reports false where the mesh
-// gives no answer, and the query then reads b's own topology.
+// whose rims and ends a query can name (agent-docs/coplanar-contact-design.md §29.15). A query of circles or lengths on
+// flat sides that cones cut is answered the same way (agent-docs/coned-prism-design.md §7). It reports false where the
+// mesh gives no answer, and the query then reads b's own topology.
 func pocketEdges(q *EdgeQuery, b *Body) ([]*Edge, bool) {
 	mesh := pocketMesh(b)
+	if mesh == nil {
+		mesh = conedEdgeMesh(q, b)
+	}
 	if mesh == nil {
 		return nil, false
 	}
@@ -52,6 +72,15 @@ func pocketEdges(q *EdgeQuery, b *Body) ([]*Edge, bool) {
 		out[i] = at[n]
 	}
 	return out, true
+}
+
+// readsCurves reports whether an answer of q depends on what an edge's curve is known to be.
+func (q *EdgeQuery) readsCurves() bool {
+	return slices.ContainsFunc(q.branches, func(preds []EdgePredicate) bool {
+		return slices.ContainsFunc(preds, func(p EdgePredicate) bool {
+			return p.kind == selectorquery.CircularKind || p.kind == selectorquery.LongerThanKind
+		})
+	})
 }
 
 // pocketFaces is pocketEdges for faces.
@@ -128,10 +157,13 @@ func selectEdgesOnShape(sel EdgeSelector, b *Body, blend bool) ([]*Edge, error) 
 
 // askPocketBlend puts a blend of a blind pocket record on its kept mesh Boolean first, which decides every chamfer and
 // fillet of it; the record is tried only where that refuses (agent-docs/coplanar-contact-design.md §29.15). A corner
-// union's record is read the same way (prism-boolean-design Part G §3 "Corner union").
+// union's record is read the same way (prism-boolean-design Part G §3 "Corner union"), and so are flat sides that cones
+// cut, whose own mesh splits the rims of a blend (agent-docs/coned-prism-design.md §7).
 func askPocketBlend(ctx context.Context, b *Body) error {
-	if b == nil || b.spare == nil || !b.spare.blendFirst && !cutshape.Pocket(ownNode(b)) || onMeshes(ctx) ||
-		!topo.MayAskMeshRecipe(ctx) {
+	if b == nil || b.spare == nil || onMeshes(ctx) || !topo.MayAskMeshRecipe(ctx) {
+		return nil
+	}
+	if node := ownNode(b); !b.spare.blendFirst && !cutshape.Pocket(node) && !conedprism.Holds(node) {
 		return nil
 	}
 	return errAsksMeshes

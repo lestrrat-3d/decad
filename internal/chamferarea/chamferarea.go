@@ -15,6 +15,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
 	"github.com/lestrrat-3d/decad/internal/proof"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
+	"github.com/lestrrat-3d/decad/internal/revolveplan"
 	"github.com/lestrrat-3d/decad/internal/topo"
 	"github.com/lestrrat-3d/units"
 )
@@ -53,17 +54,40 @@ func Apply(ctx context.Context, a, b, body *topo.Body) error {
 	return ctx.Err()
 }
 
-// tighten gives body area where it is tighter than body's own. It is false, and leaves body as it was, where area has no
-// finite reading or does not meet body's own: a closed form may only tighten.
-func tighten(body *topo.Body, area proofbound.RatInterval) bool {
+// Next is the record of a straight extrusion less tool and all that was cut from it before: was states the earlier cuts, and is
+// nil where there are none and prism is the extrusion itself. ok is false where the pair is outside the input class.
+func Next(was *facetedrecord.ChamferAreaRecord, prism *topo.Body, tool revolveplan.Payload) (*facetedrecord.ChamferAreaRecord, bool) {
+	c, ok := coneIn(tool)
+	if !ok {
+		return nil, false
+	}
+	if was == nil {
+		if was, ok = targetOf(prism); !ok {
+			return nil, false
+		}
+	}
+	return cut(was, c)
+}
+
+// Stated is the area of rec as a value and its bound. ok is false where it has no finite reading.
+func Stated(rec *facetedrecord.ChamferAreaRecord) (measurement.Measurement, bool) {
+	return stated(rec.Area)
+}
+
+// stated is area as a value and its bound. ok is false where it has no finite reading or is not proven positive.
+func stated(area proofbound.RatInterval) (measurement.Measurement, bool) {
 	mid := new(big.Rat).Add(area.Lo, area.Hi)
 	value, _ := mid.Quo(mid, big.NewRat(2, 1)).Float64()
 	bound := proofbound.IntervalFloatError(area, value)
-	if proofbound.IsNonFinite(value) || proofbound.IsNonFinite(bound) || !(value-bound > 0) {
-		return false
-	}
-	return heldmass.TighterArea(body, measurement.Measurement{Value: units.SquareMillimeters(value),
-		Exactness: measurement.ExactnessOf(bound), Bound: units.SquareMillimeters(bound)}) == nil
+	return measurement.Measurement{Value: units.SquareMillimeters(value), Exactness: measurement.ExactnessOf(bound),
+		Bound: units.SquareMillimeters(bound)}, !proofbound.IsNonFinite(value) && !proofbound.IsNonFinite(bound) && value-bound > 0
+}
+
+// tighten gives body area where it is tighter than body's own. It is false, and leaves body as it was, where area has no
+// finite reading or does not meet body's own: a closed form may only tighten.
+func tighten(body *topo.Body, area proofbound.RatInterval) bool {
+	reading, ok := stated(area)
+	return ok && heldmass.TighterArea(body, reading) == nil
 }
 
 // targetOf is the record of a: a new one for an uncut prism, or the one an

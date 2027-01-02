@@ -711,8 +711,21 @@ func (b *flatMesher) strip(ctx context.Context, w *flatWall, j int, chords [][2]
 	return facets, nil
 }
 
-// region triangulates the region on the left of chords, whose corners place puts on a plane seen from the side out points to.
+// region is regionOf on b's corners, and notes those that its facets use.
 func (b *flatMesher) region(ctx context.Context, chords [][2]int, place func(int) triangulation.Point2, out r3.Vec,
+	swap bool, level float64) ([][3]int, error) {
+	facets, err := regionOf(ctx, b.at, chords, place, out, swap, level)
+	for _, f := range facets {
+		for _, v := range f {
+			b.remade[v] = true
+		}
+	}
+	return facets, err
+}
+
+// regionOf triangulates the region on the left of chords between the corners held, which place puts on a plane seen from the side
+// out points to.
+func regionOf(ctx context.Context, held []r3.Vec, chords [][2]int, place func(int) triangulation.Point2, out r3.Vec,
 	swap bool, level float64) ([][3]int, error) {
 	next := map[int]int{}
 	for _, c := range chords {
@@ -768,15 +781,10 @@ func (b *flatMesher) region(ctx context.Context, chords [][2]int, place func(int
 		}
 		for _, t := range tris {
 			f := [3]int{corners[t[0]], corners[t[1]], corners[t[2]]}
-			if !(b.at[f[1]].Sub(b.at[f[0]]).Cross(b.at[f[2]].Sub(b.at[f[0]])).Dot(out) > 0) {
+			if !(held[f[1]].Sub(held[f[0]]).Cross(held[f[2]].Sub(held[f[0]])).Dot(out) > 0) {
 				return nil, declined("a facet comes out turned over")
 			}
 			facets = append(facets, f)
-		}
-	}
-	for _, f := range facets {
-		for _, v := range f {
-			b.remade[v] = true
 		}
 	}
 	return facets, nil

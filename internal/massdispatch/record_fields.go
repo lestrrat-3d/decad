@@ -9,6 +9,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/capblend"
 	"github.com/lestrrat-3d/decad/internal/cavityrecord"
+	"github.com/lestrrat-3d/decad/internal/conedprism"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/flatshaft"
 	"github.com/lestrrat-3d/decad/internal/prismrecord"
@@ -32,6 +33,8 @@ var recordFields = map[reflect.Type]string{
 	reflect.TypeFor[boredshaft.Drilled]():   "Payload",
 	reflect.TypeFor[flatshaft.Payload]():    "Shaft Tools shaft proven",
 	reflect.TypeFor[flatshaft.Tool]():       "Prism planes",
+	reflect.TypeFor[conedprism.Payload]():   "Prism Tools prism proven exact",
+	reflect.TypeFor[conedprism.Tool]():      "Turned faces cone",
 	reflect.TypeFor[cavityrecord.Payload](): "Outer Void Xform Clearance now",
 	reflect.TypeFor[revolvebore.Payload]():  "Candidate Boss MeshChord placement",
 	reflect.TypeFor[revolvebore.Boss]():     "Tool Original High Reversed Origins",
