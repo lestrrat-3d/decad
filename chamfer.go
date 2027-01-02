@@ -489,7 +489,7 @@ func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector,
 		// convex edge, or plus the wedge of each concave one, is their chamfer (agent-docs/orthogonal-design.md B17, B18).
 		if errors.Is(err, ErrUnsupported) && asym == nil && !o.tangentChain {
 			if !recipe {
-				if out, handled, werr := chamferByWedges(ctx, doc, b, edges, dmm); werr != nil {
+				if out, handled, werr := chamferByWedges(ctx, doc, b, edges, dmm, wedgeBlock); werr != nil {
 					return blended{}, werr
 				} else if handled {
 					return blended{committed: out}, nil
@@ -589,6 +589,17 @@ func chamferShape(ctx context.Context, doc *Document, b *Body, sel EdgeSelector,
 			bevelled, ok, bevelErr := brepmodify.BoxEdgeChamfer(ctx, env, bodyNode(b), call)
 			if ok || bevelErr != nil {
 				return blended{Result: bevelled, edges: edges, refs: refs}, bevelErr
+			}
+		}
+		// The wedge route again, asking only that the bevels be clear, so a hole or cavity may reach behind a face within d
+		// or into a corner triangle. It comes last, so that a chamfer another route builds keeps its result.
+		if errors.Is(err, ErrUnsupported) && asym == nil && !o.tangentChain && !recipe && dDelta == 0 {
+			out, handled, werr := chamferByWedges(ctx, doc, b, edges, dmm, wedgeBevel)
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return blended{}, ctxErr
+			}
+			if handled && werr == nil {
+				return blended{committed: out}, nil
 			}
 		}
 		return blended{}, err
