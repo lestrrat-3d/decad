@@ -334,6 +334,9 @@ func build(ctx context.Context, b *topo.Body, pp prismrecord.Payload,
 			obs.lift(ctx, j, p, sampleBound[j], lo, hi, vertexStore[2*j], vertexStore[2*j+1])
 		}
 	}
+	if err := refuseMergedPoints(pp, mesh.Vertices, pts2, topology.LoopIdx, vertexBudget); err != nil {
+		return nil, err
+	}
 	storeMax, err := tessellation.StoreMax(vertexStore)
 	if err != nil {
 		return nil, err
@@ -575,5 +578,43 @@ func flipCollapsedCaps(ctx context.Context, mesh *topo.Mesh, points []sectionrec
 		}
 	}
 	tessellation.UndoCostlySwaps(mesh.Vertices, mesh.Triangles, mesh.Source, store, undo)
+	return nil
+}
+
+// coarseRound is the placement rounding, in mm, below which refuseMergedPoints
+// does not look: only a body placed some 10^12 mm out rounds this coarsely, and
+// features as short as a finer rounding are left to the mesh.
+const coarseRound = 0x1p-10
+
+// refuseMergedPoints refuses a mesh whose placement rounds coarsely enough to
+// merge two neighbouring points of its wall, which leaves facets without area
+// (agent-docs/tessellation-design.md §5). verts holds the low and high vertex of
+// each point of pts. It walks the points, never the facets.
+func refuseMergedPoints(pp prismrecord.Payload, verts []r3.Vec, pts []sectionrecord.Point2, loops [][]int,
+	budget *proofbound.WorkBudget) error {
+	worst := 0.0
+	for j, p := range pts {
+		worst = math.Max(worst, pp.PointRound(p.U, p.V, pp.Z0, verts[2*j]))
+		worst = math.Max(worst, pp.PointRound(p.U, p.V, pp.Z1, verts[2*j+1]))
+	}
+	if worst < coarseRound {
+		return nil
+	}
+	// Two points each move by at most worst, and the factor of two more keeps
+	// the facet between them clear of its neighbours.
+	shortest := math.Abs(pp.Z1 - pp.Z0)
+	for _, loop := range loops {
+		for i, j := range loop {
+			if err := budget.Step(); err != nil {
+				return err
+			}
+			k := loop[(i+1)%len(loop)]
+			shortest = math.Min(shortest, math.Hypot(pts[k].U-pts[j].U, pts[k].V-pts[j].V))
+		}
+	}
+	if !(shortest > 4*worst) {
+		return fmt.Errorf(`%w: the body is placed so far out that its %g mm mesh rounding can merge points %g mm apart`,
+			decaderr.ErrUnsupported, worst, shortest)
+	}
 	return nil
 }
