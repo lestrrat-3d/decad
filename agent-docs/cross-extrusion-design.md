@@ -24,6 +24,8 @@ Every gate refuses silently, and a refused pair goes on to the mesh Boolean.
 - After clipping (§3), every `w` between the ends of the body meets each outline in exactly one interval.
 - Two distinct coordinates are equal, or at least `apart` times the operands' reach from each other. So two outlines that
   nearly touch, or nearly share a level, are refused.
+- The two walls of an outline are proven more than that far apart between its levels as well. They may meet only at an end
+  of the body. Two bites that touch from both sides are refused: the body would touch itself along a line there.
 - Two round walls that bulge away from each other and run level at one `w` are refused: the body would touch itself there.
 
 The route is the last one before the mesh in `booleandispatch.BodyScaled`. It runs only for a caller that puts the mesh
@@ -44,24 +46,27 @@ against each other and against each cap's place on the circle, and `sketch` give
 One clip is a single square root, so the exact answer is also much faster than a scene.
 
 A recorded arc end that lies within `snap` times the reach of a quarter of its circle is read as that quarter. The distance
-it moved, the radius bound and the rounding of a centre add up to `Delta`, which bounds how far a held outline is from the
-operand's own. Every reading charges it (§5).
+it moved, the radius bound and the rounding of a centre are the displacement of that arc. `Delta` adds them up with the error
+of every level, and bounds how far a held point is from the operand's own. `Moved` adds up only the displacements of the
+walls that are left after the clipping.
 
 ## 4. Faces and edges
 
 A face is a maximal set of cells that touch and lie on one source surface: a wall of either extrusion, a cap, or a level
 side. It keeps every origin of the operand faces it lies on, as the mesh result does.
 
-An edge is a chain of cell borders between the same two faces. A chain that closes keeps one vertex. The curve is:
+An edge is a chain of cell borders between the same two faces. It ends where two round walls both run level, since the line
+that goes on from there leaves in another direction. A chain that closes keeps one vertex. The curve is:
 
 | Walls | Curve |
 |---|---|
 | flat and flat | `Line3` |
 | round and flat | `Arc3` or `Circle3`, with its bound |
-| round and round, one radius and one centre height | `Ellipse3`, a quarter of a plane section |
+| round and round, one radius and one centre height | `Ellipse3`, a part of one plane section |
 | round and round otherwise | `NURBSCurve`, whose zero value names a space curve with no closed form here |
 
-A line where a flat side runs on into a round is tangent. It is neither convex nor concave, as in a prism.
+A line where one side runs on smoothly into another is tangent. It is neither convex nor concave, as in a prism. A wall
+that is level at the line and folds back over the material leaves a knife edge, which is convex.
 
 ## 5. Readings
 
@@ -70,9 +75,9 @@ wall places. In each slab `w` is replaced by a polynomial in `t` that runs level
 integrand smooth. Taylor expansions over intervals (`intervaljet.Series`) enclose each cell's share: the terms below an
 even order at the middle, and that order's coefficient over the whole cell. A cell is halved until its remainder is small.
 
-`Delta` is charged as a volume of the strip along each outline times the other extent. Wall areas and edge lengths
-charge `Delta + √(8·R·Delta)`, since near a level point a displaced circle moves its wall by a root. The placement is
-charged as a prism's is.
+The integrals enclose the levels with their errors, so only `Moved` is charged on top: in the volume as the strip along
+each outline times the other extent. Wall areas and edge lengths charge `Moved + √(8·R·Moved)`, since near a level point
+a displaced circle moves its wall by a root. The placement is charged as a prism's is.
 
 The box takes the walls' extremes, which are at levels for an axis of the record and on round walls otherwise.
 `MassProperties` integrates the second moments in the same way, when it is first asked.

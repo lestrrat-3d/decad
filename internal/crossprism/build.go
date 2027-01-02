@@ -166,7 +166,7 @@ func (b *builder) makeFaces() ([]*topo.Face, error) {
 			f.Origins = append(f.Origins, b.Names[n]...)
 		}
 		f.Area, f.AreaBound = stateOf(area[root])
-		if b.Delta > 0 {
+		if b.Moved > 0 {
 			f.AreaBound = proofbound.AbsSumUpper(f.AreaBound, proofbound.ProductUpper(proofbound.ProductUpper(4, b.swell), rim))
 		}
 		if err := b.surface(f, c); err != nil {
@@ -245,7 +245,7 @@ func (b *builder) makeEdges() error {
 			}
 		}
 		edge.Length, edge.LengthBound = stateOf(length)
-		if b.Delta > 0 {
+		if b.Moved > 0 {
 			edge.LengthBound = proofbound.AbsSumUpper(edge.LengthBound, proofbound.ProductUpper(8*float64(len(s.lines)), b.swell))
 		}
 		turned := false
@@ -397,9 +397,10 @@ func (b *builder) convexity(edge *topo.Edge, e line) error {
 		if w.Pole != 0 && top == (w.Pole > 0) {
 			x = float64(w.Pole)
 		}
-		return -w.Sign * x, math.Sqrt(1 - x*x)
+		// A level wall still rises by a hair, which tells a wall that folds back from one that runs on.
+		return -w.Sign * x, max(math.Sqrt(1-x*x), 0x1p-40)
 	}
-	side := low
+	side, above := low, false
 	var headings [][2]float64
 	for k, r := range []struct {
 		row  [sides]int
@@ -410,6 +411,7 @@ func (b *builder) convexity(edge *topo.Edge, e line) error {
 			if r.row[low] >= 0 && r.row[s] == e.at && e.gap >= r.row[other] && e.gap < r.row[other+1] {
 				x, y := heading(r.slab, s, k == 0)
 				headings, side = append(headings, [2]float64{x, y}), s
+				above = k == 1
 			}
 		}
 	}
@@ -421,14 +423,19 @@ func (b *builder) convexity(edge *topo.Edge, e line) error {
 		}
 		edge.Convex, edge.Tangent = survey2d.TurnsLeft(from[0], from[1], to[0], to[1])
 	case len(headings) == 1 && (count == 1 || count == 3):
-		edge.Convex, edge.Tangent = survey2d.TurnsLeft(1, 0, headings[0][0], headings[0][1])
-		edge.Convex = count == 1 && !edge.Tangent
-		if !edge.Tangent {
-			_, edge.Tangent = survey2d.TurnsLeft(-1, 0, headings[0][0], headings[0][1])
-			edge.Convex = edge.Convex && !edge.Tangent
+		// The level side runs off from the line toward the slab's material, or away from it where that is a hollow.
+		x, y, run := headings[0][0], headings[0][1], 1.0
+		if !above {
+			x, y = -x, -y
 		}
-	case len(headings) == 2 && count == 0: // two walls that end in a ridge
-		edge.Convex = true
+		if (side == low) != (count == 1) {
+			run = -1
+		}
+		_, edge.Tangent = survey2d.TurnsLeft(-run, 0, x, y)
+		edge.Convex = count == 1 && !edge.Tangent
+	case len(headings) == 2 && count == 0: // a low and a high wall that end in a ridge, or run on into each other
+		_, edge.Tangent = survey2d.TurnsLeft(-headings[0][0], -headings[0][1], headings[1][0], headings[1][1])
+		edge.Convex = !edge.Tangent
 	default:
 		return fmt.Errorf(`%w: the common part touches itself along a line`, decaderr.ErrUnsupported)
 	}
@@ -451,7 +458,7 @@ func (p Payload) outlineCharge() float64 {
 		// Each wall runs one way in both coordinates.
 		perimeter := proofbound.ProductUpper(2*float64(len(p.Levels)), proofbound.AbsSumUpper(width, height))
 		total = proofbound.AbsSumUpper(total,
-			proofbound.ProductUpper(proofbound.SectionDisplacementArea(p.Delta, 4*len(p.Levels), perimeter), proofbound.AbsSumUpper(depth, p.Delta)))
+			proofbound.ProductUpper(proofbound.SectionDisplacementArea(p.Moved, 4*len(p.Levels), perimeter), proofbound.AbsSumUpper(depth, p.Moved)))
 	}
 	return total
 }

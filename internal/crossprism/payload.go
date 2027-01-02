@@ -73,8 +73,9 @@ type Payload struct {
 	Slabs  [][sides]Wall
 	// Names are the origins of the operand faces.
 	Names [][]provenance.Ref
-	// Delta bounds how far the held outlines are from the operands' own.
-	Delta float64
+	// Delta bounds how far any held point of the outlines is from the operands' own. Moved is its part that no level's W
+	// holds: how far the walls left after the clipping are displaced. The integrals enclose the levels themselves.
+	Delta, Moved float64
 }
 
 // Transform is the accumulated rigid placement.

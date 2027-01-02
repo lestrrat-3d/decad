@@ -57,6 +57,7 @@ type curve struct {
 	sign, up float64 // the sides of the center, in v and in w, the quarter lies on
 	carrier  int
 	faces    []int
+	moved    float64 // how far the held curve is from the recorded one
 }
 
 // side is a curve over one slab. ends holds what it is known to reach at the slab's two ends, where that is exact.
@@ -84,7 +85,6 @@ type gates struct {
 	seat    seat
 	pad     float64
 	delta   float64
-	moved   float64 // what of delta displaces the outlines themselves, and not a cut of them
 	carrier int
 }
 
@@ -111,17 +111,83 @@ func (g *gates) at(s side, end int, level mark) mark {
 	if s.ends[end] != nil {
 		return *s.ends[end]
 	}
-	return g.crossing(s.at, s.mid, s.radius, s.sign, level)
+	return s.crossing(s.sign, level)
 }
 
-// crossing encloses at + sign·√(radius² − (x − mid)²), with room for the outline's own displacement.
-func (g *gates) crossing(at, mid *big.Rat, radius, sign float64, x mark) mark {
-	away := x.iv().Sub(markOf(mid).iv())
-	room := pt(radius).Sub(away).Mul(pt(radius).Add(away))
-	slack := intervaljet.Up(4 * radius * g.moved)
+// half encloses √(radius² − (x − mid)²), with room for the curve's own displacement.
+func (c *curve) half(x, mid iv) iv {
+	away := x.Sub(mid)
+	room := pt(c.radius).Sub(away).Mul(pt(c.radius).Add(away))
+	slack := intervaljet.Up(4 * c.radius * c.moved)
 	root, _ := iv{Lo: max(0, room.Lo-slack), Hi: max(0, room.Hi+slack)}.Sqrt()
-	return markIn(markOf(at).iv().Add(root.Mul(pt(sign))))
+	return root
 }
+
+// crossing encloses where the circle stands at x, on the side that sign names.
+func (c *curve) crossing(sign float64, x mark) mark {
+	return markIn(markOf(c.at).iv().Add(c.half(x.iv(), markOf(c.mid).iv()).Mul(pt(sign))))
+}
+
+// apart proves that the two walls of a slab meet nowhere but at its ends, which the caller compares. Between two walls
+// that are flat or bulge, the gap is least at an end. Else the slab is halved until each part keeps the walls apart, or
+// has the gap grow one way from an end where it is proven.
+func (g *gates) apart(s [2]side, low, high mark) bool {
+	if (s[0].flat || s[0].sign < 0) && (s[1].flat || s[1].sign > 0) {
+		return true
+	}
+	var at, mid [2]iv
+	for k := range s {
+		at[k] = markOf(s[k].at).iv()
+		if !s[k].flat {
+			mid[k] = markOf(s[k].mid).iv()
+		}
+	}
+	// gap encloses the gap over x and its rate, where that is bounded.
+	gap := func(x iv) (size, rate iv, steady bool) {
+		var place, slope [2]iv
+		steady = true
+		for k := range s {
+			place[k] = at[k]
+			if s[k].flat {
+				continue
+			}
+			half := s[k].half(x, mid[k])
+			place[k] = at[k].Add(half.Mul(pt(s[k].sign)))
+			var ok bool
+			slope[k], ok = x.Sub(mid[k]).Mul(pt(-s[k].sign)).Div(half)
+			steady = steady && ok
+		}
+		return place[1].Sub(place[0]), slope[1].Sub(slope[0]), steady
+	}
+	clear := func(x iv) bool {
+		size, _, _ := gap(x)
+		return size.Lo > g.pad
+	}
+	whole := iv{Lo: low.iv().Lo, Hi: high.iv().Hi}
+	open := []iv{whole}
+	for cells := 0; len(open) != 0; cells++ {
+		if cells > mostParts {
+			return false
+		}
+		x := open[len(open)-1]
+		open = open[:len(open)-1]
+		size, rate, steady := gap(x)
+		switch {
+		case size.Lo > g.pad:
+			continue
+		case steady && rate.Lo > 0 && (x.Lo == whole.Lo || clear(pt(x.Lo))):
+			continue
+		case steady && rate.Hi < 0 && (x.Hi == whole.Hi || clear(pt(x.Hi))):
+			continue
+		}
+		middle := x.Lo + (x.Hi-x.Lo)/2
+		open = append(open, iv{Lo: x.Lo, Hi: middle}, iv{Lo: middle, Hi: x.Hi})
+	}
+	return true
+}
+
+// mostParts is how many parts of a slab apart reads before it gives the pair up.
+const mostParts = 1 << 9
 
 // frame2 maps an operand's section into (across, w), where across is v for the first extrusion and u for the second. A
 // mirrored map walks the loop backwards, which keeps the material on the left.
@@ -187,7 +253,6 @@ func (g *gates) outlines(a, b operand) (*outline, *outline, bool) {
 	if !okP || !okQ || !(g.delta <= reach*snap*8) {
 		return nil, nil, false
 	}
-	g.moved = g.delta
 	return p, q, g.clip(p, capsB) && g.clip(q, capsA)
 }
 
@@ -324,7 +389,7 @@ func (g *gates) arc(pieces *[]piece, w survey2d.SegmentWalk, f frame2, face int,
 		return at
 	}
 	center := [2]iv{markOf(ca).iv(), markOf(cw).iv()}
-	g.delta = intervaljet.Up(g.delta + w.RadiusBound + center[0].Width() + center[1].Width())
+	moved := intervaljet.Up(w.RadiusBound + center[0].Width() + center[1].Width())
 	// station reads a point as 2k at quarter k, and as 2k+1 between quarters k and k+1.
 	station := func(a, r *big.Rat) (int, bool) {
 		da, dw := markOf(a).iv().Sub(center[0]), markOf(r).iv().Sub(center[1])
@@ -333,12 +398,12 @@ func (g *gates) arc(pieces *[]piece, w survey2d.SegmentWalk, f frame2, face int,
 		if !(off <= reach*snap) {
 			return 0, false
 		}
-		g.delta = intervaljet.Up(g.delta + off)
+		moved = intervaljet.Up(moved + off)
 		for k := range 4 {
 			q := quarter(k)
 			x, y := markOf(a).iv().Sub(markOf(q[0]).iv()).Abs(), markOf(r).iv().Sub(markOf(q[1]).iv()).Abs()
 			if x+y <= reach*snap {
-				g.delta = intervaljet.Up(g.delta + 2*(x+y))
+				moved = intervaljet.Up(moved + 2*(x+y))
 				return 2 * k, true
 			}
 			if x+y <= 4*g.pad {
@@ -381,6 +446,7 @@ func (g *gates) arc(pieces *[]piece, w survey2d.SegmentWalk, f frame2, face int,
 	} else {
 		from, to = quarter(0), quarter(0)
 	}
+	g.delta = intervaljet.Up(g.delta + moved)
 	for at := first; ; {
 		next := (at/2 + 1) * 2
 		k := (at / 2) % 4 // the quarter of the circle from k to k+1
@@ -391,7 +457,7 @@ func (g *gates) arc(pieces *[]piece, w survey2d.SegmentWalk, f frame2, face int,
 		if next < last {
 			b = quarter(next / 2 % 4)
 		}
-		c := &curve{at: ca, mid: cw, radius: w.Radius, sign: 1, up: 1, carrier: g.carrier, faces: []int{face}}
+		c := &curve{at: ca, mid: cw, radius: w.Radius, sign: 1, up: 1, carrier: g.carrier, faces: []int{face}, moved: moved}
 		if k == 1 || k == 2 {
 			c.sign = -1
 		}

@@ -161,7 +161,7 @@ func (p Payload) layout() (*layout, error) {
 		}
 	}
 	l.join(p)
-	l.chain()
+	l.chain(p)
 	return l, nil
 }
 
@@ -197,8 +197,9 @@ func (l *layout) join(p Payload) {
 	}
 }
 
-// chain strings the lines that still part two faces into edges.
-func (l *layout) chain() {
+// chain strings the lines that still part two faces into edges. An edge ends where two round walls both run level: the
+// line that goes on from there, between the same two faces, leaves in another direction.
+func (l *layout) chain(p Payload) {
 	type pair [2]int
 	pairs := make([]pair, len(l.lines))
 	touch := make([][]int, len(l.corners))
@@ -211,10 +212,20 @@ func (l *layout) chain() {
 		open[i], pairs[i] = true, pair{min(a, b), max(a, b)}
 		touch[e.from], touch[e.to] = append(touch[e.from], i), append(touch[e.to], i)
 	}
+	level := func(i, at int) bool {
+		e, pole := l.lines[i], -1
+		if !e.corner {
+			return false
+		}
+		if l.corners[at].level > e.slab {
+			pole = 1
+		}
+		return p.Slabs[e.slab][e.p].Pole == pole && p.Slabs[e.slab][e.q].Pole == pole
+	}
 	// next is the line that goes on from i at a corner where only the two meet.
 	next := func(i, at int) int {
 		t := touch[at]
-		if len(t) != 2 || pairs[t[0]] != pairs[t[1]] {
+		if len(t) != 2 || pairs[t[0]] != pairs[t[1]] || level(t[0], at) || level(t[1], at) {
 			return -1
 		}
 		return t[0] + t[1] - i

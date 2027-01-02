@@ -290,7 +290,7 @@ func (p Payload) crossingLength(k, i, j int) (iv, error) {
 	return sums[0], nil
 }
 
-// amplified bounds how far a wall's place at a given w moves where its outline moves by Delta.
+// amplified bounds how far a wall's place at a given w moves where its outline moves by Moved.
 func (p Payload) amplified() float64 {
 	most := 0.0
 	for _, s := range p.Slabs {
@@ -298,5 +298,5 @@ func (p Payload) amplified() float64 {
 			most = max(most, w.Radius)
 		}
 	}
-	return intervaljet.Up(p.Delta + math.Sqrt(intervaljet.Up(8*most*p.Delta)))
+	return intervaljet.Up(p.Moved + math.Sqrt(intervaljet.Up(8*most*p.Moved)))
 }

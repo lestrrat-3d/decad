@@ -97,7 +97,18 @@ func (g *gates) clip(o *outline, caps [2]side) bool {
 		return false
 	}
 	o.levels, o.slabs = o.levels[first:last+2], o.slabs[first:last+1]
-	for i := range len(o.slabs) - 1 { // the outline is nowhere pinched
+	for i, s := range o.slabs { // the outline is nowhere pinched between two levels
+		for end := range 2 {
+			level := o.levels[i+end]
+			if order, ok := g.compare(g.at(s[0], end, level), g.at(s[1], end, level)); !ok || order > 0 {
+				return false
+			}
+		}
+		if !g.apart(s, o.levels[i], o.levels[i+1]) {
+			return false
+		}
+	}
+	for i := range len(o.slabs) - 1 { // nor at a level inside it
 		for _, at := range [2]struct{ slab, end int }{{i, 1}, {i + 1, 0}} {
 			s := o.slabs[at.slab]
 			order, ok := g.compare(g.at(s[0], at.end, o.levels[i+1]), g.at(s[1], at.end, o.levels[i+1]))
@@ -114,7 +125,9 @@ func (g *gates) root(c *curve, v *big.Rat) mark {
 	square, away := exact(c.radius), new(big.Rat).Sub(v, c.at)
 	square.Mul(square, square)
 	square.Sub(square, away.Mul(away, away))
-	m := g.crossing(c.mid, c.at, c.radius, c.up, markOf(v))
+	across := *c
+	across.at, across.mid = c.mid, c.at
+	m := across.crossing(c.up, markOf(v))
 	m.surd = &surd{mid: c.mid, square: square, up: c.up}
 	return m
 }
@@ -232,7 +245,7 @@ func (g *gates) combine(out *Payload, p, q *outline) bool {
 		g.delta = intervaljet.Up(g.delta + l.err)
 		out.Levels = append(out.Levels, level)
 	}
-	slip := 0.0
+	slip, moved := 0.0, map[int]float64{}
 	for _, s := range slabs {
 		var walls [sides]Wall
 		for k, c := range s {
@@ -241,12 +254,16 @@ func (g *gates) combine(out *Payload, p, q *outline) bool {
 			if !c.flat {
 				w.Mid, w.Radius, w.Sign = markOf(c.mid).f, c.radius, c.sign
 			}
-			slip = max(slip, at.err)
+			slip, moved[c.carrier] = max(slip, at.err), c.moved
 			walls[k] = w
 		}
 		out.Slabs = append(out.Slabs, walls)
 	}
 	g.delta = intervaljet.Up(g.delta + slip)
+	for _, m := range moved {
+		slip = intervaljet.Up(slip + m)
+	}
+	out.Moved = slip
 	return true
 }
 

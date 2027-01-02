@@ -49,7 +49,7 @@ func (p Payload) UnitInertia(ctx context.Context, anchor r3.Vec) (massmoment.Uni
 		}
 	}
 	// What lies between the held body and the operands' own common part is within reach of every axis.
-	charge, grown := p.outlineCharge(), intervaljet.Up(reach+p.Delta)
+	charge, grown := p.outlineCharge(), intervaljet.Up(reach+p.Moved)
 	ok := true
 	state := func(i int) proofbound.RatInterval {
 		slack := charge
