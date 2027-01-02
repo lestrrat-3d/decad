@@ -160,7 +160,7 @@ func sideRadiusAreaAllow(g Patch) float64 {
 // reading R0 at R0 + e and L at L(R0) + e, since L is 1-Lipschitz in R0.
 //
 // Every factor is lifted from a float64 exactly, the one square
-// root rounds up (RatSqrtUp), and the sum is formed over rationals and rounded
+// root rounds up, and the sum is formed over exact dyadic rationals and rounded
 // up once, so the bound assumes no ulp contract anywhere. It is exactly zero
 // when both corner skews are, whatever αc is.
 //
@@ -170,47 +170,56 @@ func coneSkewAreaAllow(g Patch) float64 {
 	if g.SkewStart == 0 && g.SkewEnd == 0 {
 		return 0
 	}
-	rHeld, rE := proofarith.FloatRat(g.SideRadius), proofarith.FloatRat(g.Held.SideRadius)
-	rR1 := proofarith.FloatRat(g.CapRadius)
-	rCap, rSide := proofarith.FloatRat(g.CapZ), proofarith.FloatRat(g.SideZ)
-	rDth, rAllow := proofarith.FloatRat(math.Abs(g.CapTh1-g.CapTh0)), proofarith.FloatRat(g.CapThAllow)
-	rPs, rPe := proofarith.FloatRat(g.SkewStart), proofarith.FloatRat(g.SkewEnd)
-	if rHeld == nil || rE == nil || rR1 == nil || rCap == nil || rSide == nil || rDth == nil || rAllow == nil || rPs == nil || rPe == nil ||
+	rHeld, okHeld := proofarith.DyOf(g.SideRadius)
+	rE, okE := proofarith.DyOf(g.Held.SideRadius)
+	rR1, okR1 := proofarith.DyOf(g.CapRadius)
+	rCap, okCap := proofarith.DyOf(g.CapZ)
+	rSide, okSide := proofarith.DyOf(g.SideZ)
+	rDth, okDth := proofarith.DyOf(math.Abs(g.CapTh1 - g.CapTh0))
+	rAllow, okAllow := proofarith.DyOf(g.CapThAllow)
+	rPs, okPs := proofarith.DyOf(g.SkewStart)
+	rPe, okPe := proofarith.DyOf(g.SkewEnd)
+	if !okHeld || !okE || !okR1 || !okCap || !okSide || !okDth || !okAllow || !okPs || !okPe ||
 		rHeld.Sign() < 0 || rE.Sign() < 0 || rR1.Sign() < 0 || rAllow.Sign() < 0 || rPs.Sign() < 0 || rPe.Sign() < 0 {
 		return math.Inf(1)
 	}
-	rat := func() *big.Rat { return new(big.Rat) }
-	h := rat().Abs(rat().Sub(rCap, rSide))
+	add, sub, mul := proofarith.DyAdd, proofarith.DySubScalar, proofarith.DyMul
+	h := proofarith.DyAbs(sub(rCap, rSide))
 	// R0 and L are read at their upper bounds over the held side radius span
 	// |r − R0| ≤ e: R0 + e, and the held slant plus e (L is 1-Lipschitz in r).
-	rR0 := rat().Add(rHeld, rE)
-	dR := rat().Sub(rR1, rHeld)
-	slantHeld := proofarith.FloatRat(proofbound.RatSqrtUp(rat().Add(rat().Mul(dR, dR), rat().Mul(h, h))))
-	if slantHeld == nil {
+	rR0 := add(rHeld, rE)
+	dR := sub(rR1, rHeld)
+	slantSq := add(mul(dR, dR), mul(h, h))
+	slantUp, ok := proofarith.DyRatioSqrtUp(slantSq, proofarith.DyInt(1))
+	if !ok {
+		slantUp = proofbound.RatSqrtUp(slantSq.Rat())
+	}
+	slantHeld, ok := proofarith.DyOf(slantUp)
+	if !ok {
 		return math.Inf(1)
 	}
-	slant := rat().Add(slantHeld, rE)
+	slant := add(slantHeld, rE)
 	phi := rPs
-	if rPe.Cmp(phi) > 0 {
+	if proofarith.DyCmp(rPe, phi) > 0 {
 		phi = rPe
 	}
-	phiSq := rat().Mul(phi, phi)
-	skewSum := rat().Add(rPs, rPe)
-	alphaC := rat().Add(rDth, rAllow)
-	alphaS := rat().Add(alphaC, skewSum)
-	half, quarter := big.NewRat(1, 2), big.NewRat(1, 4)
+	phiSq := mul(phi, phi)
+	skewSum := add(rPs, rPe)
+	alphaC := add(rDth, rAllow)
+	alphaS := add(alphaC, skewSum)
+	half := func(x proofarith.Dyadic) proofarith.Dyadic { return proofarith.DyShift(x, -1) }
+	quarter := func(x proofarith.Dyadic) proofarith.Dyadic { return proofarith.DyShift(x, -2) }
 
 	// L·(R0·(Φs+Φe)/2 + αc·R1·Φ²/4)
-	first := rat().Mul(slant, rat().Add(
-		rat().Mul(half, rat().Mul(rR0, skewSum)),
-		rat().Mul(quarter, rat().Mul(alphaC, rat().Mul(rR1, phiSq))),
+	first := mul(slant, add(
+		half(mul(rR0, skewSum)),
+		quarter(mul(alphaC, mul(rR1, phiSq))),
 	))
 	// R1·Φ²·(αs·R0 + αc·R1)/4
-	second := rat().Mul(quarter, rat().Mul(rR1, rat().Mul(phiSq,
-		rat().Add(rat().Mul(alphaS, rR0), rat().Mul(alphaC, rR1)))))
+	second := quarter(mul(rR1, mul(phiSq, add(mul(alphaS, rR0), mul(alphaC, rR1)))))
 	// H·αc·R1·Φ/2
-	third := rat().Mul(half, rat().Mul(h, rat().Mul(alphaC, rat().Mul(rR1, phi))))
-	return proofbound.RatFloatUp(rat().Add(first, rat().Add(second, third)))
+	third := half(mul(h, mul(alphaC, mul(rR1, phi))))
+	return proofarith.DyFloatUp(add(first, add(second, third)))
 }
 
 // CornerSkewUpper is a proven upper bound on the exact angle about (cU, cV)
