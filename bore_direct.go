@@ -11,6 +11,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/crossbore"
 	"github.com/lestrrat-3d/decad/internal/crossmesh"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/flatshaft"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/sectionrecord"
 	"github.com/lestrrat-3d/decad/internal/tessdispatch"
@@ -97,6 +98,8 @@ func exactMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 		mesh, err = holeMesh(ctx, envOf(documentNode(d), ref), p, body.cut.parts)
 	case boredshaft.Slant:
 		mesh, err = slantMesh(ctx, envOf(documentNode(d), ref), p, body.cut.parts)
+	case flatshaft.Payload:
+		mesh, err = flatMesh(ctx, p, body.cut.parts)
 	case boredshaft.Bars:
 		mesh, err = barsMesh(ctx, p, body.cut.parts)
 	case boredshaft.Pipe:
@@ -168,6 +171,15 @@ func tubeMesh(ctx context.Context, p boredshaft.Drilled, parts []*topo.Body) (*c
 		return nil, err
 	}
 	return crossmesh.BuildTube(ctx, outer, inner, p.Piece, p.Hollow(), tol)
+}
+
+// flatMesh meshes a turned shaft with flats. parts are the shaft and then the tools of the flats.
+func flatMesh(ctx context.Context, p flatshaft.Payload, parts []*topo.Body) (*crossmesh.Mesh, error) {
+	tol, err := partChords(ctx, parts)
+	if err != nil {
+		return nil, err
+	}
+	return crossmesh.BuildFlat(ctx, p.Layout(), parts[0], tol[0])
 }
 
 // coarseRatio is how many times the chord of its Booleans a tolerance has to be for Tessellate to mesh a bored pipe anew.
@@ -354,11 +366,41 @@ func boredMesh(ctx context.Context, d *Document, body, a, b *Body, ref producerI
 	return out, nil
 }
 
+// steppedFlats lets the Boolean's own exact routes go first for level flats on a shaft of cylinders, which they state in part
+// (agent-docs/flat-shaft-design.md §2). A command that runs those routes puts one in its context with withSteppedFlats. Without
+// one exactBars leaves such a pair to them.
+type steppedFlats struct {
+	asked  bool // exactBars met such a pair, and left it
+	missed bool // the other routes do not take it
+}
+
+type steppedFlatsKey struct{}
+
+func withSteppedFlats(ctx context.Context) (context.Context, *steppedFlats) {
+	s := new(steppedFlats)
+	return context.WithValue(ctx, steppedFlatsKey{}, s), s
+}
+
+// leaves reports whether the pair is such a one that the other routes have yet to see, and records that it was left to them.
+func (s *steppedFlats) leaves(a, b *topo.Body) bool {
+	if s != nil && s.missed || !flatshaft.Stepped(a, b) {
+		return false
+	}
+	if s != nil {
+		s.asked = true
+	}
+	return true
+}
+
 // exactBars builds the exact faces of op on a and b and commits nothing. ok is false where the pair is outside the
 // class. It returns only a context error. [Document.IntersectionVolume] reads it too, so that it answers as Intersect does.
 func exactBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b *Body, ref producerID) (*Body, bool, error) {
-	// A cut's tool has no second shape. Of a union's two bodies either may be the one with exact faces.
+	// A cut's tool has no second shape, but for one of several solids that are apart, whose record a cut of flats reads. Of a
+	// union's two bodies either may be the one with exact faces.
 	for _, x := range [2]*Body{a, b} {
+		if x == b && op == meshbool.OpCut && x.cut != nil && x.cut.strict {
+			continue
+		}
 		if x.cut != nil && (!x.cut.exact || x == b && op != meshbool.OpUnion) {
 			return nil, false, nil
 		}
@@ -378,6 +420,10 @@ func exactBars(ctx context.Context, d *Document, op meshbool.OperationKind, a, b
 			out, err = boredshaft.BuildHole(ectx, env, p)
 		} else if p, ok := boredshaft.SlantOf(ownNode(a), ownNode(b)); ok && !booleandispatch.MeshOnly(ctx) {
 			out, err = boredshaft.BuildSlant(ectx, env, p)
+		} else if held, _ := ctx.Value(steppedFlatsKey{}).(*steppedFlats); held.leaves(ownNode(a), ownNode(b)) {
+			return nil, false, nil
+		} else if p, ok := flatshaft.Of(ownNode(a), ownNode(b)); ok && !booleandispatch.MeshOnly(ctx) {
+			out, err = flatshaft.Build(ectx, env, p)
 		} else {
 			return nil, false, nil
 		}

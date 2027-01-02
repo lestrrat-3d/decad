@@ -88,6 +88,8 @@ type Hooks struct {
 	Inset bool
 	// Ordinary leaves out the routes that set Partial.
 	Ordinary bool
+	// NoMesh makes Body return ErrNoRoute in place of a mesh, for a caller with an exact route of its own after Body's.
+	NoMesh bool
 	// StoredMeshes, unless it is nil, gives the shapes that the mesh pipeline reads of the operands. changed is false where
 	// they are the operands themselves. OfStored is set where the result was made of such shapes, and is nil only with it.
 	StoredMeshes func(ctx context.Context, a, b *topo.Body) (ma, mb *topo.Body, changed bool, err error)
@@ -148,6 +150,9 @@ func MeshOnly(ctx context.Context) bool {
 	_, mesh := ctx.Value(meshOnlyKey{}).(struct{})
 	return mesh
 }
+
+// ErrNoRoute says that no exact route of Body takes the pair (Hooks.NoMesh).
+var ErrNoRoute = errors.New("booleandispatch: no exact route takes the pair")
 
 // WithMeshOnly returns a context under which Analytic and sideNotchLast take no exact route, so Body hands the pair to
 // the mesh path where neither rebuildWide nor roundOutlines reads it. It
@@ -1464,6 +1469,10 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		} else if ok {
 			return body, nil
 		}
+	}
+
+	if hooks.NoMesh {
+		return nil, ErrNoRoute
 	}
 
 	// The mesh that an earlier step gives is finer than one of the whole record at this pair's chord. A tilted cut of a prism

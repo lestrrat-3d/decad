@@ -14,6 +14,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/breprecord"
 	"github.com/lestrrat-3d/decad/internal/coilshell"
 	"github.com/lestrrat-3d/decad/internal/denotation"
+	"github.com/lestrrat-3d/decad/internal/flatshaft"
 	"github.com/lestrrat-3d/decad/internal/helicalsweep"
 	"github.com/lestrrat-3d/decad/internal/loftrecord"
 	"github.com/lestrrat-3d/decad/internal/momentinput"
@@ -205,6 +206,8 @@ var digestSkipFields = map[reflect.Type][]string{
 	reflect.TypeFor[boredshaft.Payload]():          {"proven", "inner"},
 	reflect.TypeFor[boredshaft.Holes]():            {"faces"},
 	reflect.TypeFor[boredshaft.Slant]():            {"faces"},
+	reflect.TypeFor[flatshaft.Payload]():           {"shaft", "proven"},
+	reflect.TypeFor[flatshaft.Tool]():              {"planes"},
 	// Memo keeps readings of the walk's own loop for one operation.
 	reflect.TypeFor[survey2d.SideWalk](): {"Memo"},
 	// Overrun restates whether the tool of the recorded Cut ran past the ends. The digest walks that operand.

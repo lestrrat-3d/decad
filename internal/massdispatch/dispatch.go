@@ -18,6 +18,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
+	"github.com/lestrrat-3d/decad/internal/flatshaft"
 	"github.com/lestrrat-3d/decad/internal/massmoment"
 	"github.com/lestrrat-3d/decad/internal/measurement"
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
@@ -168,6 +169,11 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 			return shaft.UnitInertia(ctx, b.Centroid.Value)
 		})
 	}
+	if shaft, ok := b.Payload.(flatshaft.Payload); ok {
+		return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
+			return shaft.UnitInertia(ctx, b.Centroid.Value)
+		})
+	}
 	if faces, ok := b.Payload.(breprecord.Payload); ok {
 		if shell, ok := faces.ProvenShell(); ok {
 			return unitReadings(ctx, b, density, func() (massmoment.UnitInertia, error) {
@@ -209,10 +215,11 @@ func recordProperties(ctx context.Context, b *topo.Body, density units.Value) (m
 	return massmoment.MassReadings{}, errMeshReads
 }
 
-// BoredProperties is Properties read from b's exact faces, where b is a shaft or a pipe with round bores whose record
-// states the whole solid. It builds no mesh, and ok is false for every other body.
+// BoredProperties is Properties read from b's exact faces, where b is a shaft or a pipe with round bores, or a turned shaft
+// with flats, whose record states the whole solid. It builds no mesh, and ok is false for every other body.
 func BoredProperties(ctx context.Context, b *topo.Body, density units.Value) (result massmoment.MassReadings, ok bool, err error) {
-	if _, ok := boredOf(b.ReadPayload()); !ok || !recordGuard.admits(b.ReadPayload()) {
+	_, ok = boredOf(b.ReadPayload())
+	if _, flats := b.ReadPayload().(flatshaft.Payload); !ok && !flats || !recordGuard.admits(b.ReadPayload()) {
 		return massmoment.MassReadings{}, false, nil
 	}
 	if err := massmoment.CheckDensity(density); err != nil {
