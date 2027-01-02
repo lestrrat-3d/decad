@@ -1451,7 +1451,9 @@ pair over smaller bodies has a smaller one, so a wall the first Boolean chorded 
 little. An operation whose result keeps that refusal builds the refused operand again, from the two bodies it came
 from, chorded no coarser than 0.99 of the later pair's gate, and runs the Boolean on the rebuilt body
 (`rewallRefused`). The input class is any `Cut`, `Union` or `Intersect` over an operand that is itself the faceted
-result of a two-body Boolean. The second result replaces the first only when all of these hold:
+result of a two-body Boolean. An operand with exact faces that a direct route built (`deferredBars`), such as a prism less a cone
+across its sides, is read as its ordinary mesh, and that mesh is such a result too (`standsForExact`). Its rebuild reads the
+ordinary meshes of the bodies it came from, as the mesh itself did. The second result replaces the first only when all of these hold:
 
 - the rebuilt operand is faceted, states no warning, no larger mesh bound than the operand, and its faces carry the
   same roles;
