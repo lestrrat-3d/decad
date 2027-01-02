@@ -1026,6 +1026,18 @@ depth of any overlap, since either solid can be left by crossing its facing supp
 must also place a pair of points separated by that displacement inside both finite cap profiles, outside every
 hole. The same displacement then bounds the gap between the boundaries. The common diameter limit still applies.
 
+**Coaxial bores** (`internal/pointquery.CoaxialTouchWidth`). A shaft posed by a rounded angle shares a bore's axis
+only within rounding, so no exact separator applies. The bore is an undisplaced prism with a circular hole of radius
+`r`, read between its levels in its own exact lift. The other body is read through its placements, Unions and Cuts
+(a Cut through its target) down to undisplaced prisms of straight pieces and circle arcs, all carried exactly into
+the bore's coordinates. Each prism that reaches strictly between the bore's levels stays within `r + e` of the axis.
+One point of the shaft between those levels, outside every cut tool's levels or section box, lies `g` from the radius
+`r`: a rational point of a whole circle, or an end of a straight piece. A point inside both bodies then lies between
+`r` and `r + e`, so it is within `e` of the hole and of a point outside the shaft, and the witness is within `e + g`
+of a point outside the shaft and `g` of the hole's wall. `w` is `e + 2g` times the most the bore's lift stretches a
+length, rounded up. The common diameter limit still applies. A CutExtrude or CutRevolve history step, an Intersect
+and any other record decline.
+
 ### 1.2 Cost and caller deadlines
 
 `internal/verifyrun.bodyCheckWorkers` selects the bounded body-check pool for
