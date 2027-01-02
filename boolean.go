@@ -743,7 +743,8 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 	var ceiling, partial, finer bool
 	hooks := booleanHooks(cfg)
 	hooks.ConfirmEmpty, hooks.NoMesh = confirmEmpty(d), noMesh
-	var mitre, blendOnMesh, blendFirst bool
+	var mitre, blendOnMesh, blendFirst, turned bool
+	hooks.Turned = &turned
 	hooks.Partial, hooks.FinerMesh, hooks.MitreOnMesh, hooks.BlendOnMesh = &partial, &finer, &mitre, &blendOnMesh
 	hooks.BlendFirst = &blendFirst
 	hooks.Mesher = pairMeshes{ceiling: &ceiling}
@@ -761,8 +762,9 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 			result.fromMeshes = true // it is the ordinary result already
 		} else if result.sewnRecord() {
 			result.keepBoolean(ctx, op, a, b, ref, cfg)
-		} else if !cfg.ordinary && !cfg.boredRecord && (partial || a.spare != nil || b.spare != nil) {
+		} else if !cfg.ordinary && (turned || !cfg.boredRecord && (partial || a.spare != nil || b.spare != nil)) {
 			result.keepMesh(ctx, op, a, b, ref, cfg)
+			result.spare.turned = turned
 			result.spare.finer = finer || a.finerSpare() || b.finerSpare()
 			result.spare.blendOnMesh = blendOnMesh
 			result.spare.blendFirst = blendFirst || a.blendFirst() || b.blendFirst()

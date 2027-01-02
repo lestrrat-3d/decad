@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/lestrrat-3d/decad/internal/massmoment"
+	"math/big"
 	"slices"
 
 	"github.com/lestrrat-3d/units"
@@ -98,6 +100,8 @@ type Hooks struct {
 	// give another result. FinerMesh, not nil with it, is set too unless the record is a drilled rounded plate: its own mesh
 	// at a later pair's chord is as fine as the one Ordinary gives, and costs less.
 	Partial, FinerMesh *bool
+	// Turned is set where a Cut is answered only by reading a tool turned about its sweep.
+	Turned *bool
 	// fused is set by the route that joins two bored prisms into one, whose walls take both operands' names.
 	fused *bool
 	// MitreOnMesh is set, unless it is nil, where the result is a plain side notch (sideNotchLast): a cap-loop chamfer of
@@ -171,12 +175,48 @@ func Analytic(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b
 	hooks Hooks) (*topo.Body, bool, error) {
 	// A map that turns a tool about its sweep is read only for a Cut that no route takes without one
 	// (agent-docs/prism-boolean-design.md §3.1 "A tool turned about its sweep").
+	// It is read only for a target placed exactly: a record's mesher proves no bound for the image of one that is not.
 	plain, pass := prismboolean.WithoutTurned(ctx)
 	body, ok, err := analytic(plain, op, env, a, b, hooks)
-	if err != nil || ok || op != meshbool.OpCut || !pass.Declined() {
+	if err != nil || ok || op != meshbool.OpCut || !pass.Declined() || !PlacedExactly(a) {
 		return body, ok, err
 	}
-	return analytic(prismboolean.WithTurned(ctx), op, env, a, b, hooks)
+	body, ok, err = analytic(prismboolean.WithTurned(ctx), op, env, a, b, hooks)
+	if ok && hooks.Turned != nil {
+		*hooks.Turned = true
+	}
+	return body, ok, err
+}
+
+// PlacedExactly reports whether n's record frame and placement together are exactly orthonormal, so that its lengths,
+// areas and volumes are its image's. It is false for a record of another kind.
+func PlacedExactly(n *topo.Body) bool {
+	var frame r3.Frame
+	var xform r3.Transform
+	switch p := n.Payload.(type) {
+	case prismrecord.Payload:
+		frame, xform = p.Frame, p.Xform
+	case breprecord.Payload:
+		frame, xform = p.Faces[0].Frame, p.Xform
+	case stackedrecord.Payload:
+		frame, xform = p.Frame, p.Xform
+	default:
+		return false
+	}
+	matrix, err := massmoment.PrismRotation(frame, xform)
+	return err == nil && isometry(matrix)
+}
+
+// MovedExactly reports whether xform is exactly orthonormal, so that a record of an exactly placed target stays so
+// under it.
+func MovedExactly(xform r3.Transform) bool {
+	matrix, err := massmoment.PlacementRotation(xform)
+	return err == nil && isometry(matrix)
+}
+
+func isometry(matrix [3][3]*big.Rat) bool {
+	charge, err := massmoment.MapChargeOf(matrix)
+	return err == nil && charge == massmoment.MapCharge{}
 }
 
 // analytic is one attempt of Analytic.

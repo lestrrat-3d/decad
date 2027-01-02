@@ -3,6 +3,7 @@ package decad
 import (
 	"context"
 	"fmt"
+	"github.com/lestrrat-3d/decad/internal/booleandispatch"
 	"math"
 	"slices"
 	"sync/atomic"
@@ -58,6 +59,9 @@ type cutShape struct {
 	notches []provenance.Producer
 	// slanted says that the cut is sure to have a facet that squares to no axis, as a thread's flanks have.
 	slanted bool
+	// turned marks the mesh of a Cut that only a turned tool's exact route answers. A move that does not keep the record
+	// exactly placed moves this mesh instead (image).
+	turned bool
 	// threads is what the own mesh was built from, or nil for an image. A further thread builds it anew with one more wall.
 	threads *threadpart.Request
 	// ballRim marks the second shape of a ball pocket's blended rim. The record's point reader meshes the ball, so
@@ -323,6 +327,15 @@ func (b *Body) image(ctx context.Context, d *Document, area, far float64, place 
 		}
 		ref := d.producerAt(ctx)
 		out, err := place(ctx, shape)
+		if err == nil && shape == b && b.spare != nil && b.spare.turned && !booleandispatch.MovedExactly(ownNode(out).ReadPayload().Transform()) {
+			o, err := b.shapeOf(ctx, b.spare)
+			if err != nil {
+				return nil, err
+			}
+			if o != b {
+				return place(topo.WithProducer(ctx, ref), o)
+			}
+		}
 		if err == nil && shape == b && b.spare != nil {
 			b.keepMeshImage(ctx, out, ref, place)
 		}

@@ -328,13 +328,15 @@ no displacement also takes a carrier record with `r·D` on each circle and zero 
 and `Chamfer` read; each circle must clear every other loop by more than `2·r·D`, decided exactly between two circles,
 or the route misses. A route that cannot carry the charge states no turned map.
 
+A turned map is read only for a target whose record frame and placement are together exactly orthonormal
+(`booleandispatch.PlacedExactly`): no record mesher charges a placement, so no new bound rests on one. A `Transform` or
+copy of such a result that leaves it not exactly placed moves the mesh Boolean's result of the pair instead of the
+record. A body a further operation makes from the exact result moves as any record does.
+
 Such a result meshes from its record at the requested chord, coarser than the mesh Boolean's own mesh of the pair,
 within the same request. The record's mesher refuses a chord so coarse that two walls could meet; where the body keeps
 the mesh Boolean's result, `Tessellate` clamps a tenth of the request to the diagonal of the body's box and takes
 the first of that chord and its tenths that the mesher answers, whose bound is within the request too.
-
-The BRep mesher widens every figure it states by the placement's `MapCharge` (face bounds, area allowance, volume
-difference and planar record), since a placement's stored basis is orthonormal only to rounding.
 
 An arc drawn on a plane that faces the other way has no image where its two ends
 are not exactly as far from its centre: the image swaps the ends, and an arc's
