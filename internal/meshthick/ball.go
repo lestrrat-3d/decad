@@ -21,16 +21,16 @@ const contactSlack = 1e-9
 func (t *Tree) spans(budget *proofbound.WorkBudget, p, m r3.Vec, skip int, d, allowance, slack float64) (bool, error) {
 	radius := d / 2
 	center := p.Add(m.Scale(radius))
-	clear := true
+	hollow := true
 	err := t.within(budget, p, m, &radius, 0, func(i int) bool {
 		if i != skip {
 			a, b, c := t.corners(i)
-			clear = closestOn(center, a, b, c).Sub(center).Len() >= radius-slack
+			hollow = closestOn(center, a, b, c).Sub(center).Len() >= radius-slack
 		}
-		return !clear
+		return !hollow
 	})
-	if err != nil || clear {
-		return clear, err
+	if err != nil || hollow {
+		return hollow, err
 	}
 	err = t.within(budget, p, m, &radius, 0, func(i int) bool {
 		if i != skip {
