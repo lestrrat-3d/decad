@@ -12,9 +12,10 @@ import (
 // and vertices are proven to lie within statedUncertainty of the surface, curves and points the file states for them
 // (keepsStated). Before that a face must have a shape the writer writes, which only its surface kind and the kinds and number of
 // its edges decide:
-//   - a plane, loops that are a single full circle or a chain of lines and arcs;
+//   - a plane, loops that are a single full circle or a chain of lines, arcs and hyperbolas;
 //   - a cylinder, two loops that each go once round (a full circle, or arcs), or one loop of lines closed by arcs or ellipses;
-//   - a cone, two one-circle loops, one that ends in its tip, or a patch of arcs and generators;
+//   - a cone, two one-circle loops, one that ends in its tip, a ring between a circle and hyperbolas, or a patch of arcs and
+//     generators or of an arc and hyperbolas;
 //   - a sphere, one circle, or a patch of arcs of great circles;
 //   - a torus, a whole turn, a pipe bend, a patch of parallels and meridians, or a horn torus's three-edge patch.
 //
@@ -125,6 +126,10 @@ func supportsStatedPartialWall(loop *decad.Loop) bool {
 // a reflex one.
 func supportsStatedCone(face *decad.Face, cone decad.Cone) bool {
 	loops := face.Loops()
+	if supportsStatedConeRing(loops) {
+		_, agree, err := orientFullWall(face, cone.Origin, cone.Axis)
+		return err == nil && agree
+	}
 	for _, loop := range loops {
 		if !supportsAnalyticCircleLoop(loop) {
 			return len(loops) == 1 && supportsStatedConePatch(loop)
@@ -142,9 +147,10 @@ func supportsStatedCone(face *decad.Face, cone decad.Cone) bool {
 	return err == nil && agree
 }
 
-// supportsStatedConePatch is supportsStatedCone for a patch.
+// supportsStatedConePatch is supportsStatedCone for a patch. A patch that flat sides along the axis cut off a cone, such as the
+// nick at one corner of a prism, has one arc and, from its one end to its other, hyperbolas.
 func supportsStatedConePatch(loop *decad.Loop) bool {
-	arcs, lines := 0, 0
+	arcs, lines, hyperbolas := 0, 0, 0
 	for _, ce := range loop.CoEdges() {
 		switch ce.Edge().Curve().(type) {
 		case decad.Arc3:
@@ -152,8 +158,14 @@ func supportsStatedConePatch(loop *decad.Loop) bool {
 		case decad.Line3:
 			lines++
 		default:
-			return false
+			if _, ok := hyperbolaOf(ce.Edge()); !ok {
+				return false
+			}
+			hyperbolas++
 		}
+	}
+	if hyperbolas > 0 {
+		return arcs == 1 && lines == 0
 	}
 	return arcs+lines >= 3 && arcs > 0 && lines > 0
 }

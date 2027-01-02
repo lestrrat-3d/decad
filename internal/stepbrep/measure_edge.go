@@ -17,8 +17,15 @@ func distance(a, b proofbound.IvVec3) (proofbound.RatInterval, error) {
 }
 
 // edgeLength encloses an EDGE_CURVE's length in file units: |q − p| for a LINE (D1), and |p − c(p)| + r·|Δ| + |e − q|
-// for a CIRCLE (D2).
+// for a CIRCLE (D2), and the same with the branch between c(p) and e for a HYPERBOLA (D9).
 func (g *measureGeometry) edgeLength(edge int) (proofbound.RatInterval, error) {
+	if g.isHyperbola(edge) {
+		h, err := g.hyperbola(edge)
+		if err != nil {
+			return proofbound.RatInterval{}, err
+		}
+		return h.length()
+	}
 	if !g.isCircle(edge) {
 		p, q, err := g.lineEnds(edge)
 		if err != nil {

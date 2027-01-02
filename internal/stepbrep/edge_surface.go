@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/lestrrat-3d/decad/internal/conesection"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/stepread"
 	"github.com/lestrrat-3d/r3"
@@ -199,10 +200,10 @@ func (s statedSurface) meridianReach(c circleGeom) float64 {
 	return d.Sub(radial.Scale(s.base)).Len() + math.Abs(c.radius-s.minor) + c.radius*tilt
 }
 
-// edgeOnSurface refuses an EDGE_CURVE unless both its vertices lie on the LINE or CIRCLE it names and that curve's part
+// edgeOnSurface refuses an EDGE_CURVE unless both its vertices lie on the LINE, CIRCLE or HYPERBOLA it names and that curve's part
 // between them lies on s: the segment for a line, and the whole circle for a circle.
 func (r *reader) edgeOnSurface(s statedSurface, edge stepread.Entity) error {
-	a, b, circle, err := r.edgeShape(edge)
+	a, b, circle, hyperbola, err := r.edgeShape(edge)
 	if err != nil {
 		return err
 	}
@@ -212,7 +213,13 @@ func (r *reader) edgeOnSurface(s statedSurface, edge stepread.Entity) error {
 	var origin r3.Vec
 	var radius float64
 	var away func(r3.Vec) float64
-	if c := circle; c != nil {
+	if h := hyperbola; h != nil {
+		if err := s.hyperbola(*h, a, b); err != nil {
+			return err
+		}
+		origin, radius = h.Center, h.Semi*h.Stretch()
+		away = h.Off
+	} else if c := circle; c != nil {
 		if err := s.circle(*c); err != nil {
 			return err
 		}
@@ -256,17 +263,17 @@ func (r *reader) edgeOnSurface(s statedSurface, edge stepread.Entity) error {
 	return nil
 }
 
-// edgeShape is an EDGE_CURVE's vertex points and, on a circle, its circle. It takes them from the face's reader where
+// edgeShape is an EDGE_CURVE's vertex points and, on a circle or a hyperbola, that curve. It takes them from the face's reader where
 // that has read the edge, and reads them otherwise.
-func (r *reader) edgeShape(edge stepread.Entity) (r3.Vec, r3.Vec, *circleGeom, error) {
+func (r *reader) edgeShape(edge stepread.Entity) (r3.Vec, r3.Vec, *circleGeom, *conesection.Hyperbola, error) {
 	if s, ok := r.samples[edge.ID]; ok {
-		return s.points[0], s.points[len(s.points)-1], s.circle, nil
+		return s.points[0], s.points[len(s.points)-1], s.circle, s.hyperbola, nil
 	}
 	walked, err := r.edgeEnds(edge)
 	if err != nil {
-		return r3.Vec{}, r3.Vec{}, nil, err
+		return r3.Vec{}, r3.Vec{}, nil, nil, err
 	}
-	return walked.points[0], walked.points[1], walked.circle, nil
+	return walked.points[0], walked.points[1], walked.circle, walked.hyperbola, nil
 }
 
 // line reads a LINE's point, in millimetres, and unit direction.
@@ -292,7 +299,7 @@ func (r *reader) line(curve stepread.Entity) (r3.Vec, r3.Vec, error) {
 	if err != nil {
 		return r3.Vec{}, r3.Vec{}, err
 	}
-	if direction.Name != "DIRECTION" || len(direction.Params) < 2 {
+	if direction.Name != entityDirection || len(direction.Params) < 2 {
 		return r3.Vec{}, r3.Vec{}, refuse()
 	}
 	d, err := r.coords(direction.Params[1], direction.ID, 1)

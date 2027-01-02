@@ -38,6 +38,8 @@ func FaceArea(ctx context.Context, m *stepread.Model, t Topology, face int) (pro
 		area, err = g.planeArea(m.Entities[t.Faces[face].Entity], class)
 	case ShapeBand, ShapeLadder, ShapeConeFan:
 		area, err = g.wallArea(m.Entities[t.Faces[face].Entity], class)
+	case ShapeConeCut:
+		area, err = g.coneCutArea(m.Entities[t.Faces[face].Entity], class)
 	case ShapeWholeSphere, ShapeSphereCap, ShapeSpherePatch:
 		area, err = g.sphereArea(m.Entities[t.Faces[face].Entity], class)
 	case ShapeTorusRing, ShapeTorusBand, ShapeTorusPatch, ShapeTorusHorn, ShapeTorusBend:
@@ -49,8 +51,8 @@ func FaceArea(ctx context.Context, m *stepread.Model, t Topology, face int) (pro
 		return proofbound.RatInterval{}, err
 	}
 	// A round face's area goes by its boundary's vertex points and circles, so they are held to its surface. This comes
-	// last, so a face refused for another reason keeps that reason. classify has asked it of a cone fan.
-	if class.Shape != ShapePlane && class.Shape != ShapeConeFan {
+	// last, so a face refused for another reason keeps that reason. classify has asked it of a cone fan and a cut cone.
+	if class.Shape != ShapePlane && class.Shape != ShapeConeFan && class.Shape != ShapeConeCut {
 		f := m.Entities[t.Faces[face].Entity]
 		surface, err := g.c.r.entity(f.Params[2], "surface")
 		if err != nil {
@@ -68,7 +70,7 @@ func FaceArea(ctx context.Context, m *stepread.Model, t Topology, face int) (pro
 }
 
 // EdgeLength encloses the length of t.Edges[edge] in millimetres, as D1 and D2 define it: the segment between the
-// vertex points of a line, and the arc of a circle plus its two straight connectors to the vertex points. A vertex on
+// vertex points of a line, and the part of a circle or hyperbola plus its two straight connectors to the vertex points. A vertex on
 // its circle's axis and a relative angle on its cut are decaderr.ErrUnsupported. A canceled context returns its
 // error.
 func EdgeLength(ctx context.Context, m *stepread.Model, t Topology, edge int) (proofbound.RatInterval, error) {
@@ -99,6 +101,8 @@ type measureGeometry struct {
 	c      *classifier
 	scale  *big.Rat
 	budget *proofbound.WorkBudget
+	// along, unless nil, is the unit axis of a cone along which alone the vector areas are read.
+	along *proofbound.IvVec3
 }
 
 func newMeasureGeometry(ctx context.Context, m *stepread.Model, t Topology) (*measureGeometry, error) {

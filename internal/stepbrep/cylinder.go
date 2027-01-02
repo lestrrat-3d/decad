@@ -20,7 +20,8 @@ import (
 // between its two arcs, a cylinder wall of level arcs and lines at more heights is
 // cut ear by ear (stepped), and a wall that goes all the way round, with a circular
 // loop at each end and no seam, is a strip between the two rings. A cone wall of one
-// bound that touches the axis once, at its tip, is a fan (tipFan). Any other wall is
+// bound that touches the axis once, at its tip, is a fan (tipFan), and one that
+// hyperbolas and an arc bound is cut between the two (spindle). Any other wall is
 // refused.
 func (r *reader) cylinderFace(f, surface stepread.Entity, flipped bool) error {
 	if len(surface.Params) < 3 {
@@ -88,6 +89,11 @@ func (r *reader) cylinderFace(f, surface stepread.Entity, flipped bool) error {
 				decaderr.ErrUnsupported, f.ID, len(rings))
 		}
 		triangles, err = band(frame, rings[0], angles[0])
+		if err != nil && surface.Name == entityConicalSurface {
+			if cut, ok := spindle(rings[0], angles[0]); ok {
+				return r.addSpindle(frame, cut, outward, flipped)
+			}
+		}
 		if err != nil && surface.Name == "CYLINDRICAL_SURFACE" {
 			triangles, err = stepped(frame, rings[0], angles[0])
 		}

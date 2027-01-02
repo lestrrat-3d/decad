@@ -30,6 +30,7 @@ const (
 	ShapeTorusHorn                    // a horn torus patch closing at its apex
 	ShapeTorusBend                    // a pipe bend between two whole tube circles
 	ShapeConeFan                      // a cone wall that ends in its tip: one bound of an arc and two lines
+	ShapeConeCut                      // a cone wall that planes along its axis cut: bounds of circles and hyperbolas
 )
 
 // LoopKind is the loop entity a bound names.
@@ -198,7 +199,7 @@ func (c *classifier) loop(boundValue stepread.Value) (Loop, []classifyEdge, erro
 			return Loop{}, nil, err
 		}
 		if c.read != nil {
-			c.read[edge.ID] = edgeSampling{points: w.points, circle: w.circle}
+			c.read[edge.ID] = edgeSampling{points: w.points, circle: w.circle, hyperbola: w.hyperbola}
 		}
 		e := classifyEdge{OrientedEdge{Edge: position}, edge.ID, w}
 		if orientation, _ := oe.Params[4].(stepread.Enum); orientation == "F" {
@@ -219,7 +220,7 @@ func (c *classifier) loop(boundValue stepread.Value) (Loop, []classifyEdge, erro
 }
 
 // edgeEnds is an EDGE_CURVE from its start vertex to its end vertex with no samples between: its two vertex points,
-// and for a circle the circle and the sweep circleSamples gives it.
+// for a circle the circle and the sweep circleSamples gives it, and for a hyperbola its branch.
 func (r *reader) edgeEnds(edge stepread.Entity) (walkedEdge, error) {
 	if edge.Name != "EDGE_CURVE" || len(edge.Params) < 5 {
 		return walkedEdge{}, fmt.Errorf("%w: #%d is not an EDGE_CURVE", ErrMalformed, edge.ID)
@@ -239,11 +240,14 @@ func (r *reader) edgeEnds(edge stepread.Entity) (walkedEdge, error) {
 		return walkedEdge{}, err
 	}
 	switch curve.Name {
-	case "LINE":
+	case entityLine:
 		return w, nil
 	case entityCircle:
+	case entityHyperbola:
+		w.hyperbola, err = r.hyperbolaEdge(edge, curve, start, end)
+		return w, err
 	default:
-		return walkedEdge{}, fmt.Errorf("%w: an edge is a %s, and only lines and circles are read", decaderr.ErrUnsupported, nameOf(curve))
+		return walkedEdge{}, fmt.Errorf("%w: an edge is a %s, and only lines, circles and hyperbolas are read", decaderr.ErrUnsupported, nameOf(curve))
 	}
 	geom, err := r.circleGeometry(curve)
 	if err != nil {
@@ -355,7 +359,7 @@ func (c *classifier) largestLoop(ctx context.Context, t Topology, f stepread.Ent
 	return at, nil
 }
 
-// wall classifies a cylinder or cone face as a band, a ladder or a fan.
+// wall classifies a cylinder or cone face as a band, a ladder, a fan or a cut cone.
 func (c *classifier) wall(f, surface stepread.Entity, class FaceClass, walked [][]classifyEdge) (FaceClass, error) {
 	if len(surface.Params) < 3 {
 		return FaceClass{}, fmt.Errorf("%w: #%d is not a %s", ErrMalformed, surface.ID, surface.Name)
@@ -363,6 +367,9 @@ func (c *classifier) wall(f, surface stepread.Entity, class FaceClass, walked []
 	axis, err := c.exactPlacementAxis(surface.Params[1])
 	if err != nil {
 		return FaceClass{}, err
+	}
+	if cut, ok, err := c.cut(f, surface, class, walked, axis); ok || err != nil {
+		return cut, err
 	}
 	refuse := func() (FaceClass, error) {
 		return FaceClass{}, fmt.Errorf("%w: face #%d is not a band or a ladder of its %s", decaderr.ErrUnsupported, f.ID, surface.Name)
@@ -376,7 +383,7 @@ func (c *classifier) wall(f, surface stepread.Entity, class FaceClass, walked []
 			if !allCircles(edges) {
 				return refuse()
 			}
-			turn, err := c.turnsAbout(edges, axis)
+			turn, err := c.turnsAbout(edges, ratVec3{}, axis)
 			if err != nil {
 				return FaceClass{}, err
 			}
@@ -533,7 +540,7 @@ func (c *classifier) sphereCap(f stepread.Entity, class FaceClass, edges []class
 	if err != nil {
 		return FaceClass{}, err
 	}
-	turn, err := c.turnsAbout(edges, axis)
+	turn, err := c.turnsAbout(edges, ratVec3{}, axis)
 	if err != nil {
 		return FaceClass{}, err
 	}
@@ -723,7 +730,7 @@ func (c *classifier) exactPlacementAxis(v stepread.Value) (ratVec3, error) {
 	if err != nil {
 		return ratVec3{}, err
 	}
-	if d.Name != "DIRECTION" || len(d.Params) < 2 {
+	if d.Name != entityDirection || len(d.Params) < 2 {
 		return ratVec3{}, fmt.Errorf("%w: #%d is not a DIRECTION", ErrMalformed, d.ID)
 	}
 	axis, err := exactCoords(d.Params[1], d.ID)
@@ -793,11 +800,17 @@ func (c *classifier) exactVertex(edge int, end bool) (ratVec3, error) {
 
 // turnsAbout sums the edges' walk sweeps about axis (each circle's sweep counted with the sign of its axis against
 // axis) and returns +1 or −1 when the sum encloses only 2π or only −2π, and 0 when it encloses only values far from
-// both. A sum it cannot place is decaderr.ErrUnsupported.
-func (c *classifier) turnsAbout(edges []classifyEdge, axis ratVec3) (int, error) {
+// both. A sum it cannot place is decaderr.ErrUnsupported. origin is a point of the axis, which only a hyperbola's sweep reads.
+func (c *classifier) turnsAbout(edges []classifyEdge, origin, axis ratVec3) (int, error) {
 	sum := proofbound.PointInterval(new(big.Rat))
 	for _, e := range edges {
-		sweep, err := c.walkSweep(e, axis)
+		var sweep proofbound.RatInterval
+		var err error
+		if e.walked.hyperbola != nil {
+			sweep, err = c.hyperbolaSweep(e, origin, axis)
+		} else {
+			sweep, err = c.walkSweep(e, axis)
+		}
 		if err != nil {
 			return 0, err
 		}

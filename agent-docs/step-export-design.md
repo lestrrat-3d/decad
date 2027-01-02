@@ -135,6 +135,8 @@ representation through the same rigid placement as a solid part.
     `Radius`; its sense is its outward normal against the direction from the centre. A sphere face with two loops takes the
     faceted writer, because `ReadSTEP` does not read it.
 
+  - A cone that flat sides along its axis cut, such as a nut's corner chamfer or a countersink over an edge, is a ring between
+    one circle and one chain of hyperbolas and arcs (`supportsStatedConeRing`), or a patch of one arc and hyperbolas.
   A cone, sphere or horn torus patch's loop is walked by the edge-use rule, never by a parameter-plane
   area, which a cone's or horn torus's apex vertex leaves undefined. Every other face is walked as its own rule below decides. A
   closed shell uses each edge once in each direction, so each patch is walked so that every edge it
@@ -156,6 +158,14 @@ representation through the same rigid placement as a solid part.
   reference direction to its start vertex, trimmed by its two vertices; it
   sweeps counter-clockwise about that axis from start to end, so its
   `EDGE_CURVE` keeps the circle's sense.
+  **Hyperbola edges.** An edge that holds no curve of its own, between a `Plane` along a cone's axis and that `Cone`, is the
+  `HYPERBOLA` where the two stated surfaces meet (`internal/conesection/`). Its placement is the point of the plane nearest
+  the cone's tip, with the cone's axis as the reference direction; with `d` the distance from the tip's axis to the plane and `α` the half
+  angle, its semi-axes are `d/tan α` and `d`. A plane that leans on the axis by more than 2⁻³⁰, or passes within 1e-6 mm of it,
+  has none. The edge states how far its true curve lies from that hyperbola (`internal/conedprism/meeting.go`), and the
+  uncertainty rule above holds it to that. The `EDGE_CURVE`'s sense says which way the edge runs along the branch. A loop's signed
+  area takes the region between the branch and its chord in closed form. A ring wall gets one seam between its circle and its
+  other bound, as a split-rim cylinder does.
   An `Ellipse3` edge is an `ELLIPSE` placed at its `Center` about its `Axis`
   with `Major` as the reference direction and `SemiMajor`, `SemiMinor` as the
   semi-axes; it sweeps counter-clockwise from start to end, as the `EDGE_CURVE`
