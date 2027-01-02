@@ -10,7 +10,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/facetedrecord"
 	"github.com/lestrrat-3d/decad/internal/meshbool"
 	"github.com/lestrrat-3d/decad/internal/provenance"
-	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/topo"
 )
 
@@ -95,9 +94,8 @@ func builtBoolean(ctx context.Context, op meshbool.OperationKind, in [2]*Body, r
 // rebuiltOperand is old built again from in under old's producer identity. It answers only a faceted body that states
 // no warning and whose faces carry the same roles as old's.
 func rebuiltOperand(ctx context.Context, kind meshbool.OperationKind, in [2]*Body, old *Body) (*Body, bool) {
-	// old may be the mesh that stands for a bore past its tool's ends or for exact faces, whose exact routes are then left
-	// out.
-	cfg := booleanConfig{ordinary: revolvebore.Overrun(ownNode(old.public())) || standsForExact(old)}
+	// old may be the mesh that stands for a record (readBored) or for exact faces, whose exact routes are then left out.
+	cfg := booleanConfig{ordinary: readsPairMesh(ownNode(old.public())) || standsForExact(old)}
 	twin, built := builtBoolean(ctx, kind, in, old.n.Origin.Producer, cfg)
 	if !built || !rewallable(twin) || !noCoarser(twin, old) ||
 		!maps.Equal(faceRoles(bodyNode(twin)), faceRoles(bodyNode(old))) {
@@ -110,10 +108,10 @@ func rebuiltOperand(ctx context.Context, kind meshbool.OperationKind, in [2]*Bod
 // rewallable reports a body that is one plain result: no recipe beside it, no handle standing for another and no
 // warning. The mesh of a turned body is one too: it is the result its pair has without the record (buildUnturned).
 func rewallable(b *Body) bool {
-	// The mesh that stands for a bore past its tool's ends (readBored) rebuilds as a plain result does, and so does the
-	// ordinary mesh of a body of exact faces.
+	// The mesh that stands for a record (readBored) rebuilds as a plain result does, and so does the ordinary mesh of a
+	// body of exact faces.
 	return b != nil && b.spare == nil &&
-		(b.public() == b || b.cutOf.turned() || revolvebore.Overrun(ownNode(b.public())) || standsForExact(b)) &&
+		(b.public() == b || b.cutOf.turned() || readsPairMesh(ownNode(b.public())) || standsForExact(b)) &&
 		len(b.n.OperationWarnings) == 0
 }
 

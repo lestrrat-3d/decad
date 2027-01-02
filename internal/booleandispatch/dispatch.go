@@ -23,6 +23,7 @@ import (
 	"github.com/lestrrat-3d/decad/internal/chamferarea"
 	"github.com/lestrrat-3d/decad/internal/classbgeom"
 	"github.com/lestrrat-3d/decad/internal/crossbore"
+	"github.com/lestrrat-3d/decad/internal/crossprism"
 	"github.com/lestrrat-3d/decad/internal/cupwall"
 	"github.com/lestrrat-3d/decad/internal/decaderr"
 	"github.com/lestrrat-3d/decad/internal/draftrecord"
@@ -1553,6 +1554,12 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		}
 	}
 
+	if n, ok, err := crossing(ctx, op, env, a, b, hooks); err != nil {
+		return nil, err
+	} else if ok {
+		return n, nil
+	}
+
 	if hooks.NoMesh {
 		return nil, ErrNoRoute
 	}
@@ -1573,6 +1580,25 @@ func BodyScaled(ctx context.Context, op meshbool.OperationKind, env topo.Env, a,
 		}
 	}
 	return meshPair(ctx, op, env, a, b, hooks, scale)
+}
+
+// crossing is the common part of two extrusions whose sweeps are at right angles (agent-docs/cross-extrusion-design.md). It
+// takes only a pair that no other route builds, for a caller that puts the mesh Boolean off. A record that does not build is
+// a miss.
+func crossing(ctx context.Context, op meshbool.OperationKind, env topo.Env, a, b *topo.Body, hooks Hooks) (*topo.Body, bool, error) {
+	if op != meshbool.OpIntersect || hooks.Ordinary || hooks.MatchingFaces || !hooks.Inset || hooks.Partial == nil || MeshOnly(ctx) {
+		return nil, false, nil
+	}
+	p, ok, err := crossprism.Of(ctx, a, b)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	body, err := crossprism.Build(ctx, env, p)
+	if err != nil {
+		return nil, false, ctx.Err()
+	}
+	*hooks.Partial = true
+	return body, true, nil
 }
 
 // roundWallCut is the keyway closed inside a plain round prism's height (agent-docs/prism-boolean-design.md Part G §3

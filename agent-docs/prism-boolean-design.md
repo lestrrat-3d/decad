@@ -3978,7 +3978,7 @@ then lines and circles only. The result is the `brepPayload` of §4.
 | B4 | The relative frame map is a signed axis permutation: every dot product among `{U_A, V_A, N_A}` and `{U_B, V_B, N_B}` (world, through `ApplyDir`) is exactly `0`, `1` or `−1`. | keeps every trace line exact (§5); the datum planes XY/XZ/YZ and their offsets meet it; a general pair waits on A6's charge (§8) |
 | B5 | Both operands carry `sectionDelta == 0`, but for the displaced contours of a blended target (Part G §3 "Cut and Union of a body with blended loops"). | the traces and chords of §5 inherit no displacement to amplify |
 | B6 | Every segment of each operand is parallel or perpendicular to the OTHER operand's normal, read in its own frame: with `n' = (N_other · U, N_other · V)` (exact by B4: a signed unit axis or zero), a `LineSeg` has `d · n' == 0` or `d × n' == 0` exactly over the recorded endpoints; a `CircleSeg`/`ArcSeg` has no direction and passes. | a line wall neither parallel nor perpendicular to the other sweep meets a cylinder in an ellipse (class C); "Tool inside a round wall" reads it wall by wall |
-| B7 | No curved wall of one operand comes within reach of a curved wall of the other: for every pair of circular segments across the operands, the two walls' bounding boxes (prism-extent, outward-rounded) are separated along some axis by an exact comparison. | cylinder × cylinder is a quartic; refused unless provably apart, which may refuse a valid pair |
+| B7 | No curved wall of one operand comes within reach of a curved wall of the other: for every pair of circular segments across the operands, the two walls' bounding boxes (prism-extent, outward-rounded) are separated along some axis by an exact comparison. | cylinder × cylinder is a quartic; refused unless provably apart, which may refuse a valid pair. An `Intersect` of two such extrusions is built apart from class B (`agent-docs/cross-extrusion-design.md`) |
 | B8 | No cap or wall of one operand is coplanar with a face of the other (same plane, exact: the two planes' recorded normals bit-identical and their origins' difference exactly along it), unless the pair is also co-directional, which class A owns. "Flush cap contact" below lifts B8 for a tool cap, and "Wall plane shared with a far face" for a tool wall that meets no face in its plane. | a coplanar contact across a perpendicular pair is an edge-on contact the per-face scenes do not classify |
 
 Every miss takes the mesh path with no error. The arrangement cap
@@ -3995,7 +3995,7 @@ drawn in.
 
 | Shape | Why |
 |---|---|
-| cylinder × cylinder, non-coaxial (S2, S7, a boss on a round hub) | a quartic space curve; no exact record |
+| cylinder × cylinder, non-coaxial (S2, S7, a boss on a round hub) | a quartic space curve; no exact record in class B. The common part of two hole-free extrusions at right angles has its own record (`agent-docs/cross-extrusion-design.md`) |
 | cone, sphere, torus against anything (S8) | no line/circle curve class; S8 also refuses at the mesh path's facet cap |
 | a plane oblique to a cylinder's axis (S10, a chamfered hole mouth cut sideways) | an ellipse: class C, after `sketch` certifies elliptical cuts and `Ellipse3` enters the curve vocabulary |
 | sweeps neither parallel nor perpendicular (S10's 30° plane against a box cap) | its contacts are lines, but B4's exact traces do not exist; waits on A6 |

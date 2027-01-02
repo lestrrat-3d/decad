@@ -351,6 +351,7 @@ Internal packages:
 - `conedprism/`: Cones across the flat sides of a prism
 - `conesection/`: The hyperbola where a plane along a cone's axis meets the cone
 - `crossmesh/`: Meshes straight from exact faces
+- `crossprism/`: The common part of two hole-free extrusions whose sweeps are at right angles
 - `cutshape/`: Rules for a body with two shapes
 - `equalbars/`: The meshes of the union or common part of two crossing round bars of one radius
 - `flatshaft/`: Flats

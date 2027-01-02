@@ -26,7 +26,7 @@ func mouthLength(R iv, c Cut) (iv, bool) {
 	if !ok {
 		return iv{}, false
 	}
-	square, offset := seriesConst(c.Radius.Sq()), seriesConst(c.Offset)
+	square, offset := intervaljet.SeriesConst(c.Radius.Sq()), intervaljet.SeriesConst(c.Offset)
 	proven := true
 	// hypot is sqrt(r² + a²). The square of a's value is read as a square, which is never below zero.
 	hypot := func(a series) series {

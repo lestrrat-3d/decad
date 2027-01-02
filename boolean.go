@@ -28,7 +28,6 @@ import (
 	"github.com/lestrrat-3d/decad/internal/opdiagnostic"
 	"github.com/lestrrat-3d/decad/internal/pipejoin"
 	"github.com/lestrrat-3d/decad/internal/proofbound"
-	"github.com/lestrrat-3d/decad/internal/revolvebore"
 	"github.com/lestrrat-3d/decad/internal/revolveinset"
 	"github.com/lestrrat-3d/decad/internal/revolveseat"
 	"github.com/lestrrat-3d/decad/internal/surfacegeom"
@@ -783,8 +782,7 @@ func booleanBodyWith(ctx context.Context, op meshbool.OperationKind, a, b *Body,
 			result.spare.blendOnMesh = blendOnMesh
 			result.spare.blendFirst = blendFirst || a.blendFirst() || b.blendFirst()
 			result.spare.notches = heldNotches(op, ownNode(result), a, b, mitre)
-			// Every later operation on a bore past its tool's ends answers as on the mesh Boolean of its pair.
-			if revolvebore.Overrun(ownNode(result)) {
+			if readsPairMesh(ownNode(result)) {
 				result.spare.booleans, result.spare.blendFirst = true, true
 			}
 		} else if !cfg.ordinary && op == meshbool.OpCut {

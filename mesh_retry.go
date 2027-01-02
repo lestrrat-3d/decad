@@ -215,7 +215,7 @@ func (b *Body) spareIn(ctx context.Context) (*Body, error) {
 	if ok && again {
 		r.today.Store(true)
 	}
-	if ok && (cutshape.Pocket(ownNode(b)) || b.exactRunChamfer()) {
+	if ok && (cutshape.Pocket(ownNode(b)) || b.readsMesh()) {
 		r.pocket.Store(true)
 	}
 	if ok && b.faces != nil {
