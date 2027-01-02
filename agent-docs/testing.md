@@ -57,8 +57,8 @@ go -C _testselect run . -tests <decad-test checkout>      # run it, without -rac
 Run it from the Decad checkout with the private tests extracted over it. `-tests` names the `decad-test`
 checkout that holds the test edits; without it, changed private tests are not selected. A package change
 runs that package and its direct importers. In the root package and `apitest/` it runs every test measured
-under 1 s, every test in a changed test file, every test with no weight, and every test in a test file named
-after a changed package or file. A change to `.github/`, `CLAUDE.md` or `agent-docs/` runs the root and `apitest` selection too, for the
+under 1 s, every test in a changed test file, every test with no weight, and every test in a test file whose name
+starts or ends with that of a changed package or file. A change to `.github/`, `CLAUDE.md` or `agent-docs/` runs the root and `apitest` selection too, for the
 tests that read those files. A library change also runs the module guards (`body_digest_*` and
 `body_geometry_boundary` test files) and the scans of every module source file in `internal/proof`
 (`moduleScans` in `_testselect/main.go`), which the first job runs after any change to Go source outside tests, when
