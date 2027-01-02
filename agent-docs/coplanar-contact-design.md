@@ -2658,8 +2658,8 @@ leaves open is read from the recorded operands.
 
 **Points.** The record reads the target less the tool as given. The target's meridian may carry a section displacement
 from an earlier cut, and may hold fragments of lines. Its reader (`point-containment-design.md` §10.1) reads each
-fragment exactly at its recorded parameters, drops the outline edges no longer than the displacement, and decides only
-a point farther than twice the displacement from every piece off the axis.
+fragment exactly at its recorded parameters and decides only a point farther than twice the displacement from every
+piece off the axis. An edge no longer than the displacement is too short to measure, so its start stands for it.
 
 **Binary body.** `bodywire.Write` writes this record's facets at once, as for a body that holds facets: its STEP form
 is faceted, and building the ordinary STEP file first would build the facets twice.

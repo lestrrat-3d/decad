@@ -30,6 +30,9 @@ type blendedReading struct {
 	// outline is the recorded meridian without the pieces on the axis, which bound nothing, and the unmoved ones.
 	outline profileRing
 	delta   float64
+	// ends holds one end of each recorded piece that outline leaves out as too short to measure. A point farther than
+	// delta from every end is kept clear of it too, by the piece's length less.
+	ends []nearPoint
 }
 
 // blendedMeasured is a blendedReading whose inner reading also measures.
@@ -129,6 +132,14 @@ func (r *blendedReading) locate(budget *proofbound.WorkBudget, p *queryPoint) (L
 		square, _, ok, err := r.outline.nearest(budget, q)
 		if err != nil || !ok || !(square.Lo > need) {
 			return Undecided, false, err
+		}
+		for _, end := range r.ends {
+			if err := budget.Step(); err != nil {
+				return Undecided, false, err
+			}
+			if !(q.toPoint(end).square.Lo > need) {
+				return Undecided, false, nil
+			}
 		}
 	}
 	return at, true, nil
